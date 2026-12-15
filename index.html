@@ -672,6 +672,7 @@
                     <option value="Суранды">Суранды</option>
                     <option value="Эс алуу">Эс алуу</option>
                     <option value="Выход в свой выходной">🟢 Выход в свой выходной (0 сом)</option>
+                    <option value="Смена открыта (без штрафа)">🚚 Смена открыта — выезд / без штрафа (0 сом)</option>
                   </select>
                 </div>
                 <div class="field">
@@ -5775,6 +5776,18 @@
       }
     }
 
+    function isClientEmpNoTabelFines(fio) {
+      if (!fio) return false;
+      const fLow = String(fio).trim().toLowerCase();
+      const list = (TABEL_STATE.data && TABEL_STATE.data.employees) || (APP.dicts && APP.dicts.employees) || [];
+      for (let i = 0; i < list.length; i++) {
+        if (String(list[i].fio || '').trim().toLowerCase() === fLow) {
+          return Boolean(list[i].noTabelFines);
+        }
+      }
+      return false;
+    }
+
     function onTabelTimeChange() {
       const tm = String(document.getElementById('tbl-time').value || '').trim();
       const stEl = document.getElementById('tbl-status');
@@ -5787,10 +5800,12 @@
         updateTabelFinePreview();
         return;
       }
+      const noFines = isClientEmpNoTabelFines(fio);
       const m = /^(\d{1,2}):(\d{2})$/.exec(tm);
       if (m && stEl) {
         const mins = (parseInt(m[1], 10) * 60) + parseInt(m[2], 10);
         if (mins < 9 * 60) stEl.value = 'Вовремя (<09:00)';
+        else if (noFines) stEl.value = 'Смена открыта (без штрафа)';
         else if (mins < 9 * 60 + 30) stEl.value = 'Опоздание 09:00-09:29';
         else if (mins < 10 * 60 + 30) stEl.value = 'Опоздание 09:30-10:29';
         else stEl.value = 'Опоздание >10:30';
@@ -5798,9 +5813,10 @@
       updateTabelFinePreview();
     }
 
-    function calcTabelFineLocal(statusStr) {
+    function calcTabelFineLocal(statusStr, fioOpt) {
+      if (fioOpt && isClientEmpNoTabelFines(fioOpt)) return 0;
       const s = String(statusStr || '').toLowerCase();
-      if (s.indexOf('выход в свой выходной') !== -1 || s.indexOf('суранды') !== -1 || s.indexOf('эс алуу') !== -1 || s.indexOf('вовремя') !== -1) return 0;
+      if (s.indexOf('без штрафа') !== -1 || s.indexOf('смена открыта') !== -1 || s.indexOf('выход в свой выходной') !== -1 || s.indexOf('суранды') !== -1 || s.indexOf('эс алуу') !== -1 || s.indexOf('вовремя') !== -1) return 0;
       if (s.indexOf('сурот жок') !== -1 || s.indexOf('>10:30') !== -1) return 2000;
       if (s.indexOf('09:30') !== -1) return 1000;
       if (s.indexOf('09:00') !== -1) return 800;
@@ -5810,10 +5826,14 @@
     function updateTabelFinePreview() {
       const stEl = document.getElementById('tbl-status');
       const box = document.getElementById('tbl-fine-preview');
+      const sel = document.getElementById('tbl-emp');
       if (!stEl || !box) return;
-      const fine = calcTabelFineLocal(stEl.value);
+      const fio = sel ? sel.value : '';
+      const noFines = isClientEmpNoTabelFines(fio);
+      const fine = calcTabelFineLocal(stEl.value, fio);
       box.className = 'banner ' + (fine === 0 ? 'banner-success' : (fine >= 2000 ? 'banner-error' : 'banner-warn'));
-      box.innerHTML = '⏰ Автоштраф: <b>' + fine.toLocaleString('ru-RU') + ' сом</b> (' + escapeClientHtml(stEl.value) + ')';
+      box.innerHTML = '⏰ Автоштраф: <b>' + fine.toLocaleString('ru-RU') + ' сом</b> (' +
+        escapeClientHtml(stEl.value) + (noFines ? ' • без штрафов' : '') + ')';
     }
 
     function renderTabelViews(res) {
@@ -7970,9 +7990,29 @@
       const doneBox = document.getElementById('wchk-done-box');
       const formWrap = document.getElementById('wchk-form-wrap');
       const dayOffBanner = document.getElementById('wchk-dayoff-banner');
+      const noFineBanner = document.getElementById('wchk-nofine-banner');
+      const footHint = document.getElementById('wchk-foot-hint');
+
+      const isNoFine = Boolean((c && c.noTabelFines) || (APP.user && APP.user.noTabelFines));
+      const isDriver = Boolean(c && c.isMobileDriver);
 
       if (dayOffBanner) {
         dayOffBanner.classList.toggle('hidden', !(c && c.isScheduledDayOff && !c.checkedIn));
+      }
+      if (noFineBanner) {
+        if (isNoFine && !(c && c.checkedIn)) {
+          noFineBanner.classList.remove('hidden');
+          noFineBanner.innerHTML = isDriver
+            ? '🚚 <b>Выездной режим логиста:</b> штрафы за время и выезд по маршруту не начисляются (<b>0 сом</b>), но смену обязательно нужно открыть (живое селфи + GPS).'
+            : '🛡️ <b>Безштрафной режим:</b> открытие смены фиксируется по факту без начисления штрафов (<b>0 сом</b>).';
+        } else {
+          noFineBanner.classList.add('hidden');
+        }
+      }
+      if (footHint) {
+        footHint.textContent = isNoFine
+          ? '⏱️ Время и геолокация начала смены фиксируются по серверу Бишкека (штраф: 0 сом).'
+          : '⏱️ Время фиксируется по серверу Бишкека (до 09:00 — 0 сом).';
       }
 
       if (c && c.checkedIn) {
@@ -8114,6 +8154,8 @@
         🗓️ Сегодня ваш выходной по графику — при отметке система автоматически поставит статус <b>«Выход в свой выходной» (штраф 0 сом)</b>.
       </div>
 
+      <div id="wchk-nofine-banner" class="banner banner-info hidden" style="font-size:12px;margin-bottom:10px;line-height:1.45"></div>
+
       <div id="wchk-form-wrap">
         <form onsubmit="handleWorkCheckinSubmit(event)">
           <div class="field" style="margin-bottom:10px">
@@ -8172,7 +8214,7 @@
           <button type="submit" id="wchk-submit-btn" class="btn btn-success">
             ☀️ Отметиться: Я на работе
           </button>
-          <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:7px">
+          <div id="wchk-foot-hint" style="font-size:11px;color:var(--muted);text-align:center;margin-top:7px">
             ⏱️ Время фиксируется по серверу Бишкека (до 09:00 — 0 сом).
           </div>
         </form>
