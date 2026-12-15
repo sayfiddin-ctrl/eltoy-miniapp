@@ -465,7 +465,7 @@
                       <input id="shop-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleShopPhotoChange(event)">
                       <input id="shop-photo-input" type="file" accept="image/*" style="display:none" onchange="handleShopPhotoChange(event)">
                       <div class="grid-2" style="gap:6px">
-                        <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="document.getElementById('shop-cam-input').click()">📷 Камера</button>
+                        <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="openUniversalCameraForInput('shop-cam-input', handleShopPhotoChange, 'environment', '📷 Фото чека / талона')">📷 Камера</button>
                         <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="document.getElementById('shop-photo-input').click()">🖼 Галерея</button>
                       </div>
                       <img id="shop-photo-preview" class="photo-preview" alt="Чек магазина">
@@ -939,7 +939,7 @@
                   <input id="ord-deposit-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleOrderDepositPhoto(event)">
                   <input id="ord-deposit-photo-input" type="file" accept="image/*" style="display:none" onchange="handleOrderDepositPhoto(event)">
                   <div class="grid-2" style="gap:6px">
-                    <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="document.getElementById('ord-deposit-cam-input').click()">📷 Камера</button>
+                    <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="openUniversalCameraForInput('ord-deposit-cam-input', handleOrderDepositPhoto, 'environment', '📷 Фото чека задатка')">📷 Камера</button>
                     <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="document.getElementById('ord-deposit-photo-input').click()">🖼 Галерея</button>
                   </div>
                   <img id="ord-deposit-preview" class="photo-preview" alt="Чек задатка">
@@ -1344,7 +1344,7 @@
                 <input id="stk-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleStockPhotoChange(event)">
                 <input id="stk-photo-input" type="file" accept="image/*" style="display:none" onchange="handleStockPhotoChange(event)">
                 <div class="grid-2" style="gap:6px">
-                  <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="document.getElementById('stk-cam-input').click()">📷 Камера</button>
+                  <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="openUniversalCameraForInput('stk-cam-input', handleStockPhotoChange, 'environment', '📷 Фото товара / накладной')">📷 Камера</button>
                   <button type="button" class="btn btn-outline" style="min-height:38px;font-size:12px" onclick="document.getElementById('stk-photo-input').click()">🖼 Галерея</button>
                 </div>
                 <img id="stk-photo-preview" class="photo-preview" alt="Фото товара">
@@ -1509,7 +1509,7 @@
                 <input id="cash-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleCashPhotoChange(event)">
                 <input id="cash-photo-input" type="file" accept="image/*" style="display:none" onchange="handleCashPhotoChange(event)">
                 <div class="grid-2" style="gap:6px">
-                  <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="document.getElementById('cash-cam-input').click()">📷 Камера</button>
+                  <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="openUniversalCameraForInput('cash-cam-input', handleCashPhotoChange, 'environment', '📷 Фото чека / квитанции')">📷 Камера</button>
                   <button type="button" class="btn btn-outline" style="min-height:40px;font-size:13px" onclick="document.getElementById('cash-photo-input').click()">🖼 Галерея</button>
                 </div>
                 <img id="cash-photo-preview" class="photo-preview" alt="Предпросмотр чека">
@@ -7570,15 +7570,354 @@
       });
     }
 
-    // --- Чекин «☀️ Я на работе» (Селфи + время Бишкека + геолокация) ---
+    // --- Живая WebRTC-камера для Telegram WebView (Android/iOS/ПК) + Чекин «☀️ Я на работе» ---
     const WORK_CHECKIN_STATE = {
       selfieBase64: '',
       lat: null,
       lng: null,
       accuracy: 0,
       geoError: '',
-      geoBusy: false
+      geoBusy: false,
+      camStream: null,
+      camFacing: 'user',
+      camBusy: false
     };
+
+    const UNIVERSAL_CAM_STATE = {
+      stream: null,
+      facing: 'environment',
+      busy: false,
+      fallbackInputId: '',
+      onFileHandler: null
+    };
+
+    function stopMediaStreamTracks_(stream) {
+      if (!stream) return;
+      try {
+        const tracks = stream.getTracks ? stream.getTracks() : [];
+        for (let i = 0; i < tracks.length; i++) {
+          try { tracks[i].stop(); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    async function requestLiveCameraStream_(facingMode, idealMax) {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        const noApiErr = new Error('Встроенная камера недоступна в этом окне браузера.');
+        noApiErr.code = 'NO_API';
+        throw noApiErr;
+      }
+      const targetFacing = facingMode || 'user';
+      const maxDim = idealMax || 960;
+      const attempts = [
+        { video: { facingMode: { ideal: targetFacing }, width: { ideal: maxDim }, height: { ideal: maxDim } }, audio: false },
+        { video: { facingMode: targetFacing }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (let i = 0; i < attempts.length; i++) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(attempts[i]);
+        } catch (err) {
+          lastErr = err;
+          const errName = String((err && err.name) || '');
+          // Если пользователь явно запретил доступ к камере — не дублируем запросы
+          if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError') {
+            break;
+          }
+        }
+      }
+      throw lastErr || new Error('Не удалось запустить камеру');
+    }
+
+    function formatCameraErrorRu_(err) {
+      const name = String((err && err.name) || '');
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        return 'Доступ к камере запрещён. Откройте Настройки телефона → Приложения → Telegram → Разрешения → Камера → «Разрешить» и нажмите кнопку камеры снова.';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'Камера сейчас занята другим приложением. Закройте другие окна камеры и нажмите ещё раз.';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'На устройстве не найдена активная камера.';
+      }
+      return (err && err.message) ? err.message : 'Не удалось включить камеру.';
+    }
+
+    async function attachStreamToVideoEl_(videoEl, stream, facingMode) {
+      if (!videoEl) return;
+      videoEl.muted = true;
+      videoEl.defaultMuted = true;
+      videoEl.playsInline = true;
+      videoEl.setAttribute('playsinline', '');
+      videoEl.setAttribute('webkit-playsinline', '');
+      videoEl.style.transform = (facingMode === 'user') ? 'scaleX(-1)' : 'none';
+      videoEl.srcObject = stream;
+      await new Promise(function(resolve) {
+        let settled = false;
+        const finish = function() {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timer = setTimeout(finish, 1800);
+        videoEl.onloadedmetadata = function() {
+          clearTimeout(timer);
+          finish();
+        };
+        if (videoEl.readyState >= 1) {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+      try { await videoEl.play(); } catch (_) {}
+    }
+
+    function captureFrameFromVideo_(videoEl, maxSide, quality) {
+      const vw = Number(videoEl && videoEl.videoWidth) || 0;
+      const vh = Number(videoEl && videoEl.videoHeight) || 0;
+      if (!vw || !vh) {
+        throw new Error('Камера ещё фокусируется — подождите 1 секунду и нажмите «📸 Сфотографировать» ещё раз.');
+      }
+      const limit = maxSide || 960;
+      const q = quality || 0.75;
+      let targetW = vw;
+      let targetH = vh;
+      if (Math.max(targetW, targetH) > limit) {
+        const ratio = limit / Math.max(targetW, targetH);
+        targetW = Math.max(1, Math.round(targetW * ratio));
+        targetH = Math.max(1, Math.round(targetH * ratio));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, targetW, targetH);
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      const base64 = dataUrl.split(',')[1] || '';
+      const sizeKb = Math.max(1, Math.round((base64.length * 3 / 4) / 1024));
+      return { dataUrl: dataUrl, base64: base64, width: targetW, height: targetH, sizeKb: sizeKb };
+    }
+
+    function dataUrlToJpegBlob_(dataUrl, fileName) {
+      const parts = String(dataUrl || '').split(',');
+      const bstr = atob(parts[1] || '');
+      let n = bstr.length;
+      const u8 = new Uint8Array(n);
+      while (n--) u8[n] = bstr.charCodeAt(n);
+      try {
+        return new File([u8], fileName || 'camera.jpg', { type: 'image/jpeg' });
+      } catch (_) {
+        const blob = new Blob([u8], { type: 'image/jpeg' });
+        blob.name = fileName || 'camera.jpg';
+        return blob;
+      }
+    }
+
+    function stopWorkCheckinCamera() {
+      if (WORK_CHECKIN_STATE.camStream) {
+        stopMediaStreamTracks_(WORK_CHECKIN_STATE.camStream);
+        WORK_CHECKIN_STATE.camStream = null;
+      }
+      WORK_CHECKIN_STATE.camBusy = false;
+      const video = document.getElementById('wchk-live-video');
+      if (video) {
+        try { video.pause(); } catch (_) {}
+        video.srcObject = null;
+      }
+      const liveWrap = document.getElementById('wchk-cam-live-wrap');
+      if (liveWrap) liveWrap.classList.add('hidden');
+      const openBtn = document.getElementById('wchk-open-cam-btn');
+      if (openBtn) {
+        openBtn.classList.remove('hidden');
+        openBtn.disabled = false;
+        openBtn.innerHTML = WORK_CHECKIN_STATE.selfieBase64
+          ? '🔄 Переснять живое селфи'
+          : '🤳 Включить живую камеру';
+      }
+    }
+
+    async function startWorkCheckinCamera(facingOpt) {
+      if (WORK_CHECKIN_STATE.camBusy) return;
+      if (facingOpt) WORK_CHECKIN_STATE.camFacing = facingOpt;
+      const errBox = document.getElementById('wchk-cam-err');
+      const fallbackWrap = document.getElementById('wchk-fallback-wrap');
+      if (errBox) errBox.classList.add('hidden');
+
+      stopWorkCheckinCamera();
+      WORK_CHECKIN_STATE.camBusy = true;
+
+      const openBtn = document.getElementById('wchk-open-cam-btn');
+      if (openBtn) {
+        openBtn.disabled = true;
+        openBtn.innerHTML = '⏳ Включаю камеру...';
+      }
+
+      try {
+        const stream = await requestLiveCameraStream_(WORK_CHECKIN_STATE.camFacing || 'user', 960);
+        // Если модалку успели закрыть во время запроса разрешения — сразу гасим поток
+        const modal = document.getElementById('work-checkin-modal');
+        if (!modal || modal.classList.contains('hidden')) {
+          stopMediaStreamTracks_(stream);
+          WORK_CHECKIN_STATE.camBusy = false;
+          return;
+        }
+        WORK_CHECKIN_STATE.camStream = stream;
+        const liveWrap = document.getElementById('wchk-cam-live-wrap');
+        const video = document.getElementById('wchk-live-video');
+        if (liveWrap) liveWrap.classList.remove('hidden');
+        if (openBtn) openBtn.classList.add('hidden');
+        const previewImg = document.getElementById('wchk-selfie-preview');
+        if (previewImg) previewImg.style.display = 'none';
+        await attachStreamToVideoEl_(video, stream, WORK_CHECKIN_STATE.camFacing || 'user');
+        WORK_CHECKIN_STATE.camBusy = false;
+      } catch (err) {
+        WORK_CHECKIN_STATE.camBusy = false;
+        stopWorkCheckinCamera();
+        const msg = formatCameraErrorRu_(err);
+        if (errBox) {
+          errBox.textContent = '⚠️ ' + msg;
+          errBox.classList.remove('hidden');
+        }
+        if (fallbackWrap && (window.top !== window.self || (err && err.code === 'NO_API'))) {
+          fallbackWrap.classList.remove('hidden');
+        }
+        showToast(msg, 'err');
+      }
+    }
+
+    function flipWorkCheckinCamera() {
+      const next = (WORK_CHECKIN_STATE.camFacing === 'user') ? 'environment' : 'user';
+      startWorkCheckinCamera(next);
+    }
+
+    function snapWorkCheckinSelfie() {
+      const video = document.getElementById('wchk-live-video');
+      try {
+        const shot = captureFrameFromVideo_(video, 960, 0.76);
+        WORK_CHECKIN_STATE.selfieBase64 = shot.base64;
+        stopWorkCheckinCamera();
+        const img = document.getElementById('wchk-selfie-preview');
+        if (img) {
+          img.src = shot.dataUrl;
+          img.style.display = 'block';
+        }
+        const meta = document.getElementById('wchk-selfie-meta');
+        if (meta) {
+          meta.textContent = '✅ Живое селфи готово (' + shot.width + '×' + shot.height + ', ~' + shot.sizeKb + ' КБ)';
+        }
+        const errBox = document.getElementById('wchk-cam-err');
+        if (errBox) errBox.classList.add('hidden');
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    }
+
+    // Универсальная живая камера для чеков и накладных (Магазин, Заказ, Склад, Касса)
+    async function openUniversalCameraForInput(fallbackInputId, handlerFn, defaultFacing, titleText) {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || window.top !== window.self) {
+        const fb = document.getElementById(fallbackInputId);
+        if (fb) fb.click();
+        return;
+      }
+      UNIVERSAL_CAM_STATE.fallbackInputId = fallbackInputId || '';
+      UNIVERSAL_CAM_STATE.onFileHandler = handlerFn || null;
+      UNIVERSAL_CAM_STATE.facing = defaultFacing || 'environment';
+      const modal = document.getElementById('universal-cam-modal');
+      const titleEl = document.getElementById('ucam-title');
+      const errEl = document.getElementById('ucam-err');
+      if (titleEl) titleEl.textContent = titleText || '📷 Камера';
+      if (errEl) errEl.classList.add('hidden');
+      if (modal) modal.classList.remove('hidden');
+      await startUniversalCameraStream_();
+    }
+
+    async function startUniversalCameraStream_() {
+      if (UNIVERSAL_CAM_STATE.busy) return;
+      if (UNIVERSAL_CAM_STATE.stream) {
+        stopMediaStreamTracks_(UNIVERSAL_CAM_STATE.stream);
+        UNIVERSAL_CAM_STATE.stream = null;
+      }
+      UNIVERSAL_CAM_STATE.busy = true;
+      const errEl = document.getElementById('ucam-err');
+      const snapBtn = document.getElementById('ucam-snap-btn');
+      if (snapBtn) {
+        snapBtn.disabled = true;
+        snapBtn.textContent = '⏳ Запуск камеры...';
+      }
+      try {
+        const stream = await requestLiveCameraStream_(UNIVERSAL_CAM_STATE.facing || 'environment', 1280);
+        const modal = document.getElementById('universal-cam-modal');
+        if (!modal || modal.classList.contains('hidden')) {
+          stopMediaStreamTracks_(stream);
+          UNIVERSAL_CAM_STATE.busy = false;
+          return;
+        }
+        UNIVERSAL_CAM_STATE.stream = stream;
+        const video = document.getElementById('ucam-video');
+        await attachStreamToVideoEl_(video, stream, UNIVERSAL_CAM_STATE.facing || 'environment');
+        if (snapBtn) {
+          snapBtn.disabled = false;
+          snapBtn.textContent = '📸 Сфотографировать';
+        }
+        UNIVERSAL_CAM_STATE.busy = false;
+      } catch (err) {
+        UNIVERSAL_CAM_STATE.busy = false;
+        if (snapBtn) {
+          snapBtn.disabled = true;
+          snapBtn.textContent = '📸 Сфотографировать';
+        }
+        const msg = formatCameraErrorRu_(err);
+        if (errEl) {
+          errEl.textContent = '⚠️ ' + msg;
+          errEl.classList.remove('hidden');
+        }
+        showToast(msg, 'err');
+      }
+    }
+
+    function flipUniversalCamera() {
+      UNIVERSAL_CAM_STATE.facing = (UNIVERSAL_CAM_STATE.facing === 'environment') ? 'user' : 'environment';
+      startUniversalCameraStream_();
+    }
+
+    function snapUniversalCameraPhoto() {
+      const video = document.getElementById('ucam-video');
+      try {
+        const shot = captureFrameFromVideo_(video, 1280, 0.74);
+        const fileObj = dataUrlToJpegBlob_(shot.dataUrl, 'receipt_' + Date.now() + '.jpg');
+        const handler = UNIVERSAL_CAM_STATE.onFileHandler;
+        closeUniversalCameraModal();
+        if (typeof handler === 'function') {
+          handler({ target: { files: [fileObj] } });
+        }
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    }
+
+    function closeUniversalCameraModal(ev) {
+      if (ev && ev.target && ev.target.id !== 'universal-cam-modal') return;
+      if (UNIVERSAL_CAM_STATE.stream) {
+        stopMediaStreamTracks_(UNIVERSAL_CAM_STATE.stream);
+        UNIVERSAL_CAM_STATE.stream = null;
+      }
+      UNIVERSAL_CAM_STATE.busy = false;
+      const video = document.getElementById('ucam-video');
+      if (video) {
+        try { video.pause(); } catch (_) {}
+        video.srcObject = null;
+      }
+      const modal = document.getElementById('universal-cam-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        stopWorkCheckinCamera();
+        closeUniversalCameraModal();
+      }
+    });
 
     function updateTopbarCheckinButton() {
       const btn = document.getElementById('topbar-checkin-btn');
@@ -7596,6 +7935,8 @@
     function openWorkCheckinModal() {
       const modal = document.getElementById('work-checkin-modal');
       if (!modal) return;
+      const errBox = document.getElementById('wchk-cam-err');
+      if (errBox) errBox.classList.add('hidden');
       modal.classList.remove('hidden');
       renderWorkCheckinModalState();
       if (!(APP.myCheckinToday && APP.myCheckinToday.checkedIn)) {
@@ -7606,12 +7947,14 @@
           APP.myCheckinToday = res.checkin;
           updateTopbarCheckinButton();
           renderWorkCheckinModalState();
+          if (res.checkin.checkedIn) stopWorkCheckinCamera();
         }
       }).catch(() => {});
     }
 
     function closeWorkCheckinModal(ev) {
       if (ev && ev.target && ev.target.id !== 'work-checkin-modal') return;
+      stopWorkCheckinCamera();
       const modal = document.getElementById('work-checkin-modal');
       if (modal) modal.classList.add('hidden');
     }
@@ -7736,6 +8079,7 @@
             return;
           }
           APP.myCheckinToday = res.checkin;
+          stopWorkCheckinCamera();
           updateTopbarCheckinButton();
           renderWorkCheckinModalState();
           showToast('☀️ ' + res.message, 'ok');
@@ -7759,7 +8103,7 @@
           <div style="font-size:16px;font-weight:800;color:var(--navy)">☀️ Я на работе</div>
           <div id="wchk-emp-sub" style="font-size:11.5px;color:var(--muted)">Автозапись в Табель (серверное время Бишкека)</div>
         </div>
-        <button type="button" onclick="document.getElementById('work-checkin-modal').classList.add('hidden')" style="border:1px solid #CBD5E1;background:#fff;color:var(--slate);width:34px;height:34px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">✕</button>
+        <button type="button" onclick="closeWorkCheckinModal()" style="border:1px solid #CBD5E1;background:#fff;color:var(--slate);width:34px;height:34px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">✕</button>
       </div>
 
       <div id="wchk-done-box" class="banner banner-success hidden" style="margin-bottom:10px"></div>
@@ -7773,10 +8117,36 @@
           <div class="field" style="margin-bottom:10px">
             <label>1. Живое селфи на рабочем месте <span class="req">*</span></label>
             <div class="photo-box">
-              <input id="wchk-selfie-inp" type="file" accept="image/*" capture="user" style="display:none" onchange="handleWorkCheckinSelfie(event)">
-              <button type="button" class="btn btn-outline" style="min-height:44px;font-size:13.5px" onclick="document.getElementById('wchk-selfie-inp').click()">
-                🤳 Сделать селфи с камеры
+              <div id="wchk-cam-live-wrap" class="hidden" style="margin-bottom:8px">
+                <div style="position:relative;background:#0F172A;border-radius:12px;overflow:hidden;max-height:310px;display:flex;align-items:center;justify-content:center">
+                  <video id="wchk-live-video" autoplay playsinline webkit-playsinline muted style="width:100%;max-height:310px;object-fit:cover;display:block;transform:scaleX(-1)"></video>
+                </div>
+                <div style="display:flex;gap:6px;margin-top:8px">
+                  <button type="button" onclick="snapWorkCheckinSelfie()" class="btn btn-primary" style="flex:1;min-height:44px;font-size:14px;font-weight:800">
+                    📸 Сфотографировать
+                  </button>
+                  <button type="button" onclick="flipWorkCheckinCamera()" class="btn btn-outline" title="Переключить фронтальную / заднюю камеру" style="width:auto;min-height:44px;padding:0 12px;font-size:13px;flex-shrink:0">
+                    🔄
+                  </button>
+                  <button type="button" onclick="stopWorkCheckinCamera()" class="btn btn-outline" title="Закрыть камеру" style="width:auto;min-height:44px;padding:0 12px;font-size:13px;flex-shrink:0">
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" id="wchk-open-cam-btn" class="btn btn-outline" style="min-height:44px;font-size:13.5px;font-weight:700;border-color:#2563EB;color:#1D4ED8;background:#EFF6FF" onclick="startWorkCheckinCamera('user')">
+                🤳 Включить живую камеру
               </button>
+
+              <div id="wchk-cam-err" class="banner banner-warn hidden" style="margin-top:8px;margin-bottom:0;font-size:11.5px;text-align:left;line-height:1.45"></div>
+
+              <div id="wchk-fallback-wrap" class="hidden" style="margin-top:6px">
+                <input id="wchk-selfie-inp" type="file" accept="image/*,*/*" capture="user" style="display:none" onchange="handleWorkCheckinSelfie(event)">
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px" onclick="document.getElementById('wchk-selfie-inp').click()">
+                  📁 Выбрать фото (резерв для ПК)
+                </button>
+              </div>
+
               <img id="wchk-selfie-preview" class="photo-preview" alt="Селфи на работе" style="margin:8px auto 0 auto">
               <div id="wchk-selfie-meta" class="photo-meta"></div>
             </div>
@@ -7849,6 +8219,28 @@
         </button>
         <button type="button" id="cash-dup-btn-addnew" class="btn btn-outline" style="border-color:#15803d;color:#15803d;font-weight:700" onclick="resolveCashDupChoice('ADD_NEW', this)">
           ➕ Это НОВАЯ оплата — провести
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Универсальное модальное окно живой камеры для чеков и накладных (Android/iOS Telegram WebView) -->
+  <div id="universal-cam-modal" class="hidden" onclick="closeUniversalCameraModal(event)" style="position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,0.78);display:flex;align-items:center;justify-content:center;padding:12px">
+    <div style="background:#FFFFFF;border-radius:16px;max-width:430px;width:100%;padding:14px;box-shadow:0 20px 45px rgba(15,23,42,0.4);border:1px solid #CBD5E1">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <div id="ucam-title" style="font-size:15.5px;font-weight:800;color:var(--navy)">📷 Камера</div>
+        <button type="button" onclick="closeUniversalCameraModal()" style="border:1px solid #CBD5E1;background:#fff;color:var(--slate);width:34px;height:34px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">✕</button>
+      </div>
+      <div style="position:relative;background:#0F172A;border-radius:12px;overflow:hidden;min-height:220px;max-height:380px;display:flex;align-items:center;justify-content:center">
+        <video id="ucam-video" autoplay playsinline webkit-playsinline muted style="width:100%;max-height:380px;object-fit:cover;display:block"></video>
+      </div>
+      <div id="ucam-err" class="banner banner-warn hidden" style="margin-top:8px;margin-bottom:0;font-size:12px;line-height:1.45"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button type="button" id="ucam-snap-btn" onclick="snapUniversalCameraPhoto()" class="btn btn-primary" style="flex:1;min-height:44px;font-size:14px;font-weight:800">
+          📸 Сфотографировать
+        </button>
+        <button type="button" onclick="flipUniversalCamera()" class="btn btn-outline" title="Переключить камеру" style="width:auto;min-height:44px;padding:0 14px;font-size:14px;flex-shrink:0">
+          🔄
         </button>
       </div>
     </div>
