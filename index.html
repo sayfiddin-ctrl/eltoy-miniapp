@@ -5843,6 +5843,8 @@
               (e.time ? ('🕒 ' + escapeClientHtml(e.time) + ' • ') : '') +
               escapeClientHtml(e.status) + dutyTxt +
               (e.comment ? (' • ' + escapeClientHtml(e.comment)) : '') +
+              (e.selfieUrl ? (' • <a href="' + escapeClientHtml(e.selfieUrl) + '" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;text-decoration:underline">🤳 Фото</a>') : '') +
+              (e.mapUrl ? (' • <a href="' + escapeClientHtml(e.mapUrl) + '" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;text-decoration:underline">📍 Карта</a>') : '') +
             '</div></div>';
         }).join('');
       }
