@@ -5091,7 +5091,7 @@
     function updateShopBankFeeVisibility() {
       const payType = (document.getElementById('shop-pay-type').value || '').toLowerCase();
       const wallet = (document.getElementById('shop-wallet').value || '').toLowerCase();
-      const showFee = /рассроч|перевод|онлайн|мбанк|абанк|оптима|о!|mbusiness|ab/.test(payType + ' ' + wallet);
+      const showFee = /рассроч|перевод|онлайн|мбанк|абанк|оптима|о!|mbusiness|ab|мадал/.test(payType + ' ' + wallet);
       const wrap = document.getElementById('shop-bankfee-wrap');
       if (wrap) wrap.classList.toggle('hidden', !showFee);
       if (!showFee) {
@@ -6438,7 +6438,9 @@
         B2B_STATE.ourEntities.forEach(e => {
           const opt = document.createElement('option');
           opt.value = e.code;
-          opt.textContent = e.name + (e.inn ? (' (ИНН ' + e.inn + ')') : ' (заполните ИНН)');
+          const tail = e.account ? (' …' + String(e.account).slice(-4)) : '';
+          const bankPart = e.bank ? (' • ' + e.bank) : '';
+          opt.textContent = e.name + bankPart + tail + (e.inn ? (' (ИНН ' + e.inn + ')') : ' (заполните ИНН)');
           entSel.appendChild(opt);
         });
         if (prevEnt) entSel.value = prevEnt;
@@ -9330,7 +9332,10 @@
       if (!cache) return;
       const prevOur = ourSel.value || ((cache.ourEntities && cache.ourEntities[0] && cache.ourEntities[0].code) || 'OSOO');
       ourSel.innerHTML = buildOrderCardActionOptionsHtml_(
-        (cache.ourEntities || []).map(e => ({ value: e.code, label: e.name + ' (ИНН ' + e.inn + ')' })),
+        (cache.ourEntities || []).map(e => ({
+          value: e.code,
+          label: e.name + (e.bank ? (' • ' + e.bank) : '') + (e.account ? (' …' + String(e.account).slice(-4)) : '') + (e.inn ? (' (ИНН ' + e.inn + ')') : '')
+        })),
         prevOur,
         ''
       );
