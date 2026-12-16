@@ -266,7 +266,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v4.9…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.0…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -286,7 +286,7 @@
   <div id="app-shell" class="hidden">
     <header class="topbar">
       <div style="min-width:0;flex:1">
-        <div class="topbar-title">ЭЛТОЙ СТРОЙ • v4.9</div>
+        <div class="topbar-title">ЭЛТОЙ СТРОЙ • v5.0</div>
         <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
@@ -346,6 +346,24 @@
             🔄 Обновить пульс дня
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Экран обязательного открытия смены (блокировка кнопок с 01.01.2027) -->
+    <div id="shift-lock-screen" class="hidden" style="max-width:560px;margin:18px auto;padding:0 12px">
+      <div class="card" style="border:2px solid #F59E0B;background:#FFFBEB;text-align:center;padding:22px 16px">
+        <div style="font-size:44px;margin-bottom:8px">🔒</div>
+        <h3 style="margin:0 0 8px 0;color:#92400E;font-size:18px">Смена ачыла элек / Смена не открыта</h3>
+        <p id="shift-lock-msg" style="font-size:13.5px;color:#78350F;line-height:1.5;margin:0 0 16px 0">
+          С <b>01.01.2027</b> кнопки приложения работают только после открытия смены.<br>
+          Нажмите кнопку ниже и сделайте живое селфи (☀️ На работе).
+        </p>
+        <button type="button" class="btn btn-success" style="font-size:15px;font-weight:800;min-height:48px" onclick="openWorkCheckinModal()">
+          ☀️ Сменаны ачуу / Я на работе
+        </button>
+        <button type="button" class="btn btn-outline" style="margin-top:8px;min-height:38px;font-size:12.5px" onclick="refreshWorkCheckinLockStatus()">
+          🔄 Проверить статус табеля
+        </button>
       </div>
     </div>
 
@@ -922,21 +940,26 @@
               <select id="ord-paytype" required onchange="onOrderPayTypeChange()"></select>
             </div>
 
-            <!-- Задаток + фото чека (опционально) -->
-            <details class="extra-box" id="ord-deposit-box">
-              <summary>💳 Задаток / предоплата + фото чека (если клиент перевёл)</summary>
-              <div style="margin-top:10px">
+            <!-- Задаток / Оплата при оформлении (с подтверждением кассира) -->
+            <div id="ord-deposit-card" class="extra-box" style="border-style:solid;border-color:#BFDBFE;background:#EFF6FF">
+              <div style="font-size:13px;font-weight:800;color:#1E3A8A;margin-bottom:8px">💳 Задаток / Оплата при оформлении заказа</div>
+              <div class="seg" id="ord-deposit-mode-seg" style="margin-bottom:8px">
+                <button type="button" class="seg-btn active" data-dmode="none" onclick="selectOrderDepositMode('none')">Без задатка</button>
+                <button type="button" class="seg-btn" data-dmode="deposit" onclick="selectOrderDepositMode('deposit')">💳 Задаток</button>
+                <button type="button" class="seg-btn" data-dmode="full" onclick="selectOrderDepositMode('full')">✅ Полная оплата</button>
+              </div>
+              <div id="ord-deposit-fields" class="hidden">
                 <div class="grid-2">
                   <div class="field">
-                    <label>Сумма задатка (сом)</label>
-                    <input id="ord-deposit-amount" type="number" min="0" step="any" placeholder="500">
+                    <label id="ord-deposit-amt-lbl">Сумма задатка (сом) <span class="req">*</span></label>
+                    <input id="ord-deposit-amount" type="number" min="0" step="any" placeholder="500" oninput="updateOrderDepositFlowHint()">
                   </div>
                   <div class="field">
-                    <label>Куда пришёл задаток</label>
-                    <select id="ord-deposit-wallet"></select>
+                    <label>Куда поступили деньги <span class="req">*</span></label>
+                    <select id="ord-deposit-wallet" onchange="updateOrderDepositFlowHint()"></select>
                   </div>
                 </div>
-                <div class="field" style="margin-bottom:0">
+                <div class="field" style="margin-bottom:8px">
                   <input id="ord-deposit-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleOrderDepositPhoto(event)">
                   <input id="ord-deposit-photo-input" type="file" accept="image/*" style="display:none" onchange="handleOrderDepositPhoto(event)">
                   <div class="grid-2" style="gap:6px">
@@ -949,8 +972,17 @@
                     ✕ Убрать фото
                   </button>
                 </div>
+                <div id="ord-deposit-immediate-wrap" class="hidden" style="margin-bottom:6px;background:#DCFCE7;border:1px solid #86EFAC;border-radius:8px;padding:7px 9px">
+                  <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#14532D;cursor:pointer;margin:0">
+                    <input id="ord-deposit-immediate" type="checkbox" style="width:auto;margin:0" onchange="updateOrderDepositFlowHint()">
+                    <span>⚡ Я сам принял эти деньги — записать в Кассу сразу</span>
+                  </label>
+                </div>
+                <div id="ord-deposit-flow-hint" class="banner banner-info" style="font-size:11.5px;margin-bottom:0;line-height:1.4">
+                  📩 После оформления заказа кассир получит уведомление с чеком. В Кассу сумма запишется сразу после его подтверждения.
+                </div>
               </div>
-            </details>
+            </div>
 
             <!-- Дополнительные поля (канал, источник, склад, рассрочка) -->
             <details class="extra-box">
@@ -1447,6 +1479,7 @@
 
           <div id="cash-balances-box" class="banner banner-info hidden" style="padding:10px"></div>
           <div id="cash-success-box" class="banner banner-success hidden"></div>
+          <div id="cash-pending-deposits-wrap" class="hidden" style="margin-bottom:12px"></div>
 
           <div class="seg" id="cash-mode-seg" style="flex-wrap:wrap">
             <button type="button" class="seg-btn active" data-mode="Приход" onclick="setCashMode('Приход')">➕ Приход</button>
@@ -2014,6 +2047,7 @@
       user: null,
       permissions: null,
       myCheckinToday: null,
+      shiftLock: null,
       dicts: null,
       priceHints: {},
       todayIso: '',
@@ -2126,7 +2160,13 @@
       if (window.google && window.google.script && window.google.script.run) {
         return new Promise(function(resolve, reject) {
           google.script.run
-            .withSuccessHandler(resolve)
+            .withSuccessHandler(function(data) {
+              if (data && data.code === 'SHIFT_NOT_OPEN') {
+                if (data.shiftLock) APP.shiftLock = data.shiftLock;
+                applyShiftLockUi_();
+              }
+              resolve(data);
+            })
             .withFailureHandler(function(err) {
               reject(new Error((err && err.message) ? err.message : String(err || 'Ошибка сервера')));
             })
@@ -2136,10 +2176,16 @@
       return fetch(GAS_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, authVer: '4.8' })
+        body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, authVer: '5.0' })
       }).then(function(resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
+      }).then(function(data) {
+        if (data && data.code === 'SHIFT_NOT_OPEN') {
+          if (data.shiftLock) APP.shiftLock = data.shiftLock;
+          applyShiftLockUi_();
+        }
+        return data;
       });
     }
 
@@ -2416,6 +2462,11 @@
     // =========================================================================
 
     function switchTab(tabKey) {
+      if (APP.shiftLock && APP.shiftLock.locked) {
+        showToast('🔒 Смена ачыла элек! Сначала нажмите «☀️ На работе».', 'err');
+        openWorkCheckinModal();
+        return;
+      }
       if (!APP.permissions || APP.permissions.tabs.indexOf(tabKey) === -1) return;
       APP.activeTab = tabKey;
 
@@ -2486,6 +2537,7 @@
         APP.user = res.user;
         APP.permissions = res.permissions;
         APP.myCheckinToday = res.myCheckinToday || null;
+        APP.shiftLock = res.shiftLock || null;
         APP.dicts = res.dicts;
         APP.priceHints = res.priceHints || {};
         APP.todayIso = res.todayIso;
@@ -2510,10 +2562,12 @@
 
         renderNavigation(APP.permissions.tabs);
         switchTab(APP.permissions.defaultTab);
+        applyShiftLockUi_();
 
         document.getElementById('screen-loading').classList.add('hidden');
         document.getElementById('app-shell').classList.remove('hidden');
         initDailyPulse();
+        applyShiftLockUi_();
 
         try {
           const urlParams = new URLSearchParams(window.location.search);
@@ -2689,7 +2743,7 @@
     // =========================================================================
     // 6. ШАГ 5: ЛОГИКА ВКЛАДКИ «ЗАКАЗ» + МНОГОПОЗИЦИОННЫЕ ЗАКАЗЫ (v4.6)
     // =========================================================================
-    const ORDER_STATE = { depositPhotoBase64: '', editableOrders: [] };
+    const ORDER_STATE = { depositPhotoBase64: '', depositMode: 'none', editableOrders: [] };
     const MULTI_ITEMS_STATE = {
       seq: 0,
       manualTotal: { ord: false, edit: false, shop: false }
@@ -3266,13 +3320,64 @@
       });
     }
 
+    function selectOrderDepositMode(mode) {
+      const m = (mode === 'deposit' || mode === 'full') ? mode : 'none';
+      ORDER_STATE.depositMode = m;
+      document.querySelectorAll('#ord-deposit-mode-seg .seg-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-dmode') === m);
+      });
+      const fields = document.getElementById('ord-deposit-fields');
+      const amtEl = document.getElementById('ord-deposit-amount');
+      const lblEl = document.getElementById('ord-deposit-amt-lbl');
+      if (fields) fields.classList.toggle('hidden', m === 'none');
+      if (m === 'none') {
+        if (amtEl) amtEl.value = '';
+        clearOrderDepositPhoto();
+      } else if (m === 'full') {
+        if (lblEl) lblEl.innerHTML = 'Сумма полной оплаты (сом) <span class="req">*</span>';
+        const ordAmt = Number((document.getElementById('ord-amount') || {}).value) || 0;
+        if (amtEl && ordAmt > 0) amtEl.value = String(ordAmt);
+      } else {
+        if (lblEl) lblEl.innerHTML = 'Сумма задатка (сом) <span class="req">*</span>';
+      }
+      updateOrderDepositFlowHint();
+    }
+
+    function updateOrderDepositFlowHint() {
+      const wrap = document.getElementById('ord-deposit-immediate-wrap');
+      const chk = document.getElementById('ord-deposit-immediate');
+      const hint = document.getElementById('ord-deposit-flow-hint');
+      const wallet = String((document.getElementById('ord-deposit-wallet') || {}).value || '').trim();
+      const canCash = Boolean(APP.permissions && (APP.permissions.isAdmin || APP.permissions.canPostDepositDirect));
+      const isOwnCashWallet = Boolean(
+        APP.permissions && (
+          APP.permissions.isAdmin ||
+          APP.permissions.allBranches ||
+          ((APP.dicts && APP.dicts.ownWallets) || []).some(w => String(w || '').toLowerCase() === wallet.toLowerCase())
+        )
+      );
+      const allowImmediate = canCash && isOwnCashWallet;
+      if (wrap) wrap.classList.toggle('hidden', !allowImmediate);
+      if (!allowImmediate && chk) chk.checked = false;
+
+      if (hint) {
+        if (allowImmediate && chk && chk.checked) {
+          hint.className = 'banner banner-success';
+          hint.textContent = '⚡ Деньги будут сразу записаны в Кассу (' + (wallet || 'кошелёк') + ') от вашего имени.';
+        } else {
+          hint.className = 'banner banner-info';
+          hint.textContent = '📩 После оформления заказа кассир получит уведомление с чеком. В Кассу сумма запишется только после его подтверждения.';
+        }
+      }
+    }
+
     function resetOrderForm() {
       document.getElementById('form-order').reset();
       document.getElementById('ord-bankfee').value = '0';
       selectOrderCommission('Да');
       selectDeliveryPayer('Бизден (компания)');
       clearOrderDepositPhoto();
-      document.getElementById('ord-deposit-box').open = false;
+      selectOrderDepositMode('none');
       document.getElementById('order-repeat-pill').classList.add('hidden');
       document.getElementById('order-client-banner').classList.add('hidden');
       document.getElementById('ord-minprice-warn').classList.add('hidden');
@@ -3283,6 +3388,7 @@
       fillSelect(document.getElementById('ord-source'), APP.dicts.leadSources, '', 'Instagram');
       fillSelect(document.getElementById('ord-paytype'), APP.dicts.payTypes, '', 'Выкуп');
       fillSelect(document.getElementById('ord-deposit-wallet'), APP.dicts.allWallets || APP.dicts.wallets, '— Выберите кошелёк —', 'МБанк (переводы)');
+      updateOrderDepositFlowHint();
       onOrderPayTypeChange();
     }
 
@@ -3300,8 +3406,13 @@
       }
       const totalQty = items.reduce((s, x) => s + x.qty, 0);
       const ordAmt = Number(document.getElementById('ord-amount').value) || 0;
-      const depAmt = Number(document.getElementById('ord-deposit-amount').value) || 0;
+      const depMode = ORDER_STATE.depositMode || 'none';
+      const depAmt = depMode === 'none' ? 0 : (Number(document.getElementById('ord-deposit-amount').value) || 0);
       const depWallet = document.getElementById('ord-deposit-wallet').value;
+      if (depMode !== 'none' && !(depAmt > 0)) {
+        showToast('Укажите сумму задатка / оплаты больше 0!', 'err');
+        return;
+      }
       if (depAmt > 0 && !depWallet) {
         showToast('Выберите кошелёк, куда пришёл задаток!', 'err');
         return;
@@ -3310,6 +3421,7 @@
         showToast('Сумма задатка не может быть больше суммы заказа!', 'err');
         return;
       }
+      const depImmediateChk = document.getElementById('ord-deposit-immediate');
 
       const btn = document.getElementById('ord-submit-btn');
       const payload = {
@@ -3325,9 +3437,11 @@
         amount: ordAmt,
         payType: document.getElementById('ord-paytype').value,
         deliveryPayer: document.getElementById('ord-delivery-payer').value,
-        depositAmount: Number(document.getElementById('ord-deposit-amount').value) || 0,
-        depositWallet: document.getElementById('ord-deposit-wallet').value,
+        depositKind: depMode,
+        depositAmount: depAmt,
+        depositWallet: depWallet,
         depositPhotoBase64: ORDER_STATE.depositPhotoBase64,
+        depositConfirmImmediate: Boolean(depImmediateChk && depImmediateChk.checked),
         comment: document.getElementById('ord-comment').value,
         bankFee: Number(document.getElementById('ord-bankfee').value) || 0,
         dueDate: document.getElementById('ord-duedate').value,
@@ -3459,14 +3573,73 @@
           CASH_STATE.supplierDebts = res.supplierDebts || {};
           CASH_STATE.employeeLimits = res.employeeLimits || {};
           CASH_STATE.recentCash = res.recentCash || [];
+          CASH_STATE.pendingDeposits = res.pendingDeposits || [];
           CASH_STATE.subreportOverview = res.subreportOverview || null;
           CASH_STATE.overpayMode = res.overpayMode || 'SOFT';
           CASH_STATE.lookupLoaded = true;
           renderRecentCashList();
+          renderPendingDepositsQueue();
           if (typeof renderSubreportOverviewUi === 'function') renderSubreportOverviewUi();
           updateCashLimitHint(false);
         }
       } catch (e) {}
+    }
+
+    function renderPendingDepositsQueue() {
+      const wrap = document.getElementById('cash-pending-deposits-wrap');
+      if (!wrap) return;
+      const list = CASH_STATE.pendingDeposits || [];
+      if (!list.length) {
+        wrap.innerHTML = '';
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      let html = '<div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px">' +
+        '<div style="font-size:13px;font-weight:800;color:#92400E;margin-bottom:8px">💳 Ожидают подтверждения кассира (' + list.length + ')</div>';
+      list.forEach(r => {
+        const kindLbl = (r.paymentKind === 'full') ? 'Оплата' : 'Задаток';
+        const recHtml = r.receiptUrl
+          ? ('<a href="' + escapeClientHtml(r.receiptUrl) + '" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;text-decoration:underline;margin-left:6px">🧾 Фото чека</a>')
+          : '<span style="color:#B45309;margin-left:6px">без чека</span>';
+        html +=
+          '<div style="background:#fff;border:1px solid #FDE68A;border-radius:10px;padding:9px;margin-bottom:7px">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+              '<div style="font-size:12.5px;font-weight:800;color:var(--navy)">' +
+                escapeClientHtml(r.id) + ' • ' + escapeClientHtml(r.orderId) + ' (' + escapeClientHtml(r.clientName) + ')' +
+              '</div>' +
+              '<div style="font-size:13.5px;font-weight:900;color:#047857;white-space:nowrap">+' + Number(r.amount || 0).toLocaleString('ru-RU') + ' сом</div>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--slate);margin-top:3px">' +
+              kindLbl + ' → <b>' + escapeClientHtml(r.wallet) + '</b> • Оформил: ' + escapeClientHtml(r.requesterFio) + ' (' + escapeClientHtml(r.createdAt) + ')' + recHtml +
+            '</div>' +
+            (r.canApprove
+              ? ('<div class="grid-2" style="gap:6px;margin-top:7px">' +
+                  '<button type="button" class="btn btn-success" style="min-height:36px;font-size:12px;font-weight:800" onclick="handlePendingDepositDecision(\'' + escapeClientHtml(r.id) + '\', \'ok\', this)">✅ Подтвердить → в Кассу</button>' +
+                  '<button type="button" class="btn btn-danger" style="min-height:36px;font-size:12px" onclick="handlePendingDepositDecision(\'' + escapeClientHtml(r.id) + '\', \'rej\', this)">❌ Не поступило</button>' +
+                '</div>')
+              : '<div style="font-size:11px;color:#B45309;margin-top:5px">⏳ Ждёт подтверждения другим кассиром</div>') +
+          '</div>';
+      });
+      html += '</div>';
+      wrap.innerHTML = html;
+    }
+
+    async function handlePendingDepositDecision(reqId, action, btn) {
+      await withSubmitLock(btn, '⏳ ...', async () => {
+        try {
+          const res = await runGas('respondDepositConfirmRequest', APP.uid, reqId, action);
+          if (!res || !res.ok) {
+            showToast((res && res.message) || 'Не удалось обработать заявку', 'err');
+            await refreshCashLookups();
+            return;
+          }
+          showToast(res.message || 'Готово', 'ok');
+          await refreshCashLookups();
+        } catch (err) {
+          showToast('Ошибка: ' + err.message, 'err');
+        }
+      });
     }
 
     async function syncMoySkladNowFromUi(btn) {
@@ -6960,6 +7133,11 @@
     }
 
     function openUniversalSearchModal(sectionOpt, prefillQuery) {
+      if (APP.shiftLock && APP.shiftLock.locked) {
+        showToast('🔒 Смена ачыла элек! Сначала нажмите «☀️ На работе».', 'err');
+        openWorkCheckinModal();
+        return;
+      }
       const modal = document.getElementById('order-search-modal');
       if (!modal) return;
       const avail = getAvailableSearchSections();
@@ -8068,8 +8246,10 @@
       runGas('getMyWorkCheckinStatus', APP.uid).then(res => {
         if (res && res.ok && res.checkin) {
           APP.myCheckinToday = res.checkin;
+          if (Object.prototype.hasOwnProperty.call(res, 'shiftLock')) APP.shiftLock = res.shiftLock;
           updateTopbarCheckinButton();
           renderWorkCheckinModalState();
+          applyShiftLockUi_();
         }
       }).catch(() => {});
       if (APP.activeTab === 'shop' && typeof refreshShopDashboard === 'function') refreshShopDashboard();
@@ -8113,11 +8293,64 @@
       runGas('getMyWorkCheckinStatus', APP.uid).then(res => {
         if (res && res.ok && res.checkin) {
           APP.myCheckinToday = res.checkin;
+          if (Object.prototype.hasOwnProperty.call(res, 'shiftLock')) APP.shiftLock = res.shiftLock;
           updateTopbarCheckinButton();
           renderWorkCheckinModalState();
+          applyShiftLockUi_();
           if (res.checkin.checkedIn) stopWorkCheckinCamera();
         }
       }).catch(() => {});
+    }
+
+    function applyShiftLockUi_() {
+      const locked = Boolean(APP.shiftLock && APP.shiftLock.locked);
+      const lockBox = document.getElementById('shift-lock-screen');
+      const mainEl = document.querySelector('main.container');
+      const pulseWrap = document.getElementById('pulse-bar-wrap');
+      const lockMsg = document.getElementById('shift-lock-msg');
+      const searchBtn = document.getElementById('topbar-order-search-btn');
+      const chkBtn = document.getElementById('topbar-checkin-btn');
+
+      if (lockMsg && APP.shiftLock && APP.shiftLock.message) {
+        lockMsg.innerHTML = escapeClientHtml(APP.shiftLock.message) +
+          '<br><span style="font-size:12px;color:#92400E">Откройте смену по кнопке ниже (живое селфи) — и все кнопки сразу разблокируются.</span>';
+      }
+      if (lockBox) lockBox.classList.toggle('hidden', !locked);
+      if (mainEl) mainEl.classList.toggle('hidden', locked);
+      if (pulseWrap && locked) pulseWrap.classList.add('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.disabled = locked;
+        b.style.opacity = locked ? '0.42' : '';
+        b.style.pointerEvents = locked ? 'none' : '';
+      });
+      if (searchBtn) {
+        searchBtn.disabled = locked;
+        searchBtn.style.opacity = locked ? '0.45' : '';
+      }
+      if (chkBtn) {
+        chkBtn.style.boxShadow = locked ? '0 0 0 3px rgba(251,191,36,0.7)' : '0 1px 4px rgba(0,0,0,0.2)';
+      }
+    }
+
+    async function refreshWorkCheckinLockStatus() {
+      try {
+        const res = await runGas('getMyWorkCheckinStatus', APP.uid);
+        if (res && res.ok) {
+          if (res.checkin) APP.myCheckinToday = res.checkin;
+          if (Object.prototype.hasOwnProperty.call(res, 'shiftLock')) APP.shiftLock = res.shiftLock;
+          updateTopbarCheckinButton();
+          renderWorkCheckinModalState();
+          applyShiftLockUi_();
+          if (!(APP.shiftLock && APP.shiftLock.locked)) {
+            showToast('✅ Смена открыта — все кнопки доступны!', 'ok');
+          } else {
+            showToast('🔒 Смена ещё не открыта. Нажмите «☀️ На работе».', 'err');
+          }
+        }
+      } catch (e) {
+        showToast('Ошибка проверки статуса: ' + e.message, 'err');
+      }
     }
 
     function closeWorkCheckinModal(ev) {
@@ -8157,8 +8390,8 @@
       }
       if (footHint) {
         footHint.textContent = isNoFine
-          ? '⏱️ Время и геолокация начала смены фиксируются по серверу Бишкека (штраф: 0 сом).'
-          : '⏱️ Время фиксируется по серверу Бишкека (до 09:00 — 0 сом).';
+          ? '⏱️ Время и геолокация начала смены фиксируются по серверу Бишкека (штраф: 0 сом). С 01.01.2027 без открытия смены кнопки блокируются.'
+          : '⏱️ Время фиксируется по серверу Бишкека (до 09:00 — 0 сом). С 01.01.2027 без открытия смены кнопки блокируются.';
       }
 
       if (c && c.checkedIn) {
@@ -8261,16 +8494,21 @@
               const st = await runGas('getMyWorkCheckinStatus', APP.uid);
               if (st && st.ok && st.checkin) {
                 APP.myCheckinToday = st.checkin;
+                if (Object.prototype.hasOwnProperty.call(st, 'shiftLock')) APP.shiftLock = st.shiftLock;
                 updateTopbarCheckinButton();
                 renderWorkCheckinModalState();
+                applyShiftLockUi_();
               }
             }
             return;
           }
           APP.myCheckinToday = res.checkin;
+          if (Object.prototype.hasOwnProperty.call(res, 'shiftLock')) APP.shiftLock = res.shiftLock;
           stopWorkCheckinCamera();
           updateTopbarCheckinButton();
           renderWorkCheckinModalState();
+          applyShiftLockUi_();
+          closeWorkCheckinModal();
           showToast('☀️ ' + res.message, 'ok');
           if (APP.activeTab === 'shop' && typeof refreshShopTabel === 'function') {
             refreshShopTabel();
