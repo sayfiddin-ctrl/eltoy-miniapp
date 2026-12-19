@@ -1,0 +1,221 @@
+/**
+ * Элтой Строй ERP v5.3.A2 — Табель-шахматка (1..31 + фото/GPS), Ведомость ЗП
+ * + «Все мои продажи за месяц» (без обрезки), Сверка с МойСклад, Администрирование.
+ */
+
+// 1. ТАБЕЛЬ УЧЁТА РАБОЧЕГО ВРЕМЕНИ (МЕСЯЧНАЯ ШАХМАТКА + ЖУРНАЛ)
+async function renderTabel(main) {
+  const mIso = STATE.tabelMonth || new Date().toISOString().slice(0, 7);
+  const r = await rpc('getTabelMonthlyMatrixV53', STATE.uid, mIso, STATE.tabelRegion);
+  if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  const isAdm = Boolean(STATE.perms && STATE.perms.isAdmin);
+  const days = r.dayHeaders || [];
+  const headDays = days.map(d => `<th style="${d.isSun?'background:#FEE2E2;color:#991B1B':''}">${d.day}<br><span style="font-size:9px">${d.dow}</span></th>`).join('');
+  const bodyRows = (r.employees || []).map(e => {
+    const tds = days.map(d => {
+      const c = e.cells[d.day];
+      if (!c) return `<td></td>`;
+      const cls = c.code === 'О' ? 'tm-late' : c.code === 'Н' ? 'tm-abs' : c.code === 'В' ? 'tm-off' : c.code === 'С' ? 'tm-exc' : 'tm-ok';
+      return `<td class="${cls}" title="${esc(c.status + ' ' + c.time + (c.fine>0?' штрафы:'+c.fine:'') + ' ' + c.comment)}" onclick="alert('${esc(e.fio)} (${d.day}.${r.month}): ${esc(c.status)} ${esc(c.time)}\\nШтраф: ${c.fine} сом\\n${esc((c.comment||'').replace(/'/g,''))}')">${c.code}</td>`;
+    }).join('');
+    return `<tr><td class="tm-fio">${esc(e.fio)}<div style="font-size:9.5px;color:var(--muted);font-weight:400">${esc(e.role)} ${e.daysOff?'• вых:'+esc(e.daysOff):''}</div></td>${tds}
+      <td style="font-weight:700">${e.workDays}</td><td style="color:var(--orange);font-weight:700">${e.lateDays}</td><td style="color:${e.totalFines>0?'var(--red)':'var(--green)'};font-weight:800">${fmt(e.totalFines)}</td></tr>`;
+  }).join('');
+
+  main.innerHTML = `
+    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">⏰ Табель учёта рабочего времени</h2>
+      <input type="month" class="inp" value="${esc(r.month)}" onchange="STATE.tabelMonth=this.value;refreshCurrentPage()">
+      ${r.canManageAll ? `<select class="inp" onchange="STATE.tabelRegion=this.value;refreshCurrentPage()"><option value="ALL"${r.activeRegion==='ALL'?' selected':''}>Все регионы</option><option value="BISHKEK"${r.activeRegion==='BISHKEK'?' selected':''}>Бишкек</option><option value="OSH"${r.activeRegion==='OSH'?' selected':''}>Ош</option></select>` : ''}
+      <button class="btn btn-green" onclick="quickSelfCheckinUi()">☀️ Я на работе</button>
+      ${r.canManageRegion ? `<button class="btn btn-primary" onclick="openTabelEntryDrawer()">➕ Отметка</button><button class="btn" onclick="rpc('exportMonthlyTabelSheet',STATE.uid,'${esc(r.month)}','${esc(r.activeRegion)}').then(x=>alert(x.url?('✅ Таблица создана: '+x.url):(x.message||'Готово')))">📊 В Google Sheets</button>` : ''}
+      ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>` : ''}
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
+    <div class="table-wrap" style="max-height:48vh;margin-bottom:14px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:170px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
+    <div class="card"><h3 style="margin-bottom:8px">Журнал отметок (${(r.journal||[]).length})</h3>
+      <div class="table-wrap" style="max-height:36vh"><table><thead><tr><th>Дата</th><th>ФИО</th><th>Точка</th><th>Время</th><th>Статус</th><th>Штраф</th><th>Фото / GPS</th><th>Комментарий</th></tr></thead><tbody>
+        ${(r.journal||[]).map(j=>`<tr><td>${esc(j.date)}</td><td><b>${esc(j.fio)}</b></td><td>${esc(j.branch)}</td><td>${esc(j.time)}</td><td>${esc(j.status)}</td><td style="color:${j.fine>0?'var(--red)':'var(--green)'}">${fmt(j.fine)}</td>
+          <td style="white-space:nowrap">${j.photoUrl?`<a class="cbtn" href="${esc(j.photoUrl)}" target="_blank">📷 Фото</a> `:''}${j.gpsUrl?`<a class="cbtn" href="${esc(j.gpsUrl)}" target="_blank">📍 GPS</a>`:''}</td>
+          <td style="max-width:220px;font-size:11px">${esc((j.comment||'').replace(/https?:\/\/\S+/g,'').trim())}</td></tr>`).join('')}
+      </tbody></table></div>
+    </div>`;
+}
+
+async function quickSelfCheckinUi() {
+  const status = confirm('Вы на рабочем месте вовремя?\nОК = «Вовремя (<09:00)» | Отмена = выбрать вручную через форму отметки.') ? 'Вовремя (<09:00)' : '';
+  if (!status) { openTabelEntryDrawer(); return; }
+  const r = await rpc('saveTabelEntry', STATE.uid, { fio: STATE.user.fio, branch: STATE.user.branch, status, comment: 'Самоотметка через Web ERP' });
+  alert(r.message || 'Готово'); if (r.ok) refreshCurrentPage();
+}
+
+function openTabelEntryDrawer() {
+  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Отметка в Табеле</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <input id="tb-fio" class="inp" style="width:100%;margin-bottom:6px" value="${esc(STATE.user.fio)}" placeholder="* ФИО сотрудника">
+    <select id="tb-st" class="inp" style="width:100%;margin-bottom:6px"><option>Вовремя (<09:00)</option><option>Опоздание 09:00-09:29</option><option>Опоздание 09:30-10:29</option><option>Опоздание ≥10:30</option><option>Эс алуу (выходной)</option><option>Суранды (отпросился)</option><option>Отсутствовал</option></select>
+    <input id="tb-dt" class="inp" type="date" style="width:100%;margin-bottom:6px" value="${new Date().toISOString().slice(0,10)}">
+    <input id="tb-cmt" class="inp" style="width:100%;margin-bottom:10px" placeholder="Комментарий">
+    <button class="btn btn-green" style="width:100%" onclick="rpc('saveTabelEntry',STATE.uid,{fio:document.getElementById('tb-fio').value,status:document.getElementById('tb-st').value,dateIso:document.getElementById('tb-dt').value,comment:document.getElementById('tb-cmt').value}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Сохранить отметку</button>`);
+}
+
+function openHireEmployeeDrawer() {
+  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Принять сотрудника</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <input id="he-fio" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Фамилия Имя">
+    <input id="he-ph" class="inp" style="width:100%;margin-bottom:6px" placeholder="Телефон (0555...)">
+    <input id="he-tid" class="inp" style="width:100%;margin-bottom:6px" placeholder="Telegram ID (если уже нажал /start)">
+    <select id="he-role" class="inp" style="width:100%;margin-bottom:6px"><option>Менеджер (ОП)</option><option>Касса</option><option>Склад</option><option>Логист</option><option>Сервис</option><option>Управляющий</option><option>Бухгалтер</option></select>
+    <select id="he-br" class="inp" style="width:100%;margin-bottom:6px"><option>Бишкек — Магазин №1</option><option>Бишкек — Склад №1</option><option>Ош — Склад №2</option><option>Все</option></select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
+      <input id="he-sal" class="inp" type="number" value="0" placeholder="Оклад (сом)">
+      <input id="he-rate" class="inp" type="number" value="4" placeholder="Ставка %">
+    </div>
+    <button class="btn btn-green" style="width:100%" onclick="rpc('hireEmployeeDirect',STATE.uid,{fio:document.getElementById('he-fio').value,phone:document.getElementById('he-ph').value,telegramId:document.getElementById('he-tid').value,rolePreset:document.getElementById('he-role').value,branch:document.getElementById('he-br').value,salary:+document.getElementById('he-sal').value||0,ratePct:+document.getElementById('he-rate').value||0}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Добавить в штат</button>`);
+}
+
+// 2. ЗАРАБОТНАЯ ПЛАТА (ВЕДОМОСТЬ + МИНИ-ОТЧЁТ + «ВСЕ МОИ ПРОДАЖИ ЗА МЕСЯЦ»)
+async function renderSalary(main, fio='') {
+  const r = await rpc('getPayrollFullReportV53', STATE.uid, '', fio);
+  if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  window._lastPayroll = r;
+  const s = r.summary || {};
+  const mr = r.salesMiniReport || {};
+  const flt = STATE.salaryFilter || 'all';
+  const filteredOrders = (r.orders || []).filter(o => flt === 'all' ? true : o.bucket === flt);
+  const sel = (r.selectableEmployees||[]).length>1 ? `<select class="inp" onchange="renderSalary(document.getElementById('main-content'),this.value)">${r.selectableEmployees.map(f=>`<option${f===s.fio?' selected':''}>${esc(f)}</option>`).join('')}</select>` : '';
+
+  const tableHtml = (r.payrollTable && r.payrollTable.length > 1) ? `
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h3>📊 Ведомость ЗП за ${esc(r.month)} (${r.payrollTable.length} сотр.)</h3>
+      <button class="btn" onclick="exportCsv('vedomost_zp_${esc(r.month)}.csv',['ФИО','Роль','Режим','Оклад','Ставка','Оплач. продажи','Комиссия','Бонус','Штрафы','Начислено','Удержано','К выплате'],window._lastPayroll.payrollTable.map(x=>[x.fio,x.role,x.zpMode,x.salary,x.ratePct,x.paidSales,x.commission,x.bonus,x.fines,x.accrued,x.withheld,x.toPayTotal]))">⬇️ CSV для 1С</button>
+    </div>
+    <div class="table-wrap" style="max-height:36vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Оклад</th><th>Ставка</th><th>Продажи (опл.)</th><th>Начислено</th><th>Удержано</th><th>Долг до 01.12</th><th>К выплате</th><th>Действия</th></tr></thead><tbody>
+      ${r.payrollTable.map(x => `<tr style="${x.fio===s.fio?'background:#E4F1FA':''};cursor:pointer" onclick="renderSalary(document.getElementById('main-content'),'${esc(x.fio).replace(/'/g,"\\'")}')">
+        <td><b>${esc(x.fio)}</b></td><td>${esc(x.role)}</td><td>${fmt(x.salary)}</td><td>${(x.ratePct*100).toFixed(0)}%</td><td>${fmt(x.paidSales)}</td>
+        <td style="color:var(--green);font-weight:700">${fmt(x.accrued)}</td><td style="color:var(--red)">${fmt(x.withheld)}</td><td>${fmt(x.preDecDebt)}</td>
+        <td style="font-weight:900;color:var(--blue)">${fmt(x.toPayTotal)}</td>
+        <td><button class="cbtn" onclick="event.stopPropagation();openCashInputDrawer('Расход',{article:'ЗП и Аванс',counterparty:'${esc(x.fio).replace(/'/g,"\\'")}',amount:${Math.max(0,Math.round(x.toPayTotal||0))}})">💸 Выдать</button></td></tr>`).join('')}
+    </tbody></table></div></div>` : '';
+
+  main.innerHTML = `
+    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Заработная плата (${esc(r.month)})</h2>${sel}</div>
+    ${tableHtml}
+    <div class="kpi-grid">
+      <div class="kpi"><div class="lbl">Начислено (${esc(s.fio)})</div><div class="val" style="color:var(--green)">${fmt(s.accrued)} сом</div><div style="font-size:11px;color:var(--muted)">Оклад: ${fmt(s.salary)} • %: ${fmt(s.commission)} • Бонус: ${fmt(s.bonus)}</div></div>
+      <div class="kpi"><div class="lbl">К выплате (всего)</div><div class="val" style="color:var(--blue)">${fmt(s.toPayTotal)} сом</div><div style="font-size:11px;color:var(--muted)">Долг до 01.12: ${fmt(s.preDecDebt)}</div></div>
+      <div class="kpi"><div class="lbl">В зачёт ЗП (оплачено)</div><div class="val">${fmt(s.paidSales)} сом</div><div style="font-size:11px;color:var(--muted)">Ставка: <b>${(s.ratePct*100).toFixed(0)}%</b> (${esc(s.zpMode||'')})</div></div>
+      <div class="kpi"><div class="lbl">Удержано (Аванс + Штрафы)</div><div class="val" style="color:var(--red)">${fmt(s.withheld)} сом</div><div style="font-size:11px;color:var(--muted)">Штрафы: ${fmt(s.fines)} • Отчётов ОП: ${s.opDays||0}</div></div>
+    </div>
+    <div class="card" style="background:#EFF6FF;border-color:#93C5FD">
+      <b>📈 Мини-отчёт по продажам за ${esc(r.month)} (${esc(s.fio)}):</b><br>
+      Оформлено заказов: <b>${mr.totalOrdersCount} шт.</b> на <b>${fmt(mr.totalOrdersSum)} сом</b> •
+      Поступили деньги (в ЗП): <b>${mr.paidInPayrollCount} шт.</b> на <b>${fmt(mr.paidInPayrollSum)} сом</b> × <b>${((mr.ratePct||0)*100).toFixed(0)}%</b> = <b style="color:var(--green)">${fmt(mr.accruedCommission)} сом</b> •
+      Ждут оплаты/доставки: <b>${mr.awaitingCount} шт.</b> (${fmt(mr.awaitingSum)} сом) •
+      Отмены: <b>${mr.cancelledCount} шт.</b><br>
+      <span style="font-size:11.5px;color:#475569">Сверка с <code>Расчет_ЗП_Текущий</code>: расхождение <b>${fmt(mr.exactMatchDiff)} сом</b> ${Math.abs(mr.exactMatchDiff)<=5?'✅':''}</span>
+    </div>
+    <div class="card">
+      <div class="toolbar" style="margin-bottom:8px">
+        <h3 style="margin-right:8px">📋 Все мои продажи за ${esc(r.month)} (${(r.orders||[]).length} шт.)</h3>
+        <button class="chip ${flt==='all'?'active':''}" onclick="STATE.salaryFilter='all';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Все (${(r.orders||[]).length})</button>
+        <button class="chip ${flt==='paid'?'active':''}" onclick="STATE.salaryFilter='paid';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Оплачены / в ЗП (${mr.paidInPayrollCount})</button>
+        <button class="chip ${flt==='debt'?'active':''}" onclick="STATE.salaryFilter='debt';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">В долгу (${mr.awaitingCount})</button>
+        <button class="chip ${flt==='cancel'?'active':''}" onclick="STATE.salaryFilter='cancel';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Отмена (${mr.cancelledCount})</button>
+      </div>
+      <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
+        ${filteredOrders.map(o => `<tr style="cursor:pointer" onclick="openOrderDrawer('${esc(o.id)}')">
+          <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td style="max-width:220px">${esc(o.product)}</td>
+          <td>${fmt(o.sum)}</td><td style="color:${o.paid>0?'var(--green)':'var(--muted)'};font-weight:700">${fmt(o.paid)}</td>
+          <td style="font-weight:800;color:${o.commissionSom>0?'var(--blue)':'var(--muted)'}">${fmt(o.commissionSom)}</td><td>${statusPill(o.status)}</td></tr>`).join('') || '<tr><td colspan="8">Заказов нет</td></tr>'}
+      </tbody></table></div>
+    </div>
+    ${(r.prevMonthReceipts||[]).length ? `<div class="card"><b>Поступления в этом месяце по заказам прошлых месяцев (${r.prevMonthReceipts.length}):</b><br>${r.prevMonthReceipts.map(x=>`• ${esc(x.date)} — <b>${esc(x.orderId)}</b>: +${fmt(x.amount)} сом (${esc(x.wallet)})`).join('<br>')}</div>` : ''}
+    <div class="grid-2">
+      <div class="card"><b>Личные авансы / удержания (${(r.advances||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.advances||[]).map(a=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(a.date)} — <b>${fmt(a.amount)} сом</b> (${esc(a.article)}) ${esc(a.comment)}</div>`).join('') || 'Нет записей'}</div></div>
+      <div class="card"><b>Штрафы табеля (${(r.tabelFines||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.tabelFines||[]).map(f=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(f.date)} ${esc(f.time)} — <b style="color:var(--red)">${fmt(f.fine)} сом</b> (${esc(f.status)})</div>`).join('') || 'Штрафов нет ✅'}</div></div>
+    </div>`;
+}
+
+// 3. ЕДИНЫЙ ЭКРАН СВЕРКИ МОЙСКЛАД ↔ НАША СИСТЕМА
+async function renderMsReconcile(main) {
+  const r = await rpc('getMoySkladReconciliationV53', STATE.uid);
+  if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  window._zeroCostRows = (r.zeroCostSales || []).map(x => [x.product, x.qty, x.revenue, x.lines]);
+  const a = r.anomalies || {};
+  main.innerHTML = `
+    <div class="toolbar"><h2 style="font-size:18px">🔄 Сверка МойСклад ↔ Наша система</h2>
+      <button class="btn btn-primary" onclick="rpc('syncAndVerifyMoySkladFull',STATE.uid,'',{dryRun:false}).then(x=>{alert(x.message||'Синхронизация завершена');refreshCurrentPage();})">🔄 Синхронизировать МС сейчас</button>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="lbl">Последняя синхронизация МС</div><div class="val" style="font-size:15px">${esc(r.lastSyncAt || 'по крону 5 мин')}</div></div>
+      <div class="kpi"><div class="lbl">Аномалии (USD / переплаты / дубли)</div><div class="val" style="color:${((a.usdAnomalies||[]).length+(a.overpaidOrders||[]).length)>0?'var(--red)':'var(--green)'}">${(a.usdAnomalies||[]).length} / ${(a.overpaidOrders||[]).length} / ${(a.duplicateZkMsPairs||[]).length}</div></div>
+      <div class="kpi"><div class="lbl">Минусы МС / Неликвид 90 дн.</div><div class="val">${r.minusCount} <span style="font-size:13px;color:var(--muted)">/ ${r.illiquidCount}</span></div></div>
+      <div class="kpi"><div class="lbl">Продажи ${esc(r.month)} БЕЗ цены закупа</div><div class="val" style="color:var(--orange)">${fmt(r.zeroCostTotalRev)} сом</div><div style="font-size:11px;color:var(--muted)">${r.zeroCostCount} позиций (для ОПиУ!)</div></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h3>⚠️ ТОП товаров ${esc(r.month)} БЕЗ себестоимости (дозаполнить для точного ОПиУ)</h3>
+        <button class="btn" onclick="exportCsv('zero_cost_sales.csv',['Товар','Кол-во','Выручка сом','Строк'],window._zeroCostRows)">⬇️ CSV</button>
+      </div>
+      <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th></tr></thead><tbody>
+        ${(r.zeroCostSales||[]).map(x=>`<tr><td><b>${esc(x.product)}</b></td><td>${x.qty}</td><td><b>${fmt(x.revenue)}</b></td><td>${x.lines}</td></tr>`).join('') || '<tr><td colspan="4">Все позиции имеют себестоимость ✅</td></tr>'}
+      </tbody></table></div>
+    </div>`;
+}
+
+// 4. АДМИНИСТРИРОВАНИЕ И АУДИТ
+async function renderAudit(main) {
+  const [r, ros] = await Promise.all([
+    rpc('getErpRegistryData', STATE.uid, 'audit', { limit: 60 }),
+    rpc('getRolesRosterV53', STATE.uid).catch(() => ({ ok: false, employees: [] }))
+  ]);
+  const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
+  const isAcc = Boolean(STATE.perms && STATE.perms.isAccountant);
+  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">⚙️ Администрирование и аудит</h2>
+    <button class="btn btn-primary" onclick="runAudit4BooksUi()">🔍 Проверить 4 таблицы</button>
+    ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
+    ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Диагностика входа OTP</button>
+    <button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>
+    <button class="btn" onclick="rpc('broadcastPhoneRequest',STATE.uid,{onlyMissing:true}).then(x=>alert('Отправлено: '+x.sent+'/'+x.total))">📱 Запросить телефоны в TG</button>
+    <button class="btn" onclick="rpc('sendTabel10amSummary',STATE.uid,{dryRun:true}).then(x=>alert('Получателей: '+(x.recipients||[]).length))">⏰ Тест сводки 10:00</button>` : '<span class="badge" style="background:#FEF9C3">Режим просмотра</span>'}
+  </div>
+  ${ros && ros.ok ? `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <h3>👥 Штат и роли (${ros.employees.length})</h3>
+      ${(ros.missingTgIds||[]).length ? `<span class="badge" style="background:#FEE2E2;color:#991B1B">Без Telegram ID: ${ros.missingTgIds.map(x=>esc(x.fio)).join(', ')}</span>` : ''}
+    </div>
+    <div class="table-wrap" style="max-height:30vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Точка</th><th>Статус</th><th>Telegram ID</th><th>Телефон</th><th>Снабж.</th></tr></thead><tbody>
+      ${ros.employees.map(e=>`<tr style="${!e.hasTgId && e.status.toLowerCase()==='активен'?'background:#FEF2F2':''}"><td><b>${esc(e.fio)}</b></td><td>${esc(e.role)}</td><td>${esc(e.branch)}</td><td>${esc(e.status)}</td><td>${e.hasTgId?esc(e.telegramId):'<b style="color:#DC2626">Впишите ID</b>'}</td><td>${esc(e.phone)}</td><td>${e.isSupplier?('Да ('+esc(e.supplierRegions)+')'):'—'}</td></tr>`).join('')}
+    </tbody></table></div>
+  </div>` : ''}
+  ${r.ok ? `
+  <div class="card"><h3 style="margin-bottom:8px">Журнал событий системы (последние 60)</h3>
+    <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>ID</th><th>Время</th><th>Тип</th><th>Объект</th><th>Событие</th><th>Было</th><th>Стало</th><th>Автор</th></tr></thead><tbody>
+    ${(r.eventLog||[]).map(row=>`<tr>${row.slice(0,8).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  </div>
+  <div class="card"><h3 style="margin-bottom:8px">Журнал ручных правок таблиц (Журнал_Аудит)</h3>
+    <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
+    ${(r.auditLog||[]).map(row=>`<tr>${row.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  </div>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`;
+}
+
+async function runAudit4BooksUi() {
+  const [fRes, cRes] = await Promise.all([rpc('runFormulaAudit', STATE.uid), rpc('auditCrossBookConsistency', STATE.uid)]);
+  alert(`Формулы (4 книги): ошибок = ${fRes.totalErrors ?? '?'}\nСверка показателей: проверено ${cRes.checkedMetrics ?? '?'}, расхождений = ${cRes.mismatchCount ?? '?'}`);
+}
+
+async function diagnoseLoginPromptUi() {
+  const id = prompt('Введите Telegram ID или телефон для диагностики входа OTP:', '607834503');
+  if (!id) return;
+  const r = await rpc('diagnoseWebLoginV53', STATE.uid, id);
+  if (!r.ok) { alert(r.message); return; }
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>🩺 Диагностика входа (${esc(id)})</h2><button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="card">${r.found
+      ? `✅ Найден: <b>${esc(r.employee.fio)}</b> (${esc(r.employee.role)})<br>Telegram ID: <b>${esc(r.employee.telegramId)}</b><br>Телефоны: <b>${esc((r.employee.parsedPhones||[]).join(', ') || 'нет')}</b>`
+      : '❌ Сотрудник не найден среди активных.'}</div>
+    <div class="card">Блокировка смены с: <b>${esc(r.shiftLockStart)}</b> • OTP исключён из блокировки: <b>${r.otpExemptFromShiftLock ? '✅ ДА' : '❌ НЕТ'}</b><br>
+      Активный OTP-код: ${r.cacheState?.otpCodeActive ? '⏳ да' : 'нет'} • Rate-limit (45с): ${r.cacheState?.rateLimitActive ? '⏳ да' : 'нет'}</div>
+    <div class="card"><b>Последние входы:</b><br>${(r.recentLogins||[]).map(x=>`• ${esc(x.time)} — ${esc(x.event)} (${esc(x.actor)})`).join('<br>') || 'Нет записей'}</div>
+  `);
+}
