@@ -94,8 +94,17 @@ async function renderOrders(main) {
   }
 }
 
+function updateKanbanColBadges() {
+  document.querySelectorAll('.kanban-board .kb-col').forEach(col => {
+    const cnt = col.querySelectorAll('.kb-card').length;
+    const badge = col.querySelector('.kb-col-head .badge');
+    if (badge) badge.textContent = String(cnt);
+  });
+}
+
 function handleOrderDragStart(ev, oid, el) {
   window._dragOrderId = oid;
+  window._dragOrderEl = el;
   window._dragOrderCard = (window._kbOrderMap && window._kbOrderMap[oid]) || { id: oid };
   el.classList.add('dragging');
   try { ev.dataTransfer.setData('text/plain', oid); } catch (e) {}
@@ -105,10 +114,11 @@ async function handleOrderDrop(ev, toStage, colEl) {
   ev.preventDefault();
   colEl.classList.remove('drag-over');
   const oid = window._dragOrderId;
+  const cardEl = window._dragOrderEl;
   const card = window._dragOrderCard || { id: oid };
   if (!oid || card.stage === toStage) return;
 
-  // Умные ворота прямо на клиенте + серверная страховка
+  // Умные ворота (не рисуем деньги/отгрузку из воздуха)
   if (toStage === 'Ждёт задаток' || toStage === 'Задаток подтверждён') {
     openOrderDrawer(oid);
     alert('💳 Для перевода в «' + toStage + '» оформите оплату / задаток (деньги не рисуются из воздуха).');
@@ -126,18 +136,54 @@ async function handleOrderDrop(ev, toStage, colEl) {
       : true;
     if (!confirmWithPaid) return;
     const r = await rpc('moveKanbanStage', STATE.uid, { orderId: oid, toStage, reason, confirmWithPaid });
-    alert(r.ok ? `✅ ${oid} → ${toStage}` : r.message);
-    if (r.ok) refreshCurrentPage();
+    if (!r.ok) { alert(r.message); return; }
+    if (cardEl && cardEl.parentElement) {
+      const head = colEl.querySelector('.kb-col-head');
+      if (head && head.nextSibling) colEl.insertBefore(cardEl, head.nextSibling);
+      else colEl.appendChild(cardEl);
+      card.stage = toStage;
+      cardEl.classList.add('just-moved');
+      setTimeout(() => cardEl.classList.remove('just-moved'), 1400);
+      updateKanbanColBadges();
+    }
     return;
   }
 
-  const r = await rpc('moveKanbanStage', STATE.uid, { orderId: oid, toStage });
-  if (!r.ok) {
-    alert(r.message || 'Перевод заблокирован правилом учёта.');
-    if (r.actionRequired) openOrderDrawer(oid);
-    return;
+  // Плавное оптимистичное перемещение НА САМЫЙ ВЕРХ колонки без перезагрузки страницы!
+  const prevCol = cardEl ? cardEl.parentElement : null;
+  const prevNext = cardEl ? cardEl.nextSibling : null;
+  const prevStage = card.stage;
+  if (cardEl && prevCol) {
+    const head = colEl.querySelector('.kb-col-head');
+    if (head && head.nextSibling) colEl.insertBefore(cardEl, head.nextSibling);
+    else colEl.appendChild(cardEl);
+    card.stage = toStage;
+    cardEl.classList.add('just-moved');
+    setTimeout(() => cardEl.classList.remove('just-moved'), 1400);
+    updateKanbanColBadges();
   }
-  refreshCurrentPage();
+
+  try {
+    const r = await rpc('moveKanbanStage', STATE.uid, { orderId: oid, toStage });
+    if (!r.ok) {
+      if (cardEl && prevCol) {
+        if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
+        else prevCol.appendChild(cardEl);
+        card.stage = prevStage;
+        updateKanbanColBadges();
+      }
+      alert(r.message || 'Перевод заблокирован правилом учёта.');
+      if (r.actionRequired) openOrderDrawer(oid);
+    }
+  } catch (e) {
+    if (cardEl && prevCol) {
+      if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
+      else prevCol.appendChild(cardEl);
+      card.stage = prevStage;
+      updateKanbanColBadges();
+    }
+    alert('Ошибка сети: ' + e.message);
+  }
 }
 
 async function openAddKanbanStagePrompt() {
@@ -504,7 +550,7 @@ async function renderCrm(main) {
           ondrop="handleLeadDrop(event,'${esc(st).replace(/'/g, "\\'")}',this)">
         <div class="kb-col-head"><span>${esc(st)}</span><span class="badge" style="background:#fff">${cards.length}</span></div>
         ${cards.map(l => `<div class="kb-card" draggable="true"
-            ondragstart="window._dragLeadRow=${l.row};window._dragLeadObj=window._crmLeadMap[${l.row}];this.classList.add('dragging')"
+            ondragstart="window._dragLeadRow=${l.row};window._dragLeadEl=this;window._dragLeadObj=window._crmLeadMap[${l.row}];this.classList.add('dragging')"
             ondragend="this.classList.remove('dragging')"
             onclick="openLeadDrawer(${l.row})">
           <div style="font-weight:700">${esc(l.name || 'Без имени')} ${l.isOverdue?'<span class="badge" style="background:#FEE2E2;color:#991B1B">проср.</span>':''}</div>
@@ -529,6 +575,7 @@ async function handleLeadDrop(ev, toStage, colEl) {
   ev.preventDefault();
   colEl.classList.remove('drag-over');
   const lead = window._dragLeadObj;
+  const cardEl = window._dragLeadEl;
   if (!lead || lead.stage === toStage) return;
   if (toStage === '✅ Заказ жасалды') {
     if (confirm(`Открыть форму «Новый заказ» для лида «${lead.name}»?\nПосле сохранения лид сам закроется как «Заказ жасалды».`)) {
@@ -536,9 +583,39 @@ async function handleLeadDrop(ev, toStage, colEl) {
       return;
     }
   }
-  const r = await rpc('moveCrmLeadStageV53', STATE.uid, { row: lead.row, phone: lead.phone, toStage });
-  if (!r.ok) alert(r.message);
-  refreshCurrentPage();
+  // Плавное перемещение лида НА САМЫЙ ВЕРХ колонки без перезагрузки!
+  const prevCol = cardEl ? cardEl.parentElement : null;
+  const prevNext = cardEl ? cardEl.nextSibling : null;
+  const prevStage = lead.stage;
+  if (cardEl && prevCol) {
+    const head = colEl.querySelector('.kb-col-head');
+    if (head && head.nextSibling) colEl.insertBefore(cardEl, head.nextSibling);
+    else colEl.appendChild(cardEl);
+    lead.stage = toStage;
+    cardEl.classList.add('just-moved');
+    setTimeout(() => cardEl.classList.remove('just-moved'), 1400);
+    updateKanbanColBadges();
+  }
+  try {
+    const r = await rpc('moveCrmLeadStageV53', STATE.uid, { row: lead.row, phone: lead.phone, toStage });
+    if (!r.ok) {
+      if (cardEl && prevCol) {
+        if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
+        else prevCol.appendChild(cardEl);
+        lead.stage = prevStage;
+        updateKanbanColBadges();
+      }
+      alert(r.message);
+    }
+  } catch (e) {
+    if (cardEl && prevCol) {
+      if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
+      else prevCol.appendChild(cardEl);
+      lead.stage = prevStage;
+      updateKanbanColBadges();
+    }
+    alert('Ошибка сети: ' + e.message);
+  }
 }
 
 function openLeadDrawer(row) {
