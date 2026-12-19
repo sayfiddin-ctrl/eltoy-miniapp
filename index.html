@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v4.8</title>
+  <title>Элтой Строй — Mini App v5.1</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -2155,8 +2155,19 @@
      */
     function runGas(methodName) {
       const args = Array.prototype.slice.call(arguments, 1);
-      const rawInitData = (TG && typeof TG.initData === 'string') ? TG.initData : '';
+      let rawInitData = (TG && typeof TG.initData === 'string') ? TG.initData : '';
+      // v5.1: fallback-извлечение tgWebAppData из location.hash (Telegram Desktop / iOS)
+      if (!rawInitData && window.location.hash && window.location.hash.indexOf('tgWebAppData=') !== -1) {
+        try {
+          const hm = /tgWebAppData=([^&]+)/.exec(window.location.hash);
+          if (hm && hm[1]) rawInitData = decodeURIComponent(hm[1]);
+        } catch (e) {}
+      }
       const uidSig = resolveUrlUidSig();
+      let webSig = '';
+      try {
+        webSig = (new URLSearchParams(window.location.search)).get('wsig') || '';
+      } catch (e) {}
       if (window.google && window.google.script && window.google.script.run) {
         return new Promise(function(resolve, reject) {
           google.script.run
@@ -2173,11 +2184,16 @@
             .invokeSecureRpcFromHtml(methodName, args, rawInitData, uidSig, SERVER_PC_SIG);
         });
       }
+      // v5.1: AbortController таймаут 25 сек (исключает вечное зависание на телефоне!)
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 25000) : null;
       return fetch(GAS_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, authVer: '5.0' })
+        body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, webSig: webSig, authVer: '5.1' }),
+        signal: ctrl ? ctrl.signal : undefined
       }).then(function(resp) {
+        if (timer) clearTimeout(timer);
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
       }).then(function(data) {
@@ -2186,6 +2202,12 @@
           applyShiftLockUi_();
         }
         return data;
+      }).catch(function(err) {
+        if (timer) clearTimeout(timer);
+        if (err && err.name === 'AbortError') {
+          throw new Error('⏱ Сервер не ответил за 25 сек. Проверьте список перед повтором!');
+        }
+        throw err;
       });
     }
 
@@ -2616,7 +2638,20 @@
 
     function initCrmTab() {
       if (APP.permissions.tabs.indexOf('crm') === -1) return;
-      document.getElementById('crm-author-info').textContent = 'Менеджер: ' + APP.user.fio;
+      const crmAuthEl = document.getElementById('crm-author-info');
+      if (crmAuthEl) {
+        // v5.1: НЕ стираем кнопку «🔍 Найти клиента / покупки» внутри блока!
+        let txtSpan = document.getElementById('crm-author-txt');
+        if (!txtSpan) {
+          const btn = crmAuthEl.querySelector('button');
+          txtSpan = document.createElement('span');
+          txtSpan.id = 'crm-author-txt';
+          crmAuthEl.innerHTML = '';
+          crmAuthEl.appendChild(txtSpan);
+          if (btn) crmAuthEl.appendChild(btn);
+        }
+        txtSpan.textContent = 'Менеджер: ' + APP.user.fio + ' ';
+      }
 
       fillSelect(document.getElementById('crm-region'), APP.dicts.regions, '— Выберите регион —', '');
       fillSelect(document.getElementById('crm-source'), APP.dicts.leadSources, '— Источник лида —', '');
@@ -4340,11 +4375,15 @@
         closeCashDupModal(false);
         return;
       }
-      const nextPayload = Object.assign({}, PENDING_CASH_DUP_PAYLOAD, { dupResolution: resolution });
+      const nextPayload = Object.assign({}, PENDING_CASH_DUP_PAYLOAD, {
+        dupResolution: resolution,
+        clientReqId: PENDING_CASH_DUP_PAYLOAD.clientReqId || ('cash_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7))
+      });
       const customCb = PENDING_CASH_DUP_AFTER_SUCCESS;
       PENDING_CASH_DUP_AFTER_SUCCESS = null;
       closeCashDupModal(false);
-      const targetBtn = clickedBtn || document.getElementById('cash-submit-btn');
+      // v5.1: блокируем ВИДИМУЮ кнопку #cash-submit-btn, чтобы исключить повторный клик!
+      const targetBtn = document.getElementById('cash-submit-btn') || clickedBtn;
       if (typeof customCb === 'function') {
         await customCb(nextPayload, targetBtn);
         return;
@@ -6421,7 +6460,7 @@
     const PULSE_STATE = { open: false, loaded: false };
 
     function initDailyPulse() {
-      const canSee = APP.permissions && APP.permissions.isAdmin;
+      const canSee = APP.permissions && (APP.permissions.canViewPulse || APP.permissions.isAdmin || APP.permissions.isShopManager);
       const wrap = document.getElementById('pulse-bar-wrap');
       if (!wrap) return;
       if (!canSee) {
@@ -6447,36 +6486,57 @@
       const sumEl = document.getElementById('pulse-summary-txt');
       try {
         const res = await runGas('getDailyPulse', APP.uid);
-        if (!res || !res.ok) return;
+        if (!res || !res.ok) {
+          if (sumEl) {
+            const msg = (res && res.message) ? res.message : 'Нет данных по пульсу дня';
+            sumEl.innerHTML = '⚠️ Пульс дня: ' + escapeClientHtml(msg) + ' <span style="text-decoration:underline;cursor:pointer" onclick="event.stopPropagation();refreshDailyPulse()">Повторить</span>';
+          }
+          return;
+        }
         PULSE_STATE.loaded = true;
         const s = res.sales || {};
-        const be = res.breakeven || {};
+        const be = res.breakeven || null;
         const c = res.cash || {};
         const st = res.stock || {};
         const al = res.alerts || {};
+        const isBranch = res.scope && res.scope.mode === 'BRANCH';
+        const scopeTxt = (res.scope && res.scope.label) ? (' • ' + res.scope.label) : '';
 
         if (sumEl) {
-          sumEl.textContent = '⚡ Пульс (' + res.todayDisplay + '): ' +
-            Number(s.todaySales || 0).toLocaleString('ru-RU') + ' сом • Безубыт: ' +
-            (be.dayPct || 0) + '% • Касса: ' + Number(c.total || 0).toLocaleString('ru-RU') + ' сом';
+          sumEl.textContent = isBranch
+            ? ('⚡ Пульс' + scopeTxt + ' (' + res.todayDisplay + '): ' +
+               Number(s.todaySales || 0).toLocaleString('ru-RU') + ' сом • Касса: ' +
+               Number(c.total || 0).toLocaleString('ru-RU') + ' сом' +
+               (al.missingZCount ? (' • ⚠️ Пропущ. Z: ' + al.missingZCount) : ''))
+            : ('⚡ Пульс (' + res.todayDisplay + '): ' +
+               Number(s.todaySales || 0).toLocaleString('ru-RU') + ' сом • Безубыт: ' +
+               ((be && be.dayPct) || 0) + '% • Касса: ' + Number(c.total || 0).toLocaleString('ru-RU') + ' сом');
         }
 
         const dayBar = document.getElementById('pulse-be-day-bar');
         const dayTxt = document.getElementById('pulse-be-day-txt');
         const monTxt = document.getElementById('pulse-be-mon-txt');
-        const pct = Math.max(0, Math.min(100, Number(be.dayPct) || 0));
-        if (dayBar) {
-          dayBar.style.width = pct + '%';
-          dayBar.style.background = (be.dayPct >= 100) ? 'var(--green)' : (be.dayPct >= 50 ? 'var(--blue)' : '#D97706');
-        }
-        if (dayTxt) {
-          dayTxt.textContent = (be.dayPct || 0) + '% (маржа ' + Number(be.estDayMargin || 0).toLocaleString('ru-RU') +
-            ' / ' + Number(be.dayMarginTarget || 0).toLocaleString('ru-RU') + ' сом)';
-        }
-        if (monTxt) {
-          monTxt.textContent = 'Месяц ' + res.month + ': выручка ' + Number(s.monthSales || 0).toLocaleString('ru-RU') +
-            ' сом • покрытие фикс. расходов: ' + (be.monthPct || 0) + '% (цель дня по выручке ~' +
-            Number(be.dayRevenueTarget || 0).toLocaleString('ru-RU') + ' сом)';
+        const beWrap = dayBar ? dayBar.closest('div[style*="margin-bottom"]') || dayBar.parentElement.parentElement : null;
+        if (be) {
+          if (beWrap) beWrap.classList.remove('hidden');
+          const pct = Math.max(0, Math.min(100, Number(be.dayPct) || 0));
+          if (dayBar) {
+            dayBar.style.width = pct + '%';
+            dayBar.style.background = (be.dayPct >= 100) ? 'var(--green)' : (be.dayPct >= 50 ? 'var(--blue)' : '#D97706');
+          }
+          if (dayTxt) {
+            dayTxt.textContent = (be.dayPct || 0) + '% (маржа ' + Number(be.estDayMargin || 0).toLocaleString('ru-RU') +
+              ' / ' + Number(be.dayMarginTarget || 0).toLocaleString('ru-RU') + ' сом)';
+          }
+          if (monTxt) {
+            monTxt.textContent = 'Месяц ' + res.month + ': выручка ' + Number(s.monthSales || 0).toLocaleString('ru-RU') +
+              ' сом • покрытие фикс. расходов: ' + (be.monthPct || 0) + '% (цель дня по выручке ~' +
+              Number(be.dayRevenueTarget || 0).toLocaleString('ru-RU') + ' сом)';
+          }
+        } else {
+          if (dayTxt) dayTxt.textContent = 'Область: ' + ((res.scope && res.scope.label) || 'Своя точка');
+          if (monTxt) monTxt.textContent = 'Месяц ' + res.month + ': продажи ' + Number(s.monthSales || 0).toLocaleString('ru-RU') + ' сом • оплачено ' + Number(s.monthPaid || 0).toLocaleString('ru-RU') + ' сом';
+          if (dayBar) dayBar.style.width = '100%';
         }
 
         const br = s.byBranch || {};
@@ -6488,7 +6548,9 @@
         const wTxt = (c.wallets || []).slice(0, 2).map(w => w.wallet + ': ' + Number(w.balance || 0).toLocaleString('ru-RU')).join(' • ');
         document.getElementById('pulse-cash-sub').textContent = wTxt || 'Нет активных остатков';
 
-        document.getElementById('pulse-stock-val').textContent = Number(st.totalCost || 0).toLocaleString('ru-RU') + ' сом';
+        document.getElementById('pulse-stock-val').textContent = (st.totalCost === null || st.totalCost === undefined)
+          ? 'Своя точка'
+          : (Number(st.totalCost || 0).toLocaleString('ru-RU') + ' сом');
         document.getElementById('pulse-stock-sub').textContent = 'К закупу: ' + (st.toBuySku || 0) + ' наименований';
 
         const missCnt = (al.opMissing || []).length;
@@ -10256,6 +10318,401 @@
       </div>
     </div>
   </div>
+
+  <!-- ========== v5.1.0 UI ENHANCEMENTS (Контакты+мессенджеры, Моя ЗП, Закуп, Остатки по точкам, Карточка товара/EAN-13, CRM сводка, Тарифы Зеро/Мадал, Личный счёт, Старые долги, Z-дни, ПК ERP) ========== -->
+  <style>
+    .v51-contact-bar{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 0;user-select:text;-webkit-user-select:text}
+    .v51-tel-txt{font-weight:700;color:#1D3A8A;user-select:text;-webkit-user-select:text;cursor:text;padding:2px 4px;background:#EEF2FA;border-radius:6px;font-size:12.5px}
+    .v51-cbtn{display:inline-flex;align-items:center;justify-content:center;padding:2px 6px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;color:#0E1729;font-size:10.5px;font-weight:700;cursor:pointer;text-decoration:none}
+    .v51-cbtn:active{transform:scale(0.96)}
+    .v51-chip{padding:5px 10px;border-radius:999px;border:1px solid #CBD5E1;background:#fff;font-size:11.5px;font-weight:700;cursor:pointer;color:#333F54}
+    .v51-chip.active{background:#1F75A8;color:#fff;border-color:#1F75A8}
+    .v51-modal-bg{position:fixed;inset:0;z-index:9995;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:10px}
+    .v51-modal{background:#fff;border-radius:14px;max-width:480px;width:100%;max-height:88vh;overflow-y:auto;padding:14px;box-shadow:0 20px 45px rgba(15,23,42,0.35)}
+    .v51-kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+    .v51-kpi{background:#F1F5F9;border-radius:10px;padding:8px;border:1px solid #E2E8F0}
+    .v51-kpi .lbl{font-size:10.5px;color:#64748B;font-weight:600}
+    .v51-kpi .val{font-size:15px;font-weight:800;color:#0E1729;margin-top:2px}
+    @media print{.v51-no-print{display:none!important}body>*:not(#v51-print-area){display:none!important}#v51-print-area{display:block!important}}
+  </style>
+  <script id="v51-ui-enhancements">
+  (function(){
+    window.V51_CLIENT_REQ = function(prefix){ return (prefix||'req')+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8); };
+
+    // --- 1. Единый компонент контактов (iPhone + ПК + все мессенджеры) ---
+    window.v51NormPhone = function(raw){
+      const d = String(raw||'').split(/[|;,/]+/)[0].replace(/\D/g,'');
+      if(!d) return '';
+      if(d.length===12 && d.indexOf('996')===0) return '+'+d;
+      if(d.length===10 && d.indexOf('0')===0) return '+996'+d.slice(1);
+      if(d.length===9) return '+996'+d;
+      return d.length>=10 ? '+'+d : '';
+    };
+    window.v51OpenUrl = function(url){
+      try {
+        if(window.Telegram && Telegram.WebApp && typeof Telegram.WebApp.openLink==='function' && /^https?:/i.test(url)){
+          Telegram.WebApp.openLink(url); return;
+        }
+      } catch(e){}
+      window.open(url, '_blank', 'noopener');
+    };
+    window.v51CopyPhone = function(ph, btn){
+      const clean = v51NormPhone(ph) || String(ph||'');
+      const done = function(){
+        if(btn){ const o=btn.textContent; btn.textContent='✅'; setTimeout(()=>{btn.textContent=o;},1200); }
+        try{ if(typeof showToast==='function') showToast('📋 Скопировано: '+clean); }catch(e){}
+      };
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(clean).then(done).catch(fallback);
+      } else fallback();
+      function fallback(){
+        const ta=document.createElement('textarea'); ta.value=clean; document.body.appendChild(ta); ta.select();
+        try{document.execCommand('copy');}catch(e){} document.body.removeChild(ta); done();
+      }
+    };
+    window.v51RenderContactBar = function(rawPhone, label){
+      const norm = v51NormPhone(rawPhone);
+      if(!norm) return '<span style="font-size:11px;color:#94A3B8">номер не указан</span>';
+      const digits = norm.replace(/\D/g,'');
+      const enc = encodeURIComponent(norm);
+      return '<span class="v51-contact-bar" onclick="event.stopPropagation()">' +
+        '<span class="v51-tel-txt" title="Можно выделить и скопировать">'+escapeClientHtml(norm)+'</span>' +
+        '<button type="button" class="v51-cbtn" onclick="v51CopyPhone(\''+digits+'\',this)" title="Скопировать">📋</button>' +
+        '<a class="v51-cbtn" href="tel:+'+digits+'" onclick="v51OpenUrl(\'tel:+'+digits+'\');return false;" title="Позвонить">📞</a>' +
+        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://wa.me/'+digits+'\')" title="WhatsApp">WA</button>' +
+        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://t.me/+'+digits+'\')" title="Telegram">TG</button>' +
+        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'viber://chat?number='+enc+'\')" title="Viber">Vb</button>' +
+        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://signal.me/#p/+'+digits+'\')" title="Signal">Sg</button>' +
+        '<a class="v51-cbtn" href="sms:+'+digits+'" title="SMS">SMS</a>' +
+      '</span>';
+    };
+
+    // Автоматически улучшаем все существующие ссылки tel: на iPhone и ПК (CRM, заказ, логистика, сервис)
+    function upgradeTelLinks(root){
+      if(!root || !root.querySelectorAll) return;
+      root.querySelectorAll('a[href^="tel:"]').forEach(function(a){
+        if(a.dataset.v51Upgraded) return;
+        a.dataset.v51Upgraded='1';
+        const raw = a.getAttribute('href').replace(/^tel:/i,'') || a.textContent;
+        const norm = v51NormPhone(raw);
+        if(!norm) return;
+        const wrap = document.createElement('span');
+        wrap.innerHTML = v51RenderContactBar(norm);
+        a.replaceWith(wrap.firstChild);
+      });
+    }
+    const telObs = new MutationObserver(function(muts){
+      muts.forEach(function(m){ m.addedNodes.forEach(function(n){ if(n.nodeType===1) upgradeTelLinks(n); }); });
+    });
+    telObs.observe(document.body, { childList:true, subtree:true });
+
+    // --- 2. Топбар кнопки: «💵 Моя ЗП», «🛒 Закуп», «💻 ERP» ---
+    function injectTopbarButtons(){
+      const top = document.querySelector('.topbar-actions') || document.getElementById('topbar-checkin-btn')?.parentElement;
+      if(!top || document.getElementById('v51-btn-zp')) return;
+      const bZp = document.createElement('button');
+      bZp.id='v51-btn-zp'; bZp.type='button'; bZp.textContent='💵 ЗП';
+      bZp.style.cssText='background:#0D8A56;color:#fff;border:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0';
+      bZp.onclick=openV51SalaryModal;
+      top.appendChild(bZp);
+
+      const bPr = document.createElement('button');
+      bPr.id='v51-btn-buy'; bPr.type='button'; bPr.textContent='🛒 Закуп';
+      bPr.style.cssText='background:#1F75A8;color:#fff;border:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0';
+      bPr.onclick=openV51PurchaseModal;
+      top.appendChild(bPr);
+
+      const bErp = document.createElement('button');
+      bErp.id='v51-btn-erp'; bErp.type='button'; bErp.textContent='💻 ПК';
+      bErp.style.cssText='background:#334155;color:#fff;border:none;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0';
+      bErp.onclick=async function(){
+        try{
+          const r=await runGas('getPersonalWebLink', APP.uid);
+          if(r&&r.ok&&r.url) v51OpenUrl(r.url);
+        }catch(e){ alert('Ошибка ссылки ERP: '+e.message); }
+      };
+      top.appendChild(bErp);
+    }
+
+    function openV51Modal(id, title, bodyHtml){
+      let el = document.getElementById(id);
+      if(!el){ el=document.createElement('div'); el.id=id; el.className='v51-modal-bg'; document.body.appendChild(el); }
+      el.innerHTML='<div class="v51-modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<div style="font-size:15px;font-weight:800;color:#0E1729">'+title+'</div>' +
+        '<button type="button" onclick="document.getElementById(\''+id+'\').remove()" style="border:1px solid #CBD5E1;background:#fff;border-radius:999px;width:30px;height:30px;font-weight:700;cursor:pointer">✕</button>' +
+        '</div><div>'+bodyHtml+'</div></div>';
+      el.onclick=function(ev){ if(ev.target===el) el.remove(); };
+    }
+
+    // --- 3. Модалка «💵 Моя ЗП» ---
+    window.openV51SalaryModal = async function(targetFio){
+      if(!APP || !APP.uid) return;
+      openV51Modal('v51-zp-modal','💵 Моя ЗП за месяц','<div style="text-align:center;padding:18px;color:#64748B">⏳ Загружаем расчёт из Мастер-таблицы...</div>');
+      try{
+        const res = await runGas('getMySalarySummary', APP.uid, '', targetFio||'');
+        if(!res || !res.ok){ openV51Modal('v51-zp-modal','💵 Моя ЗП','<div class="banner banner-err">'+escapeClientHtml((res&&res.message)||'Ошибка')+'</div>'); return; }
+        const s=res.summary, tp=res.tierProgress||{};
+        const fmt=n=>Number(n||0).toLocaleString('ru-RU');
+        let selHtml='';
+        if(res.selectableEmployees && res.selectableEmployees.length>1){
+          selHtml='<select onchange="openV51SalaryModal(this.value)" style="width:100%;padding:7px;border-radius:8px;border:1px solid #CBD5E1;margin-bottom:8px;font-weight:700">' +
+            res.selectableEmployees.map(f=>'<option value="'+escapeClientHtml(f)+'"'+(f===s.fio?' selected':'')+'>'+escapeClientHtml(f)+'</option>').join('')+'</select>';
+        }
+        const prog = tp.nextTarget ? ('<div style="background:#EEF2FA;border-radius:8px;padding:7px;margin-bottom:8px;font-size:11.5px">🎯 До ставки <b>'+tp.nextPct+'%</b> осталось продаж: <b>'+fmt(tp.remaining)+' сом</b> (порог '+fmt(tp.nextTarget)+')</div>') : '';
+        const ordRows = (res.orders||[]).slice(0,12).map(o=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;border-bottom:1px solid #F1F5F9"><span><b>'+escapeClientHtml(o.id)+'</b> '+escapeClientHtml(o.client)+'</span><span>'+fmt(o.paid)+' / '+fmt(o.sum)+'</span></div>').join('') || '<div style="font-size:11px;color:#94A3B8">Нет заказов в этом месяце</div>';
+        const advRows = (res.advances||[]).slice(0,8).map(a=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+a.date+' '+escapeClientHtml(a.article)+'</span><span style="color:#991B1B">−'+fmt(a.amount)+'</span></div>').join('');
+        const finRows = (res.tabelFines||[]).slice(0,8).map(f=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+f.date+' '+escapeClientHtml(f.status)+'</span><span style="color:#991B1B">−'+fmt(f.fine)+'</span></div>').join('');
+        openV51Modal('v51-zp-modal','💵 ЗП за '+escapeClientHtml(res.month),
+          selHtml +
+          '<div style="font-size:12px;color:#475569;margin-bottom:6px"><b>'+escapeClientHtml(s.fio)+'</b> • '+escapeClientHtml(s.zpMode||s.role)+' • ставка <b>'+(s.ratePct*100).toFixed(0)+'%</b></div>' +
+          '<div class="v51-kpi-grid">' +
+            '<div class="v51-kpi"><div class="lbl">Начислено</div><div class="val" style="color:#0D8A56">'+fmt(s.accrued)+' сом</div></div>' +
+            '<div class="v51-kpi"><div class="lbl">К выплате (всего)</div><div class="val" style="color:#1F75A8">'+fmt(s.toPayTotal)+' сом</div></div>' +
+            '<div class="v51-kpi"><div class="lbl">Оплач. продажи</div><div class="val">'+fmt(s.paidSales)+'</div></div>' +
+            '<div class="v51-kpi"><div class="lbl">Удержано (Аванс+Штр)</div><div class="val" style="color:#991B1B">'+fmt(s.withheld)+'</div></div>' +
+          '</div>' +
+          '<div style="font-size:11.5px;margin-bottom:6px">Оклад: <b>'+fmt(s.salary)+'</b> • %: <b>'+fmt(s.commission)+'</b> • Бонус: <b>'+fmt(s.bonus)+'</b> • Штрафы: <b>'+fmt(s.fines)+'</b> • Долг до 01.12: <b>'+fmt(s.preDecDebt)+'</b></div>' +
+          prog +
+          '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Заказы ('+(res.orders||[]).length+')</div>' + ordRows +
+          (advRows ? '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Авансы / удержания</div>'+advRows : '') +
+          (finRows ? '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Штрафы табеля</div>'+finRows : '')
+        );
+      }catch(e){ openV51Modal('v51-zp-modal','💵 Моя ЗП','<div class="banner banner-err">'+escapeClientHtml(e.message)+'</div>'); }
+    };
+
+    // --- 4. Модалка «🛒 Заявки на закуп (Снабженец)» ---
+    window.openV51PurchaseModal = async function(){
+      const brOpts = ((APP.dicts&&APP.dicts.branches)||['Бишкек — Склад №1','Бишкек — Магазин №1','Ош — Склад №2']).map(b=>'<option>'+escapeClientHtml(b)+'</option>').join('');
+      const formHtml =
+        '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+          '<button type="button" class="v51-chip active" id="v51p-t1" onclick="document.getElementById(\'v51p-type\').value=\'Товар\';this.classList.add(\'active\');document.getElementById(\'v51p-t2\').classList.remove(\'active\')">📦 Товар</button>' +
+          '<button type="button" class="v51-chip" id="v51p-t2" onclick="document.getElementById(\'v51p-type\').value=\'Хоз. нужды\';this.classList.add(\'active\');document.getElementById(\'v51p-t1\').classList.remove(\'active\')">🧹 Хоз. нужды</button>' +
+        '</div>' +
+        '<input type="hidden" id="v51p-type" value="Товар">' +
+        '<input id="v51p-item" placeholder="Что нужно закупить *" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+          '<input id="v51p-qty" type="number" min="1" value="1" placeholder="Кол-во" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<select id="v51p-urg" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px"><option>Обычная</option><option>Срочная</option></select>' +
+        '</div>' +
+        '<select id="v51p-br" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+brOpts+'</select>' +
+        '<input id="v51p-reason" placeholder="Причина / заказ клиента (необяз.)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-primary" style="width:100%;margin-bottom:10px" onclick="v51SubmitPurchase(this)">✅ Отправить заявку снабженцу</button>' +
+        '<div id="v51p-list" style="font-size:12px;color:#64748B">⏳ Загрузка заявок...</div>';
+      openV51Modal('v51-buy-modal','🛒 Заявки на закуп', formHtml);
+      v51LoadPurchases();
+    };
+    window.v51SubmitPurchase = async function(btn){
+      btn.disabled=true; btn.textContent='⏳ Отправка...';
+      try{
+        const r=await runGas('createPurchaseRequest', APP.uid, {
+          clientReqId: V51_CLIENT_REQ('prc'),
+          type: document.getElementById('v51p-type').value,
+          item: document.getElementById('v51p-item').value,
+          qty: Number(document.getElementById('v51p-qty').value)||1,
+          urgency: document.getElementById('v51p-urg').value,
+          branch: document.getElementById('v51p-br').value,
+          reason: document.getElementById('v51p-reason').value
+        });
+        alert(r.message || (r.ok?'✅ Заявка отправлена':'Ошибка'));
+        if(r.ok){ document.getElementById('v51p-item').value=''; v51LoadPurchases(); }
+      }catch(e){ alert('Ошибка: '+e.message); }
+      finally{ btn.disabled=false; btn.textContent='✅ Отправить заявку снабженцу'; }
+    };
+    window.v51LoadPurchases = async function(){
+      const el=document.getElementById('v51p-list'); if(!el) return;
+      try{
+        const r=await runGas('getPurchaseRequests', APP.uid, {});
+        if(!r||!r.ok){ el.textContent='Нет данных'; return; }
+        if(!(r.items||[]).length){ el.innerHTML='<div style="color:#94A3B8">Заявок пока нет</div>'; return; }
+        el.innerHTML = '<div style="font-weight:800;margin-bottom:4px">Активные заявки ('+r.items.length+')</div>' +
+          r.items.slice(0,25).map(x=>'<div style="border:1px solid '+(x.overdue?'#FCA5A5':'#E2E8F0')+';background:'+(x.overdue?'#FEF2F2':'#F8FAFC')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
+            '<div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(x.id)+' • '+escapeClientHtml(x.type)+'</b><span style="font-size:10.5px;font-weight:700">'+escapeClientHtml(x.status)+'</span></div>' +
+            '<div>'+escapeClientHtml(x.item)+' × <b>'+x.qty+'</b> ('+escapeClientHtml(x.region)+', '+escapeClientHtml(x.urgency)+')</div>' +
+            '<div style="font-size:10.5px;color:#64748B">Ответств.: '+escapeClientHtml(x.responsible)+' (ранг '+x.rank+') • автор: '+escapeClientHtml(x.author)+'</div>' +
+            (x.status!=='Закрыта'&&x.status!=='Отклонена'?'<div style="display:flex;gap:4px;margin-top:4px"><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Взята в работу\')">В работу</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Заказано\')">Заказано</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Закрыта\')">Закрыть</button></div>':'') +
+          '</div>').join('');
+      }catch(e){ el.textContent='Ошибка: '+e.message; }
+    };
+    window.v51UpdPrc = async function(id,st){
+      try{ await runGas('updatePurchaseRequestStatus', APP.uid, { reqId:id, status:st }); v51LoadPurchases(); }catch(e){ alert(e.message); }
+    };
+
+    // --- 5. Улучшение вкладки CRM: Сводка по лидам (Сегодня/Неделя/Месяц) ---
+    function injectCrmSummary(){
+      const pane=document.getElementById('pane-crm');
+      if(!pane || document.getElementById('v51-crm-sum')) return;
+      const box=document.createElement('div');
+      box.id='v51-crm-sum';
+      box.style.cssText='background:#fff;border:1px solid #CBD5E1;border-radius:12px;padding:10px;margin-bottom:10px';
+      box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:13px">📊 Сводка моих лидов</b>' +
+        '<div style="display:flex;gap:4px"><button type="button" class="v51-chip active" onclick="v51LoadCrm(\'today\',this)">Сегодня</button><button type="button" class="v51-chip" onclick="v51LoadCrm(\'week\',this)">Неделя</button><button type="button" class="v51-chip" onclick="v51LoadCrm(\'month\',this)">Месяц</button></div></div>' +
+        '<div id="v51-crm-body" style="font-size:12px;color:#64748B">Нажмите период для загрузки сводки</div>';
+      pane.insertBefore(box, pane.firstChild);
+    }
+    window.v51LoadCrm = async function(period, btn){
+      if(btn){ btn.parentElement.querySelectorAll('.v51-chip').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+      const body=document.getElementById('v51-crm-body'); if(!body) return;
+      body.textContent='⏳ Загрузка...';
+      try{
+        const r=await runGas('getCrmDashboard', APP.uid, period||'today', '');
+        if(!r||!r.ok){ body.textContent='Нет данных'; return; }
+        const sm=r.summary||{};
+        const stTxt=Object.entries(sm.byStatus||{}).map(([k,v])=>k+': <b>'+v+'</b>').join(' • ');
+        const leadsHtml=(r.leads||[]).slice(0,25).map(l=>'<div style="border-top:1px solid #F1F5F9;padding:5px 0"><div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(l.name||'Без имени')+'</b><span style="font-size:10.5px;color:'+(l.isStale?'#DC2626':'#475569')+'">'+escapeClientHtml(l.status)+(l.isStale?' ⚠️>3д':'')+'</span></div>' +
+          v51RenderContactBar(l.phone) + '<div style="font-size:10.5px;color:#64748B">'+escapeClientHtml(l.createdAt)+' • '+escapeClientHtml(l.source)+' • '+escapeClientHtml(l.product)+'</div></div>').join('');
+        body.innerHTML='<div class="v51-kpi-grid">' +
+          '<div class="v51-kpi"><div class="lbl">Всего лидов</div><div class="val">'+sm.total+'</div></div>' +
+          '<div class="v51-kpi"><div class="lbl">Конверсия / Зависло</div><div class="val">'+(sm.conversionPct||0)+'% / <span style="color:#DC2626">'+(sm.staleOver3Days||0)+'</span></div></div>' +
+          '</div>' + (stTxt?'<div style="font-size:11px;margin-bottom:6px">'+stTxt+'</div>':'') + leadsHtml;
+      }catch(e){ body.textContent='Ошибка: '+e.message; }
+    };
+
+    // --- 6. Улучшение вкладки Остатки: выбор точки + Карточка нового товара (1-в-1 МойСклад) + EAN-13 ---
+    function injectStockEnhancements(){
+      const wrap=document.getElementById('stock-view-wrap');
+      if(!wrap || document.getElementById('v51-stock-bar')) return;
+      const bar=document.createElement('div');
+      bar.id='v51-stock-bar';
+      bar.style.cssText='display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center';
+      bar.innerHTML =
+        '<button type="button" class="v51-chip active" data-br="ALL" onclick="v51SetStockBranch(\'ALL\',this)">🏢 Все</button>' +
+        '<button type="button" class="v51-chip" data-br="rear" onclick="v51SetStockBranch(\'rear\',this)">📦 Склад №1</button>' +
+        '<button type="button" class="v51-chip" data-br="mag" onclick="v51SetStockBranch(\'mag\',this)">🏪 Маг №1</button>' +
+        '<button type="button" class="v51-chip" data-br="osh" onclick="v51SetStockBranch(\'osh\',this)">🏔 Ош</button>' +
+        '<button type="button" class="v51-chip" style="background:#0D8A56;color:#fff;border-color:#0D8A56" onclick="openV51NewSkuModal()">➕ Товар</button>' +
+        '<button type="button" class="v51-chip" onclick="v51OpenBarcodePrint()">🖨 EAN-13</button>';
+      wrap.insertBefore(bar, wrap.firstChild);
+    }
+    window.V51_STOCK_BR = localStorage.getItem('ELTOY_STOCK_BR_V51') || 'ALL';
+    window.v51SetStockBranch = function(br, btn){
+      window.V51_STOCK_BR = br;
+      try{ localStorage.setItem('ELTOY_STOCK_BR_V51', br); }catch(e){}
+      if(btn){ btn.parentElement.querySelectorAll('[data-br]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+      // Перефильтровываем видимый список остатков по выбранной точке
+      const list=document.getElementById('stock-list');
+      if(!list || typeof STOCK_STATE==='undefined' || !Array.isArray(STOCK_STATE.items)) return;
+      const q=(document.getElementById('stock-search')?.value||'').toLowerCase();
+      const filtered = STOCK_STATE.items.filter(it=>{
+        const qty = br==='mag'?(it.mag||0):br==='rear'?(it.rear||0):br==='osh'?(it.osh||0):(it.total||0);
+        if(br!=='ALL' && qty<=0 && !q) return false;
+        if(q && String(it.name||'').toLowerCase().indexOf(q)===-1) return false;
+        return true;
+      }).slice(0,80);
+      list.innerHTML = filtered.map(it=>{
+        const qv = br==='mag'?(it.mag||0):br==='rear'?(it.rear||0):br==='osh'?(it.osh||0):(it.total||0);
+        return '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">' +
+          '<div style="font-size:12.5px;font-weight:700;padding-right:8px">'+escapeClientHtml(it.name)+'<div style="font-size:10.5px;color:#64748B;font-weight:400">Мин: '+(it.minPrice||0)+' • Макс: '+(it.maxPrice||0)+' сом</div></div>' +
+          '<div style="font-size:14px;font-weight:800;color:'+(qv>2?'#0D8A56':qv>0?'#D97706':'#DC2626')+';white-space:nowrap">'+qv+' шт.</div></div>';
+      }).join('') || '<div style="padding:12px;color:#94A3B8;text-align:center">Нет позиций на выбранной точке</div>';
+    };
+    window.openV51NewSkuModal = function(){
+      const html =
+        '<input id="sku-name" placeholder="* Наименование товара" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+          '<input id="sku-art" placeholder="Артикул" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="sku-brand" placeholder="Марка / Бренд" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="sku-buy" type="number" placeholder="Закупочная (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="sku-min" type="number" placeholder="Мин. цена (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="sku-sale" type="number" placeholder="Цена продажи (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="sku-minstk" type="number" value="2" placeholder="Мин. остаток" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+        '</div>' +
+        '<input id="sku-sup" placeholder="Поставщик" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="sku-cat" placeholder="Категория" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="sku-ean" placeholder="Штрихкод EAN-13 (пусто = автогенерация)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-primary" style="width:100%" onclick="v51SaveNewSku(this)">✅ Создать товар (Каталог + Остатки + Справочник)</button>';
+      openV51Modal('v51-sku-modal','➕ Новый товар (1-в-1 МойСклад)', html);
+    };
+    window.v51SaveNewSku = async function(btn){
+      btn.disabled=true; btn.textContent='⏳ Создаём...';
+      try{
+        const r=await runGas('createProductSku', APP.uid, {
+          clientReqId: V51_CLIENT_REQ('sku'),
+          name: document.getElementById('sku-name').value,
+          article: document.getElementById('sku-art').value,
+          brand: document.getElementById('sku-brand').value,
+          buyPrice: Number(document.getElementById('sku-buy').value)||0,
+          minPrice: Number(document.getElementById('sku-min').value)||0,
+          salePrice: Number(document.getElementById('sku-sale').value)||0,
+          minStock: Number(document.getElementById('sku-minstk').value)||2,
+          supplier: document.getElementById('sku-sup').value,
+          category: document.getElementById('sku-cat').value,
+          barcode: document.getElementById('sku-ean').value
+        });
+        alert(r.message || (r.ok?'✅ Создано':'Ошибка'));
+        if(r.ok){
+          if(APP.dicts&&Array.isArray(APP.dicts.products)) APP.dicts.products.push(r.sku.name);
+          document.getElementById('v51-sku-modal').remove();
+        }
+      }catch(e){ alert('Ошибка: '+e.message); }
+      finally{ btn.disabled=false; btn.textContent='✅ Создать товар'; }
+    };
+    window.v51OpenBarcodePrint = function(){
+      const name=(document.getElementById('stock-search')?.value||'').trim()||'Товар Элтой';
+      const url='https://api.qrserver.com/v1/create-qr-code/?size=160x160&data='+encodeURIComponent(name);
+      openV51Modal('v51-qr-modal','🖨 Печать этикетки / QR',
+        '<div style="text-align:center;border:2px dashed #334155;padding:12px;border-radius:10px">' +
+          '<div style="font-weight:800;font-size:14px;margin-bottom:6px">'+escapeClientHtml(name)+'</div>' +
+          '<img src="'+url+'" style="width:150px;height:150px" alt="QR">' +
+          '<div style="font-size:11px;color:#64748B;margin-top:6px">Для массовой печати откройте лист Печать_Ценников_QR или ПК ERP</div>' +
+        '</div><button type="button" class="btn btn-primary" style="width:100%;margin-top:8px" onclick="window.print()">🖨 Печать</button>');
+    };
+
+    // --- 7. Улучшение Кассы: Тарифы Зеро/Мадал + Долги с личного счёта + Старые долги КРЗ ---
+    function injectCashEnhancements(){
+      const form=document.getElementById('form-cash');
+      if(!form || document.getElementById('v51-cash-tools')) return;
+      const box=document.createElement('div');
+      box.id='v51-cash-tools';
+      box.style.cssText='display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px';
+      box.innerHTML=
+        '<button type="button" class="v51-chip" onclick="v51ApplyTariff(5,\'AB Business (ИП Жоодар)\')">Зеро 3м (5%)</button>' +
+        '<button type="button" class="v51-chip" onclick="v51ApplyTariff(10,\'AB Business\')">Зеро 6м (10%)</button>' +
+        '<button type="button" class="v51-chip" onclick="v51ApplyTariff(15,\'AB Business\')">Зеро 12м (15%)</button>' +
+        '<button type="button" class="v51-chip" onclick="v51ApplyTariff(5,\'Мадал (МБанк)\')">Мадал 4м (5%)</button>' +
+        '<button type="button" class="v51-chip" onclick="v51OpenPersonalDebts()">👤 Лич. счета</button>' +
+        '<button type="button" class="v51-chip" onclick="v51OpenOldDebts()">📜 КРЗ долги</button>';
+      form.insertBefore(box, form.firstChild);
+    }
+    window.v51ApplyTariff = function(pct, wallet){
+      const amt = Number(document.getElementById('cash-amount')?.value)||0;
+      const wSel = document.getElementById('cash-wallet');
+      if(wSel){ for(let i=0;i<wSel.options.length;i++) if(wSel.options[i].value===wallet){ wSel.selectedIndex=i; break; } }
+      const fInp = document.getElementById('cash-bankfee');
+      if(fInp && amt>0){ fInp.value = Math.round(amt * pct / 100); fInp.dispatchEvent(new Event('input')); }
+      if(amt<=0) alert('Введите сумму заказа — комиссия '+pct+'% посчитается автоматически.');
+    };
+    window.v51OpenPersonalDebts = async function(){
+      openV51Modal('v51-pd-modal','👤 Долги с личных счетов','⏳ Загрузка...');
+      try{
+        const r=await runGas('getPersonalAccountDebts', APP.uid);
+        const rows=(r&&r.debts)||[];
+        const body=rows.length?rows.map(d=>'<div style="border:1px solid '+(d.overdue?'#FCA5A5':'#E2E8F0')+';border-radius:8px;padding:8px;margin-bottom:6px"><b>'+escapeClientHtml(d.fio)+'</b> — <b style="color:#991B1B">'+Number(d.balance).toLocaleString('ru-RU')+' сом</b>'+(d.overdue?' ⚠️ ПРОСРОЧЕН':'')+'<div style="font-size:11px;color:#64748B">Заказы: '+escapeClientHtml(d.orders.join(', '))+'</div></div>').join(''):'<div style="color:#0D8A56;font-weight:700">✅ Все личные счета закрыты!</div>';
+        openV51Modal('v51-pd-modal','👤 Долги с личных счетов (срок: тот же день)', body);
+      }catch(e){ openV51Modal('v51-pd-modal','👤 Долги с личных счетов','Ошибка: '+e.message); }
+    };
+    window.v51OpenOldDebts = async function(){
+      openV51Modal('v51-krz-modal','📜 Старая дебиторка (КРЗ-*)','⏳ Загрузка...');
+      try{
+        const r=await runGas('getErpRegistryData', APP.uid, 'old_debts', { onlyOpen:true, limit:80 });
+        const rows=(r&&r.rows)||[];
+        const body=rows.map(d=>'<div style="border-bottom:1px solid #F1F5F9;padding:6px 0;font-size:12px"><div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(d.name)+'</b><b style="color:#991B1B">'+Number(d.remaining).toLocaleString('ru-RU')+' сом</b></div><div style="font-size:10.5px;color:#64748B">Всего: '+Number(d.sum).toLocaleString('ru-RU')+' • Оплачено: '+Number(d.paid).toLocaleString('ru-RU')+' • '+escapeClientHtml(d.responsible)+'</div></div>').join('')||'<div style="color:#0D8A56">Нет открытых долгов</div>';
+        openV51Modal('v51-krz-modal','📜 Старая дебиторка ('+rows.length+')', body);
+      }catch(e){ openV51Modal('v51-krz-modal','📜 Старая дебиторка','Ошибка: '+e.message); }
+    };
+
+    // Инициализация расширений после готовности APP
+    const initTimer = setInterval(function(){
+      if(typeof APP !== 'undefined' && APP && APP.uid && APP.permissions){
+        clearInterval(initTimer);
+        injectTopbarButtons();
+        injectCrmSummary();
+        injectStockEnhancements();
+        injectCashEnhancements();
+        upgradeTelLinks(document.body);
+      }
+    }, 350);
+  })();
+  </script>
 </body>
 </html>
 
