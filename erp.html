@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Элтой Строй ERP v5.1 — Рабочее место (Битрикс24 × МойСклад)</title>
+  <title>Элтой Строй ERP v5.2 — Рабочее место (Битрикс24 × МойСклад)</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -81,22 +81,35 @@
 <body>
 
 <div id="auth-screen" class="auth-box hidden">
-  <div style="font-size:38px;margin-bottom:8px">🔒</div>
-  <h2 style="margin-bottom:8px">Вход в Элтой Строй ERP</h2>
-  <p id="auth-msg" style="color:#5F6D79;margin-bottom:16px;line-height:1.5">
-    Отправьте команду <b>/web</b> боту <b>@eltoy_uchet_bot</b> в Telegram, чтобы получить персональную защищённую ссылку на 24 часа.
+  <div style="font-size:38px;margin-bottom:8px">⚡</div>
+  <h2 style="margin-bottom:6px">Элтой Строй ERP v5.2</h2>
+  <p id="auth-msg" style="color:#5F6D79;margin-bottom:14px;line-height:1.45;font-size:13px">
+    Введите свой <b>телефон</b> (0555...) или <b>Telegram ID</b> — мы отправим одноразовый код в <b>@eltoy_uchet_bot</b>. После входа браузер запомнит вас на <b>30 дней</b>.
   </p>
-  <a href="https://t.me/eltoy_uchet_bot" class="btn btn-primary" style="text-decoration:none">Открыть @eltoy_uchet_bot</a>
+  <div id="otp-step1" style="text-align:left">
+    <input id="otp-ident" class="inp" style="width:100%;margin-bottom:8px;font-size:14px;padding:10px" placeholder="Телефон (0555123456) или Telegram ID" onkeydown="if(event.key==='Enter')requestOtpErp()">
+    <button class="btn btn-primary" style="width:100%;padding:10px;font-size:13.5px" id="otp-send-btn" onclick="requestOtpErp()">📲 Отправить код в Telegram</button>
+  </div>
+  <div id="otp-step2" class="hidden" style="text-align:left;margin-top:10px">
+    <div id="otp-who" style="font-size:12px;color:#0D8A56;font-weight:700;margin-bottom:6px"></div>
+    <input id="otp-code" class="inp" inputmode="numeric" maxlength="6" style="width:100%;margin-bottom:8px;font-size:18px;letter-spacing:6px;text-align:center;font-weight:800;padding:10px" placeholder="000000" onkeydown="if(event.key==='Enter')verifyOtpErp()">
+    <button class="btn btn-green" style="width:100%;padding:10px;font-size:13.5px" id="otp-verify-btn" onclick="verifyOtpErp()">🔓 Войти на 30 дней</button>
+    <button class="btn" style="width:100%;margin-top:6px;font-size:12px" onclick="document.getElementById('otp-step2').classList.add('hidden')">← Другой номер</button>
+  </div>
+  <div style="margin-top:14px;font-size:11.5px;color:#64748B">
+    Или отправьте команду <b>/web</b> боту <a href="https://t.me/eltoy_uchet_bot" target="_blank">@eltoy_uchet_bot</a>
+  </div>
 </div>
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ ERP v5.1</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ ERP v5.2</div>
     <div class="search-box"><input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара... (Enter)" onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)"></div>
     <div class="user-info">
       <span id="ui-scope" class="badge" style="background:rgba(255,255,255,0.18)">—</span>
       <span id="ui-user">Загрузка...</span>
       <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="refreshCurrentPage()">🔄</button>
+      <button class="btn" style="padding:4px 9px;font-size:11.5px;background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3)" title="Выйти" onclick="logoutErp()">🚪</button>
     </div>
   </header>
 
@@ -104,8 +117,9 @@
     <div class="nav-item active" data-sec="dashboard" onclick="goSec('dashboard')">⚡ Показатели</div>
     <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы и Канбан</div>
     <div class="nav-item" data-sec="crm" onclick="goSec('crm')">👥 CRM и Лиды</div>
-    <div class="nav-item" data-sec="cash" onclick="goSec('cash')">💰 Касса и Финансы</div>
-    <div class="nav-item" data-sec="stock" onclick="goSec('stock')">📦 Склад и Приёмка</div>
+    <div class="nav-item" data-sec="cash" onclick="goSec('cash')">💰 Касса и Журнал</div>
+    <div class="nav-item" data-sec="stock" onclick="goSec('stock')">📦 Склад и Журнал</div>
+    <div class="nav-item" data-sec="inventory" onclick="goSec('inventory')">📋 Инвентаризация</div>
     <div class="nav-item" data-sec="purchase" onclick="goSec('purchase')">🛒 Закупки (Снабженец)</div>
     <div class="nav-item" data-sec="old_debts" onclick="goSec('old_debts')">📜 Дебиторка КРЗ</div>
     <div class="nav-item" data-sec="suppliers" onclick="goSec('suppliers')">📒 Аласа бересе</div>
@@ -125,19 +139,95 @@
 
 <script>
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwlHTp3_Rv2TVfeFw90rVS7aU4HgInCJtdN5blTQ7PRBg4nFuwLHDWjOC5BiDWlRcCk/exec';
+const SESSION_KEY = 'ELTOY_ERP_SESSION_V52';
 const params = new URLSearchParams(location.search);
+function loadSavedSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (obj && obj.uid && obj.wsig) {
+      if (obj.expTs && Math.floor(Date.now() / 1000) > Number(obj.expTs)) {
+        localStorage.removeItem(SESSION_KEY);
+        return null;
+      }
+      return obj;
+    }
+  } catch (e) {}
+  return null;
+}
+function saveSession(uid, wsig, expTs) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ uid: String(uid), wsig: String(wsig), expTs: Number(expTs) || 0 })); } catch (e) {}
+}
+const _urlUid = params.get('uid') || '';
+const _urlWsig = params.get('wsig') || '';
+const _urlSig = params.get('sig') || '';
+if (_urlUid && _urlWsig) {
+  const _exp = Number(_urlWsig.split('.')[0]) || 0;
+  saveSession(_urlUid, _urlWsig, _exp);
+  try { history.replaceState(null, '', location.pathname + '?v=520'); } catch (e) {}
+}
+const _saved = loadSavedSession() || {};
+
 const STATE = {
-  uid: params.get('uid') || '',
-  sig: params.get('sig') || '',
-  wsig: params.get('wsig') || '',
+  uid: _urlUid || _saved.uid || '',
+  sig: _urlSig || '',
+  wsig: _urlWsig || _saved.wsig || '',
   user: null,
   perms: null,
   dicts: {},
   sec: 'dashboard',
   ordersView: 'kanban',
+  stockTab: 'balances',
   stockBranch: localStorage.getItem('ERP_STOCK_BR') || 'ALL',
-  receiptItems: []
+  receiptItems: [],
+  cashFilter: { q: '', wallet: '', type: '', dateFrom: '', dateTo: '', offset: 0 },
+  cashItems: [],
+  stockFilter: { q: '', branch: '', opType: '', dateFrom: '', dateTo: '', offset: 0 },
+  stockJournalItems: [],
+  inv: { branch: localStorage.getItem('ERP_INV_BR') || 'Бишкек — Склад №1', items: [], counts: {}, filter: 'nz', q: '', draftId: '', zeroUncounted: false, canApprove: false, lastCsvRows: null }
 };
+
+function logoutErp() {
+  try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  STATE.uid = ''; STATE.wsig = ''; STATE.sig = '';
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('auth-screen').classList.remove('hidden');
+}
+
+async function requestOtpErp() {
+  const ident = (document.getElementById('otp-ident').value || '').trim();
+  if (!ident) { alert('Введите телефон или Telegram ID.'); return; }
+  const btn = document.getElementById('otp-send-btn');
+  btn.disabled = true; btn.textContent = '⏳ Отправляем код...';
+  try {
+    const r = await rpc('requestWebLoginCode', ident);
+    if (!r || !r.ok) { alert((r && r.message) || 'Ошибка'); return; }
+    window._OTP_UID = r.uid || ident;
+    document.getElementById('otp-who').textContent = '✅ Код отправлен: ' + (r.maskedFio || '') + ' (в @eltoy_uchet_bot)';
+    document.getElementById('otp-step2').classList.remove('hidden');
+    document.getElementById('otp-code').focus();
+  } finally {
+    btn.disabled = false; btn.textContent = '📲 Отправить код в Telegram';
+  }
+}
+
+async function verifyOtpErp() {
+  const code = (document.getElementById('otp-code').value || '').trim();
+  const ident = window._OTP_UID || (document.getElementById('otp-ident').value || '').trim();
+  const btn = document.getElementById('otp-verify-btn');
+  btn.disabled = true; btn.textContent = '⏳ Проверка...';
+  try {
+    const r = await rpc('verifyWebLoginCode', ident, code);
+    if (!r || !r.ok) { alert((r && r.message) || 'Неверный код'); return; }
+    saveSession(r.uid, r.wsig, r.expTs);
+    STATE.uid = r.uid; STATE.wsig = r.wsig; STATE.sig = '';
+    document.getElementById('auth-screen').classList.add('hidden');
+    await boot();
+  } finally {
+    btn.disabled = false; btn.textContent = '🔓 Войти на 30 дней';
+  }
+}
 
 const reqId = (p) => (p || 'erp') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -193,7 +283,7 @@ async function rpc(method, ...args) {
     const resp = await fetch(GAS_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ rpc: method, args, initData: '', uidSig: STATE.sig, webSig: STATE.wsig, authVer: '5.1' }),
+      body: JSON.stringify({ rpc: method, args, initData: '', uidSig: STATE.sig, webSig: STATE.wsig, authVer: '5.2' }),
       signal: ctrl.signal
     });
     clearTimeout(t);
@@ -225,6 +315,7 @@ function applyRbacMenu() {
     crm: p.isAdmin || p.isShopManager || (p.tabs || []).includes('crm'),
     cash: p.isAdmin || p.isShopManager || (p.tabs || []).includes('cash'),
     stock: true,
+    inventory: p.isAdmin || p.isShopManager || p.canManageStock || p.isSupplier,
     purchase: true,
     old_debts: p.isAdmin || p.isShopManager || (p.tabs || []).includes('cash'),
     suppliers: p.isAdmin || p.isSupplier,
@@ -254,6 +345,7 @@ async function refreshCurrentPage() {
     else if (STATE.sec === 'crm') await renderCrm(main);
     else if (STATE.sec === 'cash') await renderCash(main);
     else if (STATE.sec === 'stock') await renderStock(main);
+    else if (STATE.sec === 'inventory') await renderInventory(main);
     else if (STATE.sec === 'purchase') await renderPurchase(main);
     else if (STATE.sec === 'old_debts') await renderOldDebts(main);
     else if (STATE.sec === 'suppliers') await renderSuppliers(main);
@@ -328,24 +420,48 @@ async function renderOrders(main) {
 async function openOrderDrawer(orderId) {
   openDrawer(`<div style="padding:20px">⏳ Загружаем карточку ${esc(orderId)}...</div>`);
   const r = await rpc('searchOrdersQuick', STATE.uid, orderId);
-  if (!r || !r.bestMatch) { openDrawer(`<h3>${esc(orderId)}</h3><p>Не найден.</p>`); return; }
-  const o = r.bestMatch;
+  if (!r || !r.ok || !r.order) { openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center"><h3>${esc(orderId)}</h3><button class="btn" onclick="closeDrawer()">✕</button></div><p style="margin-top:10px;color:#5F6D79">${esc((r && r.message) || 'Заказ не найден.')}</p>`); return; }
+  const o = r.order;
+  const isAdm = Boolean(STATE.perms && STATE.perms.isAdmin);
   const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #F1F4F9">
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
-  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:3px 0">• ${esc(p.dt)} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)})</div>`).join('') || '<div style="color:#94A3B8">Оплат в кассе нет</div>';
+  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:3px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8">Оплат в кассе нет</div>';
+  const statuses = (STATE.dicts && STATE.dicts.orderStatuses && STATE.dicts.orderStatuses.length)
+    ? STATE.dicts.orderStatuses
+    : ['Новый','Предоплата','Оплачено','Зеро','Мадал','Отгружен','Доставлен','Отмена','Возврат / Брак'];
+  const payTypes = (STATE.dicts && STATE.dicts.payTypes) || ['Выкуп','Наличные','Перевод (МБанк / О! / Оптима)','Рассрочка (Зеро)','Рассрочка (Мадал)','Безнал по р/с (ОсОО / ИП)'];
+  const admHtml = isAdm ? `
+    <div class="card" style="border-color:#F59E0B;background:#FFFBEB">
+      <b>⚙️ Админ-правка заказа (с защитой [LOCK_MS])</b>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">
+        <label style="font-size:11px">Сумма<input id="ao-sum" class="inp" type="number" style="width:100%" value="${Math.round(o.sum||0)}"></label>
+        <label style="font-size:11px">Комиссия банка<input id="ao-fee" class="inp" type="number" style="width:100%" value="${Math.round(o.bankFee||0)}"></label>
+        <label style="font-size:11px">Статус<select id="ao-st" class="inp" style="width:100%">${statuses.map(s=>`<option${s===o.status?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+        <label style="font-size:11px">Тип оплаты<select id="ao-pt" class="inp" style="width:100%">${payTypes.map(s=>`<option${s===o.payType?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+        <label style="font-size:11px">Клиент<input id="ao-cli" class="inp" style="width:100%" value="${esc(o.client||'')}"></label>
+        <label style="font-size:11px">Телефон<input id="ao-ph" class="inp" style="width:100%" value="${esc(o.phone||'')}"></label>
+      </div>
+      <label style="font-size:11px;display:block;margin-top:6px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="ao-resetbp"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>
+      <label style="font-size:11px;display:block;margin-top:6px">Причина правки / отмены дубля<input id="ao-reason" class="inp" style="width:100%" placeholder="Например: правка суммы или дубль МС-02685"></label>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}')">💾 Сохранить правку</button>
+        <button class="btn btn-danger" onclick="cancelDupOrderErp('${esc(o.orderId)}')">🚫 Дубль → Отмена</button>
+      </div>
+    </div>` : '';
+
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
       <h2>Заказ ${esc(o.orderId)}</h2>
       <button class="btn" onclick="closeDrawer()">✕</button>
     </div>
-    <div style="margin-bottom:10px">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.date)}</div>
+    <div style="margin-bottom:10px">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.date)} • ${esc(o.branch || '')}</div>
     <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
       <div class="kpi"><div class="lbl">Сумма</div><div class="val" style="font-size:16px">${fmt(o.sum)}</div></div>
       <div class="kpi"><div class="lbl">Оплачено</div><div class="val" style="font-size:16px;color:var(--green)">${fmt(o.paid)}</div></div>
       <div class="kpi"><div class="lbl">Долг</div><div class="val" style="font-size:16px;color:var(--red)">${fmt(o.debt)}</div></div>
     </div>
-    <div class="card"><b>👥 Участники заказа (связь в 1 клик)</b>${parts || '<div>—</div>'}</div>
     <div class="card"><b>📦 Товары</b>${(o.items || []).map(i => `<div style="padding:3px 0">${esc(i.product)} × <b>${i.qty}</b> = ${fmt(i.lineSum)} сом</div>`).join('')}</div>
     <div class="card"><b>💰 Оплаты в кассе</b>${pays}</div>
     <div class="card"><b>Перевести стадию Канбана:</b>
@@ -353,7 +469,34 @@ async function openOrderDrawer(orderId) {
         ${['Новый','Подготовка и выдача','Ожидает оплату / Рассрочка','В доставке','Выдан','Закрыт','Отменён / Возврат'].map(st => `<button class="chip" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('')}
       </div>
     </div>
+    ${admHtml}
+    <div class="card"><b>👥 Участники заказа (связь в 1 клик)</b>${parts || '<div>—</div>'}</div>
   `);
+}
+
+async function saveAdminEditOrder(oid) {
+  const r = await rpc('adminEditOrderV52', STATE.uid, {
+    orderId: oid,
+    sum: document.getElementById('ao-sum').value,
+    bankFee: document.getElementById('ao-fee').value,
+    status: document.getElementById('ao-st').value,
+    payType: document.getElementById('ao-pt').value,
+    client: document.getElementById('ao-cli').value,
+    phone: document.getElementById('ao-ph').value,
+    address: document.getElementById('ao-addr').value,
+    resetBasePaid: document.getElementById('ao-resetbp').checked,
+    reason: document.getElementById('ao-reason').value
+  });
+  alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
+  if (r.ok) { openOrderDrawer(oid); refreshCurrentPage(); }
+}
+
+async function cancelDupOrderErp(oid) {
+  const dupOf = prompt('Укажите номер правильного заказа (например МС-02685), дублем которого является ' + oid + ':');
+  if (!dupOf) return;
+  const r = await rpc('adminEditOrderV52', STATE.uid, { orderId: oid, cancelDuplicateOf: dupOf, reason: document.getElementById('ao-reason').value || 'Дубль' });
+  alert(r.message || 'Готово');
+  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
 async function moveOrderStage(oid, st) {
@@ -386,26 +529,113 @@ async function renderCrm(main, period='today') {
     </tr>`).join('')}</tbody></table></div>`;
 }
 
-async function renderCash(main) {
+async function renderCash(main, append=false) {
+  if (!append) { STATE.cashFilter.offset = 0; STATE.cashItems = []; }
+  const cf = STATE.cashFilter;
   const [hist, bals, pDebts, missZ] = await Promise.all([
-    rpc('getErpRegistryData', STATE.uid, 'cash', { limit: 100 }),
+    rpc('getCashJournalPage', STATE.uid, { offset: cf.offset, limit: 60, q: cf.q, wallet: cf.wallet, type: cf.type, dateFrom: cf.dateFrom, dateTo: cf.dateTo }),
     rpc('getWalletBalances', STATE.uid),
     rpc('getPersonalAccountDebts', STATE.uid),
     rpc('getMissingZReportDays', STATE.uid, 7)
   ]);
+  if (!hist || !hist.ok) { main.innerHTML = `<div class="card">${esc((hist&&hist.message)||'Ошибка')}</div>`; return; }
+  STATE.cashItems = append ? STATE.cashItems.concat(hist.items || []) : (hist.items || []);
+  STATE.cashFilter.offset = STATE.cashItems.length;
+  const canEdit = Boolean(hist.canAdminEdit);
   const wHtml = (bals.wallets || []).map(w => `<div class="kpi"><div class="lbl">${esc(w.wallet)}</div><div class="val" style="font-size:16px;color:${w.balance<0?'var(--red)':'var(--green)'}">${fmt(w.balance)}</div></div>`).join('');
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">💰 Касса и Финансы</h2>
-      <button class="btn btn-primary" onclick="exportCsv('cash.csv',['Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],${JSON.stringify((hist.rows||[]).map(x=>[x.date,x.author,x.type,x.wallet,x.article,x.target,x.sum,x.bankFee,x.net,x.comment]))})">⬇️ CSV</button></div>
+    <div class="toolbar"><h2 style="font-size:18px">💰 Касса и Журнал проводок</h2>
+      <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
+    </div>
     <div class="kpi-grid">${wHtml}</div>
     ${(pDebts.debts||[]).length?`<div class="card" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Долги сотрудников (личные счета, срок — тот же день):</b><br>${pDebts.debts.map(d=>`• ${esc(d.fio)}: <b>${fmt(d.balance)} сом</b> (${esc(d.orders.join(', '))}) ${d.overdue?'⚠️ ПРОСРОЧЕН':''}`).join('<br>')}</div>`:''}
     ${(missZ.missingDays||[]).length?`<div class="card" style="background:#FEF9C3"><b>⚠️ Пропущенные Z-отчёты:</b> ${missZ.missingDays.map(d=>`${d.dateIso} (${d.wallets.join(', ')})`).join(' • ')}</div>`:''}
-    <div class="table-wrap"><table><thead><tr><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th></tr></thead><tbody>
-    ${(hist.rows || []).map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${esc(x.sum)}</b></td><td>${esc(x.bankFee)}</td><td>${esc(x.net)}</td><td>${esc(x.comment)}</td></tr>`).join('')}
-    </tbody></table></div>`;
+    <div class="toolbar">
+      <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:200px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
+      <select id="cf-wal" class="inp"><option value="">Все кошельки</option>${(hist.wallets||[]).map(w=>`<option value="${esc(w)}"${w===cf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select>
+      <select id="cf-type" class="inp"><option value="">Все типы</option><option value="Приход"${cf.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${cf.type==='Расход'?' selected':''}>Расход</option><option value="СТОП"${cf.type==='СТОП'?' selected':''}>СТОП</option></select>
+      <input id="cf-from" class="inp" type="date" value="${esc(cf.dateFrom)}">
+      <input id="cf-to" class="inp" type="date" value="${esc(cf.dateTo)}">
+      <button class="btn btn-primary" onclick="applyCashFilterErp()">Найти</button>
+      <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.cashItems.length} из ${hist.total}</span>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
+    ${STATE.cashItems.map(x => `<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td>${x.row}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${esc(x.comment)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoCashErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('')}
+    </tbody></table></div>
+    ${hist.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="renderCash(document.getElementById('main-content'),true)">Показать ещё 60</button></div>`:''}`;
+}
+function applyCashFilterErp() {
+  STATE.cashFilter.q = document.getElementById('cf-q').value;
+  STATE.cashFilter.wallet = document.getElementById('cf-wal').value;
+  STATE.cashFilter.type = document.getElementById('cf-type').value;
+  STATE.cashFilter.dateFrom = document.getElementById('cf-from').value;
+  STATE.cashFilter.dateTo = document.getElementById('cf-to').value;
+  renderCash(document.getElementById('main-content'), false);
+}
+function openCashEditDrawer(row) {
+  const it = STATE.cashItems.find(x => x.row === row); if (!it) return;
+  const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка проводки Кассы (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
+      <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label>Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
+      <label>Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
+    </div>
+    <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}"></label>
+    <label style="display:block;margin-bottom:8px">Контрагент / Заказ<input id="ce-cp" class="inp" style="width:100%" value="${esc(it.target)}"></label>
+    <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
+    <label style="display:block;margin-bottom:10px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%" placeholder="Исправление суммы / кошелька..."></label>
+    <button class="btn btn-primary" style="width:100%" onclick="saveCashEditErp(${row})">💾 Сохранить (формулы K,L,N,O защищены)</button>`);
+}
+async function saveCashEditErp(row) {
+  const r = await rpc('adminEditCashEntry', STATE.uid, {
+    row, type: document.getElementById('ce-type').value, wallet: document.getElementById('ce-wal').value,
+    amount: document.getElementById('ce-amt').value, bankFee: document.getElementById('ce-fee').value,
+    article: document.getElementById('ce-art').value, counterparty: document.getElementById('ce-cp').value,
+    comment: document.getElementById('ce-cmt').value, reason: document.getElementById('ce-reason').value
+  });
+  alert(r.message || 'Готово'); if (r.ok) { closeDrawer(); renderCash(document.getElementById('main-content'), false); }
+}
+async function stornoCashErp(row) {
+  const reason = prompt('Укажите причину сторно проводки стр. ' + row + ':');
+  if (!reason) return;
+  const r = await rpc('adminStornoCashEntry', STATE.uid, { row, reason });
+  alert(r.message || 'Готово'); if (r.ok) renderCash(document.getElementById('main-content'), false);
 }
 
-async function renderStock(main) {
+async function renderStock(main, appendJournal=false) {
+  const tabsHtml = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📦 Склад и Приёмка</h2>
+    <button class="chip ${STATE.stockTab==='balances'?'active':''}" onclick="STATE.stockTab='balances';refreshCurrentPage()">📊 Остатки по точкам</button>
+    <button class="chip ${STATE.stockTab==='journal'?'active':''}" onclick="STATE.stockTab='journal';refreshCurrentPage()">📋 Журнал документов</button>
+    <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
+    <button class="btn btn-primary" onclick="openBatchReceiptDrawer()">📥 Приёмка</button>
+    <button class="btn" onclick="goSec('inventory')">📋 Инвентаризация</button>
+  </div>`;
+  if (STATE.stockTab === 'journal') {
+    if (!appendJournal) { STATE.stockFilter.offset = 0; STATE.stockJournalItems = []; }
+    const sf = STATE.stockFilter;
+    const r = await rpc('getStockJournalPage', STATE.uid, { offset: sf.offset, limit: 60, q: sf.q, branch: sf.branch, opType: sf.opType, dateFrom: sf.dateFrom, dateTo: sf.dateTo });
+    if (!r || !r.ok) { main.innerHTML = tabsHtml + `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+    STATE.stockJournalItems = appendJournal ? STATE.stockJournalItems.concat(r.items || []) : (r.items || []);
+    STATE.stockFilter.offset = STATE.stockJournalItems.length;
+    const canEdit = Boolean(r.canAdminEdit);
+    main.innerHTML = tabsHtml + `
+      <div class="toolbar">
+        <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
+        <select id="sf-br" class="inp"><option value="">Все точки</option>${(r.branches||[]).map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <select id="sf-op" class="inp"><option value="">Все операции</option>${(r.opTypes||[]).map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}">
+        <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}">
+        <button class="btn btn-primary" onclick="applyStockFilterErp()">Найти</button>
+        <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.stockJournalItems.length} из ${r.total}</span>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
+      ${STATE.stockJournalItems.map(x=>`<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${esc(x.product)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('')}
+      </tbody></table></div>
+      ${r.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="renderStock(document.getElementById('main-content'),true)">Показать ещё 60</button></div>`:''}`;
+    return;
+  }
   const cat = await rpc('getStockCatalog', STATE.uid);
   const items = cat.items || [];
   const br = STATE.stockBranch;
@@ -413,22 +643,149 @@ async function renderStock(main) {
     const q = br === 'mag' ? (it.mag || 0) : br === 'rear' ? (it.rear || 0) : br === 'osh' ? (it.osh || 0) : (it.total || 0);
     return br === 'ALL' ? true : q !== 0;
   });
-  main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">📦 Склад и Приёмка (1-в-1 МойСклад)</h2>
+  main.innerHTML = tabsHtml + `
+    <div class="toolbar">
       <button class="chip ${br==='ALL'?'active':''}" onclick="STATE.stockBranch='ALL';localStorage.setItem('ERP_STOCK_BR','ALL');refreshCurrentPage()">🏢 Все точки</button>
       <button class="chip ${br==='rear'?'active':''}" onclick="STATE.stockBranch='rear';localStorage.setItem('ERP_STOCK_BR','rear');refreshCurrentPage()">📦 Склад №1</button>
       <button class="chip ${br==='mag'?'active':''}" onclick="STATE.stockBranch='mag';localStorage.setItem('ERP_STOCK_BR','mag');refreshCurrentPage()">🏪 Магазин №1</button>
       <button class="chip ${br==='osh'?'active':''}" onclick="STATE.stockBranch='osh';localStorage.setItem('ERP_STOCK_BR','osh');refreshCurrentPage()">🏔 Ош Склад №2</button>
-      <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
-      <button class="btn btn-primary" onclick="openBatchReceiptDrawer()">📥 Приёмка (многострочная)</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Маг №1</th><th>Склад №1</th><th>Ош</th><th>Итого</th><th>Мин. цена</th><th>Макс. цена</th><th>Печать</th></tr></thead><tbody>
-    ${filtered.slice(0, 250).map(it => `<tr>
-      <td><b>${esc(it.name)}</b></td>
+    ${filtered.slice(0, 300).map(it => `<tr>
+      <td><b>${esc(it.name || it.search)}</b></td>
       <td>${it.mag||0}</td><td>${it.rear||0}</td><td>${it.osh||0}</td><td><b>${it.total||0}</b></td>
-      <td>${fmt(it.minPrice)}</td><td>${fmt(it.maxPrice)}</td>
-      <td><button class="cbtn" onclick="printLabel('${esc(it.name).replace(/'/g,'')}')">🖨 QR</button></td>
+      <td>${fmt(it.min || it.minPrice || 0)}</td><td>${fmt(it.max || it.maxPrice || 0)}</td>
+      <td><button class="cbtn" onclick="printLabel('${esc(it.name || it.search).replace(/'/g,'')}')">🖨 QR</button></td>
     </tr>`).join('')}</tbody></table></div>`;
+}
+function applyStockFilterErp() {
+  STATE.stockFilter.q = document.getElementById('sf-q').value;
+  STATE.stockFilter.branch = document.getElementById('sf-br').value;
+  STATE.stockFilter.opType = document.getElementById('sf-op').value;
+  STATE.stockFilter.dateFrom = document.getElementById('sf-from').value;
+  STATE.stockFilter.dateTo = document.getElementById('sf-to').value;
+  renderStock(document.getElementById('main-content'), false);
+}
+function openStockEditDrawer(row) {
+  const it = STATE.stockJournalItems.find(x => x.row === row); if (!it) return;
+  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка ${esc(it.id)} (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <label style="display:block;margin-bottom:6px">Товар<input id="se-prod" class="inp" style="width:100%" value="${esc(it.product)}"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label>Точка<select id="se-br" class="inp" style="width:100%"><option${it.branch==='Бишкек — Склад №1'?' selected':''}>Бишкек — Склад №1</option><option${it.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option><option${it.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option></select></label>
+      <label>Операция<input id="se-op" class="inp" style="width:100%" value="${esc(it.opType)}"></label>
+      <label>Кол-во<input id="se-qty" class="inp" type="number" step="any" style="width:100%" value="${it.qty}"></label>
+      <label>Валюта<select id="se-cur" class="inp" style="width:100%"><option value="KGS"${it.currency==='KGS'?' selected':''}>KGS</option><option value="USD"${it.currency==='USD'?' selected':''}>USD</option></select></label>
+      <label>Цена<input id="se-price" class="inp" type="number" step="any" style="width:100%" value="${it.price}"></label>
+      <label>Курс<input id="se-rate" class="inp" type="number" step="any" style="width:100%" value="${it.rate}"></label>
+    </div>
+    <label style="display:block;margin-bottom:6px">Поставщик<input id="se-sup" class="inp" style="width:100%" value="${esc(it.supplier)}"></label>
+    <label style="display:block;margin-bottom:6px">Статус оплаты<input id="se-pay" class="inp" style="width:100%" value="${esc(it.payStatus)}"></label>
+    <label style="display:block;margin-bottom:10px">Причина правки<input id="se-reason" class="inp" style="width:100%"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="saveStockEditErp(${row})">💾 Сохранить (формулы K,P защищены)</button>`);
+}
+async function saveStockEditErp(row) {
+  const r = await rpc('adminEditStockEntry', STATE.uid, {
+    row, product: document.getElementById('se-prod').value, branch: document.getElementById('se-br').value,
+    opType: document.getElementById('se-op').value, qty: document.getElementById('se-qty').value,
+    currency: document.getElementById('se-cur').value, price: document.getElementById('se-price').value,
+    rate: document.getElementById('se-rate').value, supplier: document.getElementById('se-sup').value,
+    payStatus: document.getElementById('se-pay').value, reason: document.getElementById('se-reason').value
+  });
+  alert(r.message || 'Готово'); if (r.ok) { closeDrawer(); renderStock(document.getElementById('main-content'), false); }
+}
+async function stornoStockErp(row) {
+  const reason = prompt('Укажите причину сторно документа Склада стр. ' + row + ':');
+  if (!reason) return;
+  const r = await rpc('adminStornoStockEntry', STATE.uid, { row, reason });
+  alert(r.message || 'Готово'); if (r.ok) renderStock(document.getElementById('main-content'), false);
+}
+
+// --- ИНВЕНТАРИЗАЦИЯ (РЕВИЗИЯ ТОЧКИ 1-В-1 МОЙСКЛАД + CSV ДЛЯ МС) ---
+async function renderInventory(main, forceReload=true) {
+  if (forceReload || !STATE.inv.items.length) {
+    const r = await rpc('getInventoryCatalogForBranch', STATE.uid, STATE.inv.branch);
+    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+    STATE.inv.items = r.items || [];
+    STATE.inv.canApprove = Boolean(r.canApprove);
+    STATE.inv.draftId = r.draft ? r.draft.invId : '';
+    STATE.inv.counts = r.draft ? Object.assign({}, r.draft.countsMap || {}) : {};
+    STATE.inv.zeroUncounted = r.draft ? Boolean(r.draft.zeroUncounted) : false;
+  }
+  const hist = await rpc('getInventoryAuditsList', STATE.uid, 15);
+  const inv = STATE.inv;
+  let cnt=0, surp=0, shor=0, surpS=0, shorS=0;
+  inv.items.forEach(it=>{
+    if(inv.counts[it.name]!==undefined){
+      cnt++; const d = inv.counts[it.name] - it.bookQty;
+      if(d>0){ surp+=d; surpS+=d*it.avgCost; } else if(d<0){ shor+=Math.abs(d); shorS+=Math.abs(d)*it.avgCost; }
+    }
+  });
+  const q = (inv.q || '').toLowerCase();
+  const list = inv.items.filter(it=>{
+    const has = inv.counts[it.name] !== undefined;
+    const diff = has ? (inv.counts[it.name] - it.bookQty) : 0;
+    if (q && (it.name+' '+it.code+' '+it.ean).toLowerCase().indexOf(q)===-1) return false;
+    if (inv.filter==='nz' && it.bookQty===0 && !has) return false;
+    if (inv.filter==='cnt' && !has) return false;
+    if (inv.filter==='diff' && (!has || diff===0)) return false;
+    return true;
+  }).slice(0, 250);
+
+  main.innerHTML = `
+    <div class="toolbar"><h2 style="font-size:18px">📋 Инвентаризация (Ревизия точки)</h2>
+      <select class="inp" onchange="STATE.inv.branch=this.value;localStorage.setItem('ERP_INV_BR',this.value);renderInventory(document.getElementById('main-content'),true)">
+        <option${inv.branch==='Бишкек — Склад №1'?' selected':''}>Бишкек — Склад №1</option>
+        <option${inv.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option>
+        <option${inv.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option>
+      </select>
+      <input class="inp" value="${esc(inv.q)}" placeholder="Поиск / код / EAN..." oninput="STATE.inv.q=this.value" onkeydown="if(event.key==='Enter')renderInventory(document.getElementById('main-content'),false)">
+      <button class="chip ${inv.filter==='nz'?'active':''}" onclick="STATE.inv.filter='nz';renderInventory(document.getElementById('main-content'),false)">Остаток ≠ 0</button>
+      <button class="chip ${inv.filter==='all'?'active':''}" onclick="STATE.inv.filter='all';renderInventory(document.getElementById('main-content'),false)">Все</button>
+      <button class="chip ${inv.filter==='cnt'?'active':''}" onclick="STATE.inv.filter='cnt';renderInventory(document.getElementById('main-content'),false)">Введённые</button>
+      <button class="chip ${inv.filter==='diff'?'active':''}" onclick="STATE.inv.filter='diff';renderInventory(document.getElementById('main-content'),false)">Расхождения</button>
+    </div>
+    <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <div>${inv.draftId?`<b>Черновик ${esc(inv.draftId)}</b> • `:''}Введено: <b>${cnt}</b> • Излишки: <b style="color:var(--green)">+${surp} шт (${fmt(Math.round(surpS))} с)</b> • Недостачи: <b style="color:var(--red)">−${shor} шт (${fmt(Math.round(shorS))} с)</b></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:12px;font-weight:700"><input type="checkbox" ${inv.zeroUncounted?'checked':''} onchange="STATE.inv.zeroUncounted=this.checked"> Обнулить ненайденные позиции точки</label>
+        <button class="btn" onclick="saveInvDraftErp()">💾 Черновик</button>
+        <button class="btn" onclick="downloadInvCsvErp()">📥 CSV для МойСклад</button>
+        ${inv.canApprove?`<button class="btn btn-green" onclick="approveInvErp()">✅ Утвердить ревизию (ИНВ)</button>`:''}
+      </div>
+    </div>
+    <div class="table-wrap" style="max-height:52vh"><table><thead><tr><th>Товар</th><th>Код</th><th>Учёт</th><th>Факт</th><th>Разница (шт)</th><th>Разница (сом)</th></tr></thead><tbody>
+      ${list.map(it=>{
+        const fv = inv.counts[it.name]!==undefined ? inv.counts[it.name] : '';
+        const diff = fv!=='' ? (Number(fv)-it.bookQty) : null;
+        const nmE = esc(it.name).replace(/'/g,"\\'");
+        return `<tr><td><b>${esc(it.name)}</b></td><td>${esc(it.code)}</td><td><b>${it.bookQty}</b></td>
+          <td><input class="inp" type="number" min="0" step="1" style="width:82px;text-align:center;font-weight:800" value="${fv}" onchange="if(this.value===''){delete STATE.inv.counts['${nmE}'];}else{STATE.inv.counts['${nmE}']=+this.value;}renderInventory(document.getElementById('main-content'),false)"></td>
+          <td style="font-weight:800;color:${diff>0?'var(--green)':diff<0?'var(--red)':'var(--muted)'}">${diff===null?'—':(diff>0?'+':'')+diff}</td>
+          <td style="font-weight:700;color:${diff>0?'var(--green)':diff<0?'var(--red)':'var(--muted)'}">${diff===null?'—':fmt(Math.round(diff*it.avgCost))}</td></tr>`;
+      }).join('')}
+    </tbody></table></div>
+    <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">История инвентаризаций</h3>
+      <div class="table-wrap" style="max-height:24vh"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Статус</th><th>Автор</th><th>Поз.</th><th>Излишки</th><th>Недостачи</th></tr></thead><tbody>
+      ${(hist.items||[]).map(x=>`<tr><td><b>${esc(x.invId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${statusPill(x.status)}</td><td>${esc(x.author)}</td><td>${x.countedItems}</td><td style="color:var(--green)">+${x.surplusQty} (${fmt(x.surplusSom)} с)</td><td style="color:var(--red)">−${x.shortageQty} (${fmt(x.shortageSom)} с)</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+}
+async function saveInvDraftErp() {
+  const counts = Object.keys(STATE.inv.counts).map(k=>({ product: k, factQty: STATE.inv.counts[k] }));
+  const r = await rpc('saveInventoryDraft', STATE.uid, { invId: STATE.inv.draftId, branch: STATE.inv.branch, zeroUncounted: STATE.inv.zeroUncounted, counts, comment: 'Ревизия через Web ERP' });
+  alert(r.message || 'Готово'); if (r.ok) { STATE.inv.draftId = r.invId; renderInventory(document.getElementById('main-content'), false); }
+}
+async function approveInvErp() {
+  if (!confirm('УТВЕРДИТЬ инвентаризацию по «'+STATE.inv.branch+'»?\nКорректировки запишутся в База_Склад (Аласа_бересе и Касса НЕ искажаются).')) return;
+  const counts = Object.keys(STATE.inv.counts).map(k=>({ product: k, factQty: STATE.inv.counts[k] }));
+  const r = await rpc('approveInventoryAudit', STATE.uid, { clientReqId: reqId('inv'), draftId: STATE.inv.draftId, branch: STATE.inv.branch, zeroUncounted: STATE.inv.zeroUncounted, counts, comment: 'Ревизия через Web ERP' });
+  alert(r.message || 'Готово');
+  if (r.ok) { STATE.inv.lastCsvRows = r.csvRows || null; renderInventory(document.getElementById('main-content'), true); }
+}
+function downloadInvCsvErp() {
+  const rows = STATE.inv.lastCsvRows || STATE.inv.items
+    .filter(it=>STATE.inv.counts[it.name]!==undefined || (STATE.inv.zeroUncounted && it.bookQty!==0))
+    .map(it=>{ const fq = STATE.inv.counts[it.name]!==undefined ? STATE.inv.counts[it.name] : 0; return [it.code||'', it.name, fq, it.bookQty, fq - it.bookQty, it.avgCost]; });
+  exportCsv('inventarizaciya_'+STATE.inv.branch.replace(/[^а-яa-z0-9]+/gi,'_')+'.csv', ['Код','Наименование','Фактический остаток','Учётный остаток','Разница','Себестоимость'], rows);
 }
 
 function openNewSkuDrawer() {
@@ -473,7 +830,10 @@ function renderReceiptDrawer() {
       <input class="inp" type="number" value="${it.price}" onchange="STATE.receiptItems[${i}].price=+this.value" placeholder="Закуп">
       <input class="inp" type="number" value="${it.salePrice}" onchange="STATE.receiptItems[${i}].salePrice=+this.value" placeholder="Прод.">
     </div>`).join('')}</div>
-    <button class="btn" style="margin-bottom:10px" onclick="STATE.receiptItems.push({product:'',qty:1,price:0,salePrice:0});renderReceiptDrawer()">➕ Добавить позицию</button>
+    <div style="display:flex;gap:6px;margin-bottom:10px">
+      <button class="btn" style="flex:1" onclick="STATE.receiptItems.push({product:'',qty:1,price:0,salePrice:0});renderReceiptDrawer()">➕ Добавить позицию</button>
+      <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
+    </div>
     <input id="rc-comm" class="inp" style="width:100%;margin-bottom:10px" placeholder="Комментарий">
     <button class="btn btn-primary" style="width:100%" onclick="submitBatchReceipt()">✅ Провести приёмку (атомарно)</button>`);
 }
