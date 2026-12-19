@@ -938,6 +938,20 @@
             <div class="field">
               <label>Тип оплаты <span class="req">*</span></label>
               <select id="ord-paytype" required onchange="onOrderPayTypeChange()"></select>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:700;color:#1E3A8A;cursor:pointer">
+                <input id="ord-mixed-toggle" type="checkbox" style="width:auto;margin:0" onchange="toggleOrderMixedBox()">
+                <span>🔀 Смешанная оплата (напр. Зеро + Наличные)</span>
+              </label>
+              <div id="ord-mixed-box" class="hidden" style="margin-top:6px;padding:8px;border:1px solid #BFDBFE;border-radius:10px;background:#F8FAFC">
+                <div class="grid-2" style="gap:6px;margin-bottom:6px">
+                  <select id="ord-mix-m1"><option>Наличка</option><option>MBank</option><option>Айыл Банк</option><option>Зеро 3м (5%)</option><option>Зеро 6м (10%)</option><option>Зеро 12м (15%)</option><option>Мадал 4м (5%)</option><option>Личный счёт сотр.</option></select>
+                  <input id="ord-mix-a1" type="number" min="0" step="any" placeholder="Сумма 1 (сом)" oninput="syncOrderMixedRest()">
+                </div>
+                <div class="grid-2" style="gap:6px">
+                  <select id="ord-mix-m2"><option>Наличка</option><option>MBank</option><option>Айыл Банк</option><option>Зеро 3м (5%)</option><option>Зеро 6м (10%)</option><option>Зеро 12м (15%)</option><option>Мадал 4м (5%)</option><option>Выкуп</option><option>Карыз</option></select>
+                  <input id="ord-mix-a2" type="number" min="0" step="any" placeholder="Остаток 2 (сом)">
+                </div>
+              </div>
             </div>
 
             <!-- Задаток / Оплата при оформлении (с подтверждением кассира) -->
@@ -1495,6 +1509,10 @@
               <div class="field">
                 <label>Кошелёк <span class="req">*</span></label>
                 <select id="cash-wallet" onchange="updateCashBankFeeVisibility()"></select>
+                <div id="cash-personal-emp-wrap" class="hidden" style="margin-top:6px;padding:7px;background:#FEF3C7;border:1px solid #FCD34D;border-radius:8px">
+                  <label style="font-size:11.5px;color:#92400E;font-weight:700;margin-bottom:3px;display:block">👤 На чей личный счёт поступили деньги (долг закрыть сегодня):</label>
+                  <select id="cash-personal-emp"></select>
+                </div>
               </div>
 
               <div class="field">
@@ -1643,6 +1661,13 @@
           <form id="form-cash-zreport" class="hidden" onsubmit="handleZReportSubmit(event)">
             <div class="banner banner-warn" style="font-size:12px">
               🔒 <b>Вечерняя сверка кассы (Закрытие смены):</b> введите фактический остаток на руках / в банке — бот сравнит с расчётом и отправит сводку собственникам.
+            </div>
+            <div id="zrep-missing-banner" class="banner banner-warn hidden" style="font-size:11.5px;line-height:1.45"></div>
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+              <label for="zrep-date" style="font-size:12px;font-weight:700;margin:0;color:var(--navy)">📅 Дата Z:</label>
+              <input id="zrep-date" type="date" style="width:auto;min-height:34px;padding:4px 8px;font-size:12.5px" onchange="loadZReportWallets(this.value)">
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:11.5px;font-weight:700" onclick="pickZReportQuickDate(-1)">Вчера</button>
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:11.5px;font-weight:700" onclick="pickZReportQuickDate(0)">Сегодня</button>
             </div>
             <div id="zrep-rows-box" style="margin-bottom:10px">⏳ Загружаю кошельки...</div>
             <div class="field">
@@ -2536,43 +2561,25 @@
       }
     }
 
-    async function bootstrapApp() {
-      try {
-        if (TG) {
-          TG.ready();
-          TG.expand();
-        }
-      } catch (e) {}
+    function applyInitPayload_(res, isBackgroundRefresh) {
+      APP.user = res.user;
+      APP.permissions = res.permissions;
+      APP.myCheckinToday = res.myCheckinToday || null;
+      APP.shiftLock = res.shiftLock || null;
+      APP.dicts = res.dicts;
+      APP.priceHints = res.priceHints || {};
+      APP.todayIso = res.todayIso;
 
-      APP.uid = resolveTelegramUid();
-      if (!APP.uid) {
-        showAuthError('Не удалось получить Telegram ID. Откройте Mini App через кнопку в боте (/start).', '');
-        return;
+      const zoneTxt = (APP.user.branch && APP.user.branch !== 'Все') ? (' • ' + APP.user.branch) : '';
+      document.getElementById('user-subtitle').textContent = APP.user.fio + zoneTxt;
+      document.getElementById('user-role-badge').textContent = APP.user.role;
+      const ordSearchBtn = document.getElementById('topbar-order-search-btn');
+      if (ordSearchBtn) {
+        ordSearchBtn.classList.toggle('hidden', APP.permissions && APP.permissions.hasBusinessTabs === false);
       }
+      updateTopbarCheckinButton();
 
-      try {
-        const res = await runGas('getInitData', APP.uid);
-        if (!res || !res.ok) {
-          showAuthError((res && res.message) || 'Доступ запрещён.', APP.uid);
-          return;
-        }
-        APP.user = res.user;
-        APP.permissions = res.permissions;
-        APP.myCheckinToday = res.myCheckinToday || null;
-        APP.shiftLock = res.shiftLock || null;
-        APP.dicts = res.dicts;
-        APP.priceHints = res.priceHints || {};
-        APP.todayIso = res.todayIso;
-
-        const zoneTxt = (APP.user.branch && APP.user.branch !== 'Все') ? (' • ' + APP.user.branch) : '';
-        document.getElementById('user-subtitle').textContent = APP.user.fio + zoneTxt;
-        document.getElementById('user-role-badge').textContent = APP.user.role;
-        const ordSearchBtn = document.getElementById('topbar-order-search-btn');
-        if (ordSearchBtn) {
-          ordSearchBtn.classList.toggle('hidden', APP.permissions && APP.permissions.hasBusinessTabs === false);
-        }
-        updateTopbarCheckinButton();
-
+      if (!isBackgroundRefresh) {
         initShopTab();
         initCrmTab();
         initOrderTab();
@@ -2598,8 +2605,58 @@
             openOrderSearchModal(openSearchParam === '1' ? '' : openSearchParam);
           }
         } catch (eOs) {}
+      } else {
+        applyShiftLockUi_();
+      }
+    }
+
+    async function bootstrapApp() {
+      try {
+        if (TG) {
+          TG.ready();
+          TG.expand();
+        }
+      } catch (e) {}
+
+      APP.uid = resolveTelegramUid();
+      if (!APP.uid) {
+        showAuthError('Не удалось получить Telegram ID. Откройте Mini App через кнопку в боте (/start).', '');
+        return;
+      }
+
+      const cacheKey = 'ELTOY_INIT_CACHE_V51_' + APP.uid;
+      let usedCache = false;
+      try {
+        const rawCached = localStorage.getItem(cacheKey);
+        if (rawCached) {
+          const parsed = JSON.parse(rawCached);
+          if (parsed && parsed.ts && (Date.now() - parsed.ts) < 6 * 3600 * 1000 && parsed.data && parsed.data.ok) {
+            applyInitPayload_(parsed.data, false);
+            usedCache = true;
+            const roleEl = document.getElementById('user-role-badge');
+            if (roleEl) roleEl.textContent = parsed.data.user.role + ' 🔄';
+          }
+        }
+      } catch (eC) {}
+
+      try {
+        const res = await runGas('getInitData', APP.uid);
+        if (!res || !res.ok) {
+          try { localStorage.removeItem(cacheKey); } catch (eRm) {}
+          showAuthError((res && res.message) || 'Доступ запрещён.', APP.uid);
+          return;
+        }
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: res }));
+        } catch (eSv) {}
+        applyInitPayload_(res, usedCache);
       } catch (err) {
-        showAuthError('Ошибка связи с сервером: ' + err.message, APP.uid);
+        if (!usedCache) {
+          showAuthError('Ошибка связи с сервером: ' + err.message, APP.uid);
+        } else {
+          const roleEl = document.getElementById('user-role-badge');
+          if (roleEl && APP.user) roleEl.textContent = APP.user.role;
+        }
       }
     }
 
@@ -3406,9 +3463,29 @@
       }
     }
 
+    function toggleOrderMixedBox() {
+      const chk = document.getElementById('ord-mixed-toggle');
+      const box = document.getElementById('ord-mixed-box');
+      if (box) box.classList.toggle('hidden', !(chk && chk.checked));
+      if (chk && chk.checked) syncOrderMixedRest();
+    }
+
+    function syncOrderMixedRest() {
+      const total = Number((document.getElementById('ord-amount') || {}).value) || 0;
+      const a1 = Number((document.getElementById('ord-mix-a1') || {}).value) || 0;
+      const a2El = document.getElementById('ord-mix-a2');
+      if (a2El && total > 0 && a1 >= 0) {
+        a2El.value = String(Math.max(0, Math.round(total - a1)));
+      }
+    }
+
     function resetOrderForm() {
       document.getElementById('form-order').reset();
       document.getElementById('ord-bankfee').value = '0';
+      const mixChk = document.getElementById('ord-mixed-toggle');
+      if (mixChk) mixChk.checked = false;
+      const mixBox = document.getElementById('ord-mixed-box');
+      if (mixBox) mixBox.classList.add('hidden');
       selectOrderCommission('Да');
       selectDeliveryPayer('Бизден (компания)');
       clearOrderDepositPhoto();
@@ -3422,7 +3499,13 @@
       fillSelect(document.getElementById('ord-region'), APP.dicts.regions, '— Выберите область —', '');
       fillSelect(document.getElementById('ord-source'), APP.dicts.leadSources, '', 'Instagram');
       fillSelect(document.getElementById('ord-paytype'), APP.dicts.payTypes, '', 'Выкуп');
-      fillSelect(document.getElementById('ord-deposit-wallet'), APP.dicts.allWallets || APP.dicts.wallets, '— Выберите кошелёк —', 'МБанк (переводы)');
+      const isCashOrAdmin = Boolean(APP.permissions && (APP.permissions.isAdmin || (APP.permissions.tabs || []).indexOf('cash') !== -1));
+      let depWallets = (APP.dicts.allWallets || APP.dicts.wallets || []).slice();
+      if (!isCashOrAdmin) {
+        depWallets = depWallets.filter(w => !/абанк.*рассроч/i.test(String(w || '')));
+        if (depWallets.indexOf('Личный счёт (долг сотр.)') === -1) depWallets.push('Личный счёт (долг сотр.)');
+      }
+      fillSelect(document.getElementById('ord-deposit-wallet'), depWallets, '— Выберите кошелёк —', 'МБанк (переводы)');
       updateOrderDepositFlowHint();
       onOrderPayTypeChange();
     }
@@ -3458,8 +3541,19 @@
       }
       const depImmediateChk = document.getElementById('ord-deposit-immediate');
 
+      const mixChk = document.getElementById('ord-mixed-toggle');
+      const paymentParts = [];
+      if (mixChk && mixChk.checked) {
+        const m1 = (document.getElementById('ord-mix-m1') || {}).value || '';
+        const a1 = Number((document.getElementById('ord-mix-a1') || {}).value) || 0;
+        const m2 = (document.getElementById('ord-mix-m2') || {}).value || '';
+        const a2 = Number((document.getElementById('ord-mix-a2') || {}).value) || 0;
+        if (a1 > 0 && m1) paymentParts.push({ method: m1, amount: a1 });
+        if (a2 > 0 && m2) paymentParts.push({ method: m2, amount: a2 });
+      }
       const btn = document.getElementById('ord-submit-btn');
       const payload = {
+        clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('ord') : ('ord_' + Date.now())),
         branch: '',
         channel: document.getElementById('ord-channel').value,
         clientName: document.getElementById('ord-client').value,
@@ -3471,6 +3565,7 @@
         qty: totalQty,
         amount: ordAmt,
         payType: document.getElementById('ord-paytype').value,
+        paymentParts: paymentParts,
         deliveryPayer: document.getElementById('ord-delivery-payer').value,
         depositKind: depMode,
         depositAmount: depAmt,
@@ -3985,9 +4080,17 @@
         const walEl = document.getElementById('cash-wallet');
         if (walEl) {
           const prevW = walEl.value;
-          const pool = (mode === 'Расход') ? getOwnCashWallets() : (APP.dicts.wallets || []);
+          const pool = (mode === 'Расход') ? getOwnCashWallets() : (APP.dicts.wallets || []).slice();
+          if (mode === 'Приход' && pool.indexOf('Личный счёт (долг сотр.)') === -1) {
+            pool.push('Личный счёт (долг сотр.)');
+          }
           const defW = pool.indexOf(prevW) !== -1 ? prevW : (pool.length === 1 ? pool[0] : '');
           fillSelect(walEl, pool, '— Выберите кошелёк —', defW);
+        }
+        const pEmpSel = document.getElementById('cash-personal-emp');
+        if (pEmpSel && !pEmpSel.options.length) {
+          const empNames = ((APP.dicts && APP.dicts.employees) || []).map(e => (typeof e === 'string' ? e : e.fio)).filter(Boolean);
+          fillSelect(pEmpSel, empNames, '', (APP.user && APP.user.fio) || '');
         }
         const arts = mode === 'Приход' ? APP.dicts.incomeArticles : APP.dicts.expenseArticles;
         fillSelect(document.getElementById('cash-article'), arts, '— Выберите статью —', '');
@@ -4014,6 +4117,8 @@
       } else {
         const w = document.getElementById('cash-wallet').value || '';
         hideFee = isCashOnly(w);
+        const pWrap = document.getElementById('cash-personal-emp-wrap');
+        if (pWrap) pWrap.classList.toggle('hidden', w !== 'Личный счёт (долг сотр.)');
       }
       wrap.classList.toggle('hidden', hideFee);
       if (hideFee) {
@@ -4282,9 +4387,12 @@
         return;
       }
 
+      const pEmpEl = document.getElementById('cash-personal-emp');
       const payload = {
+        clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('cash') : ('cash_' + Date.now())),
         mode: mode,
         wallet: wVal,
+        personalEmployeeFio: (wVal === 'Личный счёт (долг сотр.)' && pEmpEl) ? pEmpEl.value : '',
         article: artVal,
         counterparty: finalCpVal,
         walletFrom: wFrom,
@@ -5040,6 +5148,7 @@
       }
 
       const payload = {
+        clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('stk') : ('stk_' + Date.now())),
         branch: branch,
         opType: opType,
         toBranch: isMove ? toBranch : '',
@@ -5074,15 +5183,41 @@
     }
 
     // --- Вечерний Z-отчёт внутри вкладки «Касса» ---
-    const ZREP_STATE = { wallets: [] };
+    const ZREP_STATE = { wallets: [], reportDateIso: '' };
 
-    async function loadZReportWallets() {
+    function pickZReportQuickDate(offsetDays) {
+      const d = new Date(Date.now() + offsetDays * 86400000);
+      const iso = d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bishkek' });
+      const inp = document.getElementById('zrep-date');
+      if (inp) inp.value = iso;
+      loadZReportWallets(iso);
+    }
+
+    async function loadZReportWallets(dateIsoOpt) {
       const box = document.getElementById('zrep-rows-box');
+      const missEl = document.getElementById('zrep-missing-banner');
+      const dateInp = document.getElementById('zrep-date');
+      const reqDate = String(dateIsoOpt || '').trim();
       box.innerHTML = '⏳ Загружаю расчётные остатки...';
       try {
-        const res = await runGas('getZReportPreview', APP.uid);
+        const res = await runGas('getZReportPreview', APP.uid, reqDate);
         if (!res || !res.ok) { box.textContent = (res && res.message) || 'Ошибка загрузки'; return; }
         ZREP_STATE.wallets = res.wallets || [];
+        ZREP_STATE.reportDateIso = res.reportDateIso || reqDate || '';
+        if (dateInp && ZREP_STATE.reportDateIso) dateInp.value = ZREP_STATE.reportDateIso;
+        if (missEl) {
+          const md = res.missingZDays || [];
+          if (md.length) {
+            missEl.classList.remove('hidden');
+            missEl.innerHTML = '⚠️ <b>Пропущенные Z-отчёты:</b> ' + md.map(d =>
+              '<button type="button" class="v51-chip" style="margin:2px;border-color:#F59E0B;color:#92400E" onclick="loadZReportWallets(\'' + escapeClientHtml(d.dateIso) + '\')">' +
+                escapeClientHtml(d.dateIso) + ' (' + (d.wallets || []).length + ')' +
+              '</button>'
+            ).join(' ');
+          } else {
+            missEl.classList.add('hidden');
+          }
+        }
         let html = '';
         ZREP_STATE.wallets.forEach((w, idx) => {
           html +=
@@ -5133,10 +5268,21 @@
       await withSubmitLock(btn, '⏳ Закрываю смену...', async () => {
         try {
           const res = await runGas('submitZReport', APP.uid, {
+            clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('zrep') : ('zrep_' + Date.now())),
+            reportDateIso: ZREP_STATE.reportDateIso || (document.getElementById('zrep-date') || {}).value || '',
             entries: entries,
             comment: document.getElementById('zrep-comment').value
           });
-          if (!res || !res.ok) { showToast((res && res.message) || 'Ошибка Z-отчёта', 'err'); return; }
+          if (!res || !res.ok) {
+            if (res && res.code === 'MISSING_PREV_Z' && res.missingDateIso) {
+              if (window.confirm(res.message + '\n\nПереключиться на ' + res.missingDateIso + ' сейчас?')) {
+                loadZReportWallets(res.missingDateIso);
+              }
+              return;
+            }
+            showToast((res && res.message) || 'Ошибка Z-отчёта', 'err');
+            return;
+          }
           const okBox = document.getElementById('cash-success-box');
           okBox.textContent = '🔒 ' + res.message;
           okBox.classList.remove('hidden');
@@ -5518,6 +5664,7 @@
       const comment = (document.getElementById('shop-comment').value || '').trim();
 
       const payload = {
+        clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('shop') : ('shop_' + Date.now())),
         branch: branch,
         items: items,
         product: product,
@@ -7603,12 +7750,25 @@
           '<div><span style="color:var(--muted);font-size:11px;display:block">💳 Тип оплаты</span><b>' + escapeClientHtml(o.payType || '—') + '</b></div>' +
           '<div><span style="color:var(--muted);font-size:11px;display:block">👤 Клиент</span><b>' + escapeClientHtml(o.client || '—') + '</b></div>' +
           '<div><span style="color:var(--muted);font-size:11px;display:block">📞 Телефон</span>' +
-            (o.phone ? ('<a href="tel:' + escapeClientHtml(o.phone) + '" style="color:var(--blue);font-weight:700;text-decoration:none">' + escapeClientHtml(o.phone) + '</a>') : '—') +
+            (o.phone ? (typeof v51RenderContactBar === 'function' ? v51RenderContactBar(o.phone) : ('<a href="tel:' + escapeClientHtml(o.phone) + '" style="color:var(--blue);font-weight:700;text-decoration:none">' + escapeClientHtml(o.phone) + '</a>')) : '—') +
           '</div>' +
         '</div>' +
         ((o.address && o.address !== '-') ? ('<div style="margin-top:7px;font-size:12px;color:var(--slate)">🏠 <b>Адрес:</b> ' + escapeClientHtml(o.address) + '</div>') : '') +
         (o.msComment ? ('<div style="margin-top:5px;font-size:11.5px;color:var(--muted);background:#F8FAFC;padding:6px 8px;border-radius:8px">💬 Комментарий МС: ' + escapeClientHtml(o.msComment) + '</div>') : '') +
       '</div>';
+
+      // 👥 Участники заказа (связь в 1 клик: клиент, менеджер, кассир, логист, управляющий)
+      if (Array.isArray(o.participants) && o.participants.length > 0) {
+        html += '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;padding:9px 11px;margin-bottom:10px">' +
+          '<div style="font-size:11.5px;font-weight:800;color:var(--navy);margin-bottom:5px">👥 Участники заказа (связь в 1 клик)</div>' +
+          o.participants.map(p =>
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #E2E8F0;font-size:11.5px">' +
+              '<span><b>' + escapeClientHtml(p.role || '') + ':</b> ' + escapeClientHtml(p.fio || '—') + '</span>' +
+              (p.phone && typeof v51RenderContactBar === 'function' ? v51RenderContactBar(p.phone) : '<span style="color:#94A3B8;font-size:11px">телефон не указан</span>') +
+            '</div>'
+          ).join('') +
+        '</div>';
+      }
 
       // Финансовый светофор (Сумма | Оплачено | Остаток долга)
       const hasDebt = o.debt > 0;
@@ -10601,7 +10761,7 @@
       list.innerHTML = filtered.map(it=>{
         const qv = br==='mag'?(it.mag||0):br==='rear'?(it.rear||0):br==='osh'?(it.osh||0):(it.total||0);
         return '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">' +
-          '<div style="font-size:12.5px;font-weight:700;padding-right:8px">'+escapeClientHtml(it.name)+'<div style="font-size:10.5px;color:#64748B;font-weight:400">Мин: '+(it.minPrice||0)+' • Макс: '+(it.maxPrice||0)+' сом</div></div>' +
+          '<div style="font-size:12.5px;font-weight:700;padding-right:8px">'+escapeClientHtml(it.name)+'<div style="font-size:10.5px;color:#64748B;font-weight:400">Мин: '+(it.min||it.minPrice||0)+' • Макс: '+(it.max||it.maxPrice||0)+' сом</div></div>' +
           '<div style="font-size:14px;font-weight:800;color:'+(qv>2?'#0D8A56':qv>0?'#D97706':'#DC2626')+';white-space:nowrap">'+qv+' шт.</div></div>';
       }).join('') || '<div style="padding:12px;color:#94A3B8;text-align:center">Нет позиций на выбранной точке</div>';
     };
@@ -10686,9 +10846,38 @@
       try{
         const r=await runGas('getPersonalAccountDebts', APP.uid);
         const rows=(r&&r.debts)||[];
-        const body=rows.length?rows.map(d=>'<div style="border:1px solid '+(d.overdue?'#FCA5A5':'#E2E8F0')+';border-radius:8px;padding:8px;margin-bottom:6px"><b>'+escapeClientHtml(d.fio)+'</b> — <b style="color:#991B1B">'+Number(d.balance).toLocaleString('ru-RU')+' сом</b>'+(d.overdue?' ⚠️ ПРОСРОЧЕН':'')+'<div style="font-size:11px;color:#64748B">Заказы: '+escapeClientHtml(d.orders.join(', '))+'</div></div>').join(''):'<div style="color:#0D8A56;font-weight:700">✅ Все личные счета закрыты!</div>';
+        const canSettle = Boolean(APP.permissions && (APP.permissions.isAdmin || APP.permissions.isShopManager || (APP.permissions.tabs||[]).indexOf('cash')!==-1));
+        const body=rows.length?rows.map(d=>'<div style="border:1px solid '+(d.overdue?'#FCA5A5':'#E2E8F0')+';border-radius:8px;padding:8px;margin-bottom:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span><b>'+escapeClientHtml(d.fio)+'</b> — <b style="color:#991B1B">'+Number(d.balance).toLocaleString('ru-RU')+' сом</b>'+(d.overdue?' ⚠️ ПРОСРОЧЕН':'')+'</span>'+(canSettle?'<button type="button" class="v51-cbtn" style="background:#0D8A56;color:#fff;border-color:#0D8A56;padding:4px 8px" onclick="v51SettlePersonalDebt(\''+escapeClientHtml(d.fio).replace(/'/g,"\\'")+'\','+Number(d.balance||0)+')">✅ Погасить</button>':'')+'</div><div style="font-size:11px;color:#64748B">Заказы: '+escapeClientHtml((d.orders||[]).join(', '))+'</div></div>').join(''):'<div style="color:#0D8A56;font-weight:700">✅ Все личные счета закрыты!</div>';
         openV51Modal('v51-pd-modal','👤 Долги с личных счетов (срок: тот же день)', body);
       }catch(e){ openV51Modal('v51-pd-modal','👤 Долги с личных счетов','Ошибка: '+e.message); }
+    };
+    window.v51SettlePersonalDebt = async function(empFio, balance){
+      const wallets = (APP.dicts && APP.dicts.wallets) || ['Наличка Бишкек','Наличка Ош','МБанк (переводы)','МБанк Эрбол'];
+      const wOpts = wallets.map(w=>'<option value="'+escapeClientHtml(w)+'">'+escapeClientHtml(w)+'</option>').join('');
+      openV51Modal('v51-pd-settle','✅ Погасить долг: '+escapeClientHtml(empFio),
+        '<div style="font-size:12px;margin-bottom:8px">Текущий долг: <b>'+Number(balance||0).toLocaleString('ru-RU')+' сом</b></div>' +
+        '<input id="v51-pds-amt" type="number" value="'+Math.round(Number(balance||0))+'" min="1" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<select id="v51-pds-wal" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+wOpts+'</select>' +
+        '<input id="v51-pds-cmt" placeholder="Комментарий (необяз.)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-success" style="width:100%" onclick="v51ConfirmSettlePersonalDebt(\''+escapeClientHtml(empFio).replace(/'/g,"\\'")+'\', this)">💾 Подтвердить возврат</button>');
+    };
+    window.v51ConfirmSettlePersonalDebt = async function(empFio, btn){
+      btn.disabled=true; btn.textContent='⏳ Проведение...';
+      try{
+        const r = await runGas('settlePersonalAccountDebt', APP.uid, {
+          clientReqId: V51_CLIENT_REQ('pds'),
+          employeeFio: empFio,
+          amount: Number(document.getElementById('v51-pds-amt').value)||0,
+          wallet: document.getElementById('v51-pds-wal').value,
+          comment: document.getElementById('v51-pds-cmt').value
+        });
+        alert((r && r.message) || (r && r.ok ? '✅ Погашено' : 'Ошибка'));
+        if(r && r.ok){
+          const m=document.getElementById('v51-pd-settle'); if(m) m.remove();
+          v51OpenPersonalDebts();
+        }
+      }catch(e){ alert('Ошибка: '+e.message); }
+      finally{ btn.disabled=false; btn.textContent='💾 Подтвердить возврат'; }
     };
     window.v51OpenOldDebts = async function(){
       openV51Modal('v51-krz-modal','📜 Старая дебиторка (КРЗ-*)','⏳ Загрузка...');
