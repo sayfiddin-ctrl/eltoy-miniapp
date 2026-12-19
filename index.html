@@ -266,7 +266,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.0…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.2…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -284,20 +284,23 @@
 
   <!-- Основное приложение -->
   <div id="app-shell" class="hidden">
-    <header class="topbar">
-      <div style="min-width:0;flex:1">
-        <div class="topbar-title">ЭЛТОЙ СТРОЙ • v5.1.5</div>
-        <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
+    <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
+        <div style="min-width:0;flex:1">
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ СТРОЙ • v5.2.0</div>
+          <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
+          <button type="button" id="topbar-checkin-btn" onclick="openWorkCheckinModal()" style="border:1px solid rgba(255,255,255,0.38);background:#D97706;color:#fff;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
+            ☀️ На работе
+          </button>
+          <button type="button" id="topbar-order-search-btn" onclick="openUniversalSearchModal()" style="border:1px solid rgba(255,255,255,0.38);background:#1D4ED8;color:#fff;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
+            🔍 Поиск
+          </button>
+          <div id="user-role-badge" class="role-badge" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;padding:3px 7px">—</div>
+        </div>
       </div>
-      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
-        <button type="button" id="topbar-checkin-btn" onclick="openWorkCheckinModal()" style="border:1px solid rgba(255,255,255,0.38);background:#D97706;color:#fff;border-radius:999px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
-          ☀️ На работе
-        </button>
-        <button type="button" id="topbar-order-search-btn" onclick="openUniversalSearchModal()" style="border:1px solid rgba(255,255,255,0.38);background:#1D4ED8;color:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
-          🔍 Поиск
-        </button>
-        <div id="user-role-badge" class="role-badge">—</div>
-      </div>
+      <div id="v52-quickbar" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:4px;border-top:1px solid rgba(255,255,255,0.14)"></div>
     </header>
 
     <!-- Компактный блок «⚡ Пульс дня» (только Собственник / Админ / Управляющий) -->
@@ -1294,12 +1297,18 @@
         <div class="card">
           <div class="card-title" style="flex-wrap:wrap;gap:6px">
             <span>🔍 Остатки и цены</span>
-            <div style="display:flex;gap:6px;align-items:center">
-              <button type="button" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:12px" onclick="openUniversalSearchModal('stock')">
-                🔍 Движения
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px" onclick="openV52StockJournalModal()">
+                📋 Журнал
               </button>
-              <button type="button" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:12px" onclick="refreshStockCatalog()">
-                🔄 Обновить
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px;border-color:#0D8A56;color:#0D8A56" onclick="openV52InventoryModal()">
+                📦 Ревизия
+              </button>
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px" onclick="openUniversalSearchModal('stock')">
+                🔍 Поиск
+              </button>
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px" onclick="refreshStockCatalog()">
+                🔄
               </button>
             </div>
           </div>
@@ -1481,11 +1490,14 @@
         <div class="card">
           <div class="card-title" style="flex-wrap:wrap;gap:6px">
             <span>💰 Касса и чеки</span>
-            <div style="display:flex;gap:6px;align-items:center">
-              <button type="button" id="cash-ms-sync-btn" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:12px" onclick="syncMoySkladNowFromUi(this)">
-                🔄 Из МойСклад
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px" onclick="openV52CashJournalModal()">
+                📋 Журнал
               </button>
-              <button type="button" id="cash-bal-btn" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 12px;font-size:12px" onclick="toggleWalletBalances()">
+              <button type="button" id="cash-ms-sync-btn" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 9px;font-size:11.5px" onclick="syncMoySkladNowFromUi(this)">
+                🔄 МС
+              </button>
+              <button type="button" id="cash-bal-btn" class="btn btn-outline" style="width:auto;min-height:32px;padding:0 10px;font-size:11.5px" onclick="toggleWalletBalances()">
                 📊 Остатки
               </button>
             </div>
@@ -1743,8 +1755,11 @@
               </div>
               <div class="field">
                 <label>Регион (из CRM)</label>
-                <select id="log-ship-region"></select>
+                <select id="log-ship-region" onchange="autoSelectTaxiForMainShip_()"></select>
               </div>
+            </div>
+            <div style="font-size:11px;color:#475569;background:#F1F5F9;border-radius:8px;padding:6px 8px;margin:-4px 0 8px">
+              💡 Частные таксисты и Спринтеры → выбирайте <b>Такси - [Область]</b> (район/село пишите в адресе). Если заказ оплачен (долг 0 сом) — статус сразу станет <b>«Доставлен»</b>!
             </div>
 
             <div class="field">
@@ -2945,6 +2960,19 @@
           MULTI_ITEMS_STATE.manualTotal[mode] = false;
           updateMultiRowHint_(mode, row, true);
           recalcMultiOrderTotals(mode);
+        }, {
+          canAdd: () => true,
+          labelPrefix: '➕ Создать новый товар «',
+          onAdd: function(typed) {
+            if (typeof openV51NewSkuModal === 'function') {
+              openV51NewSkuModal(typed, function(newName) {
+                prodInp.value = newName;
+                MULTI_ITEMS_STATE.manualTotal[mode] = false;
+                updateMultiRowHint_(mode, row, true);
+                recalcMultiOrderTotals(mode);
+              });
+            }
+          }
         });
       }
 
@@ -4525,9 +4553,43 @@
       onShipCarrierChange();
     }
 
+    function matchTaxiCarrierByRegion_(regionOrAddr, couriers) {
+      const list = Array.isArray(couriers) ? couriers : [];
+      const hay = String(regionOrAddr || '').toLowerCase();
+      if (!hay) return '';
+      const map = [
+        { kw: /баткен|кадамжай|кызыл-?кыя|лейлек|сулюкта|исфана/i, target: /такси\s*-\s*баткен/i },
+        { kw: /ош|кара-?суу|узген|озгон|ноокат|араван|алай|чон-?алай|кара-?кулжа/i, target: /такси\s*-\s*ош/i },
+        { kw: /жалал|джалал|ала-?бука|сузак|базар-?коргон|тогуз|аксы|чаткал|токтогул|майлуу|кара-?к[оө]л|таш-?к[оө]м/i, target: /такси\s*-\s*(джалал|жалал)/i },
+        { kw: /нарын|ат-?башы|кочкор|ак-?талаа|жумгал/i, target: /такси\s*-\s*нарын/i },
+        { kw: /талас|айматов|манас|бакай-?ата|кара-?буура/i, target: /такси\s*-\s*талас/i },
+        { kw: /иссык|каракол|балыкчы|чолпон|жети-?[оө]г|т[уү]п|ак-?суу|тон/i, target: /такси\s*-\s*иссык/i },
+        { kw: /чуй|токмок|сокулук|аламедин|кант|кара-?балта|беловод|ысык-?ата|кемин|панфилов|жайыл|москов/i, target: /такси\s*-\s*чуй/i }
+      ];
+      for (let i = 0; i < map.length; i++) {
+        if (map[i].kw.test(hay)) {
+          const hit = list.find(c => map[i].target.test(String(c || '')));
+          if (hit) return hit;
+        }
+      }
+      return '';
+    }
+
+    function autoSelectTaxiForMainShip_() {
+      const sel = document.getElementById('log-ship-carrier');
+      const reg = document.getElementById('log-ship-region');
+      if (!sel || sel.value) return;
+      const hint = matchTaxiCarrierByRegion_(reg ? reg.value : '', APP.dicts.couriers || []);
+      if (hint) {
+        sel.value = hint;
+        onShipCarrierChange();
+      }
+    }
+
     function onShipCarrierChange() {
       const c = (document.getElementById('log-ship-carrier').value || '').toLowerCase();
       const isSelf = c.indexOf('самовывоз') !== -1;
+      const isTaxi = /такси\s*-|оштон кетти|спринтер/i.test(c);
       const drvWrap = document.getElementById('log-ship-driver-wrap');
       const costWrap = document.getElementById('log-ship-cost-wrap');
       if (drvWrap) drvWrap.classList.toggle('hidden', isSelf);
@@ -4536,6 +4598,15 @@
         document.getElementById('log-ship-track').value = '';
         document.getElementById('log-ship-driver-phone').value = '';
         document.getElementById('log-ship-cost').value = '0';
+      }
+      const shipBtn = document.getElementById('log-ship-btn');
+      if (shipBtn) {
+        const oid = (document.getElementById('log-ship-order') || {}).value || '';
+        const ord = (LOG_STATE.toShip || []).find(x => x.orderId === oid);
+        const debt = ord ? Number(ord.debt || 0) : 1;
+        shipBtn.textContent = (isSelf || (isTaxi && debt <= 0))
+          ? '✅ Отгрузить и закрыть (Доставлен)'
+          : '🚚 Отправить в путь';
       }
     }
 
@@ -4616,6 +4687,12 @@
         ' (' + ord.qty + ' шт) • Сумма: ' + ord.amount.toLocaleString('ru-RU') + ' сом • Выкуп: ' + ord.debt.toLocaleString('ru-RU') + ' сом';
       document.getElementById('log-ship-dest').value = ord.address || ord.region;
       if (ord.region) document.getElementById('log-ship-region').value = ord.region;
+      const cSel = document.getElementById('log-ship-carrier');
+      if (cSel) {
+        const matched = matchTaxiCarrierByRegion_((ord.region || '') + ' ' + (ord.address || ''), APP.dicts.couriers || []);
+        if (matched && !cSel.value) cSel.value = matched;
+      }
+      onShipCarrierChange();
     }
 
     function onLogUpdateSelect() {
@@ -4992,7 +5069,18 @@
       fillSelect(document.getElementById('stk-branch'), myWhs, '— Выберите склад —', myWhs.length === 1 ? myWhs[0] : '');
       syncStockTargetBranches();
       fillSelect(document.getElementById('stk-op'), APP.dicts.stockOps && APP.dicts.stockOps.length ? APP.dicts.stockOps : ['Приход от поставщика', 'Перемещение между точками', 'Возврат от клиента', 'Выдача по заказу', 'Списание / Брак'], '', 'Приход от поставщика');
-      bindSearchSelect(document.getElementById('stk-product'), document.getElementById('stk-product-dd'), () => APP.dicts.products || []);
+      bindSearchSelect(document.getElementById('stk-product'), document.getElementById('stk-product-dd'), () => APP.dicts.products || [], null, {
+        canAdd: () => true,
+        labelPrefix: '➕ Создать новый товар «',
+        onAdd: function(typed) {
+          if (typeof openV51NewSkuModal === 'function') {
+            openV51NewSkuModal(typed, function(newName) {
+              const el = document.getElementById('stk-product');
+              if (el) { el.value = newName; el.dispatchEvent(new Event('input')); }
+            });
+          }
+        }
+      });
       bindSearchSelect(
         document.getElementById('stk-supplier'),
         document.getElementById('stk-supplier-dd'),
@@ -7757,19 +7845,6 @@
         (o.msComment ? ('<div style="margin-top:5px;font-size:11.5px;color:var(--muted);background:#F8FAFC;padding:6px 8px;border-radius:8px">💬 Комментарий МС: ' + escapeClientHtml(o.msComment) + '</div>') : '') +
       '</div>';
 
-      // 👥 Участники заказа (связь в 1 клик: клиент, менеджер, кассир, логист, управляющий)
-      if (Array.isArray(o.participants) && o.participants.length > 0) {
-        html += '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;padding:9px 11px;margin-bottom:10px">' +
-          '<div style="font-size:11.5px;font-weight:800;color:var(--navy);margin-bottom:5px">👥 Участники заказа (связь в 1 клик)</div>' +
-          o.participants.map(p =>
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #E2E8F0;font-size:11.5px">' +
-              '<span><b>' + escapeClientHtml(p.role || '') + ':</b> ' + escapeClientHtml(p.fio || '—') + '</span>' +
-              (p.phone && typeof v51RenderContactBar === 'function' ? v51RenderContactBar(p.phone) : '<span style="color:#94A3B8;font-size:11px">телефон не указан</span>') +
-            '</div>'
-          ).join('') +
-        '</div>';
-      }
-
       // Финансовый светофор (Сумма | Оплачено | Остаток долга)
       const hasDebt = o.debt > 0;
       html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:10px">' +
@@ -7873,6 +7948,20 @@
             '<div style="padding:5px 0;' + (idx > 0 ? 'border-top:1px dashed #E2E8F0;' : '') + 'font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px">' +
               '<div><b>' + escapeClientHtml(d.docId) + '</b> • ' + escapeClientHtml(d.docType) + ' <span style="color:var(--muted)">(' + escapeClientHtml(d.docStatus) + ')</span></div>' +
               (d.pdfUrl ? ('<a href="' + escapeClientHtml(d.pdfUrl) + '" target="_blank" style="color:var(--blue);font-weight:700;white-space:nowrap">PDF ↗</a>') : '') +
+            '</div>'
+          ).join('') +
+        '</div>';
+      }
+
+      // v5.2: 👥 Участники заказа (связь в 1 клик) перенесены в самый низ карточки,
+      // чтобы финансовый светофор и главные кнопки были сразу на первом экране!
+      if (Array.isArray(o.participants) && o.participants.length > 0) {
+        html += '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;padding:9px 11px;margin-top:8px;margin-bottom:6px">' +
+          '<div style="font-size:11.5px;font-weight:800;color:var(--navy);margin-bottom:5px">👥 Участники заказа (связь в 1 клик)</div>' +
+          o.participants.map(p =>
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #E2E8F0;font-size:11.5px">' +
+              '<span><b>' + escapeClientHtml(p.role || '') + ':</b> ' + escapeClientHtml(p.fio || '—') + '</span>' +
+              (p.phone && typeof v51RenderContactBar === 'function' ? v51RenderContactBar(p.phone) : '<span style="color:#94A3B8;font-size:11px">телефон не указан</span>') +
             '</div>'
           ).join('') +
         '</div>';
@@ -9061,7 +9150,7 @@
     // (Касса: приход/возврат, Логист/Склад: отгрузка/выкуп/возврат на склад,
     //  Менеджер/РОП: редактирование позиций/отмена/CRM/B2B, Сервис: заявка в ремонт)
     // -------------------------------------------------------------------------
-    const ORDER_CARD_ALL_PANELS = ['pay', 'ship', 'deliv', 'retstock', 'exp', 'edit', 'crm', 'b2b', 'srv'];
+    const ORDER_CARD_ALL_PANELS = ['pay', 'ship', 'deliv', 'retstock', 'exp', 'edit', 'crm', 'b2b', 'srv', 'admin'];
     const ORDER_CARD_ACTION_STATE = {
       currentOrder: null,
       openPanel: '',
@@ -9169,36 +9258,64 @@
         '</div>';
       }
 
-      const btns = [];
-      if (act.canCashIncome) {
-        btns.push({ id: 'pay', label: o.debt > 0 ? '💵 Принять оплату' : '💵 Доп. оплата', bg: '#059669', fg: '#fff' });
-      }
-      if (act.canShip) {
-        btns.push({ id: 'ship', label: '🚚 Отгрузить', bg: '#1D4ED8', fg: '#fff' });
-      }
-      if (act.canUpdateDelivery) {
-        btns.push({ id: 'deliv', label: '✅ Доставка / Выкуп', bg: '#0284C7', fg: '#fff' });
-      }
-      if (act.canAcceptReturn) {
-        btns.push({ id: 'retstock', label: '📦↩️ Принять на возврат', bg: '#FFF7ED', fg: '#C2410C', border: '#FDBA74' });
-      }
-      if (act.canCashExpense) {
-        btns.push({ id: 'exp', label: '💸 Возврат денег / Дорога', bg: '#FFF1F2', fg: '#BE123C', border: '#FDA4AF' });
-      }
-      if (act.canEditOrder) {
-        btns.push({ id: 'edit', label: '✏️ Изменить / Отмена', bg: '#F8FAFC', fg: '#1E293B', border: '#CBD5E1' });
-      }
-      if (act.canCrmNote) {
-        btns.push({ id: 'crm', label: '📞 CRM / Перезвон', bg: '#F0FDF4', fg: '#166534', border: '#86EFAC' });
-      }
-      if (act.canB2B) {
-        btns.push({ id: 'b2b', label: '📄 Счёт / Накладная B2B', bg: '#EFF6FF', fg: '#1D4ED8', border: '#BFDBFE' });
-      }
-      if (act.canServiceTicket) {
-        btns.push({ id: 'srv', label: '🔧 В Сервис / Ремонт', bg: '#FAF5FF', fg: '#6B21A8', border: '#D8B4FE' });
+      const isClosedBad = /отмен|возврат|брак/i.test(String(o.status || ''));
+      const isDelivered = /доставлен/i.test(String(act.activeLogStatus || o.status || ''));
+      const hasDebt = Number(o.debt || 0) > 0;
+      const isAdminRole = Boolean(APP.permissions && APP.permissions.isAdmin);
+      const matchedTaxiHint = matchTaxiCarrierByRegion_((o.region || '') + ' ' + (o.address || ''), (APP.dicts && APP.dicts.couriers) || []);
+
+      const statusBadges = [];
+      if (isClosedBad) {
+        statusBadges.push('<span style="background:#FEE2E2;color:#991B1B;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800">🚫 ' + escapeClientHtml(o.status) + '</span>');
+      } else {
+        if (!hasDebt) statusBadges.push('<span style="background:#DCFCE7;color:#166534;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800">✅ Оплачен полностью</span>');
+        if (isDelivered) statusBadges.push('<span style="background:#DCFCE7;color:#166534;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800">' + (hasDebt ? '📦 Доставлен (ждёт оплату)' : '✅ Доставлен и оплачен') + '</span>');
       }
 
-      if (!btns.length) return '';
+      const primaryBtns = [];
+      const secondaryBtns = [];
+
+      if (!isClosedBad) {
+        if (act.canCashIncome && hasDebt) {
+          primaryBtns.push({ id: 'pay', label: '💵 Принять оплату (' + fmtSomUi(o.debt) + ')', bg: '#059669', fg: '#fff' });
+        } else if (act.canCashIncome && !hasDebt) {
+          secondaryBtns.push({ id: 'pay', label: '💵 Доп. оплата', bg: '#F0FDF4', fg: '#166534', border: '#86EFAC' });
+        }
+        if (act.canShip) {
+          primaryBtns.push({ id: 'ship', label: '🚚 Отгрузить', bg: '#1D4ED8', fg: '#fff' });
+        }
+        if (act.canUpdateDelivery && !(isDelivered && !hasDebt)) {
+          primaryBtns.push({
+            id: 'deliv',
+            label: hasDebt ? ('💰 Доставка и Выкуп (долг ' + fmtSomUi(o.debt) + ')') : '📦 Подтвердить доставку',
+            bg: hasDebt ? '#0284C7' : '#0D8A56',
+            fg: '#fff'
+          });
+        }
+        if (act.canAcceptReturn) {
+          secondaryBtns.push({ id: 'retstock', label: '📦↩️ Возврат', bg: '#FFF7ED', fg: '#C2410C', border: '#FDBA74' });
+        }
+        if (act.canCashExpense) {
+          secondaryBtns.push({ id: 'exp', label: '💸 Дорога / Возврат денег', bg: '#FFF1F2', fg: '#BE123C', border: '#FDA4AF' });
+        }
+        if (act.canEditOrder) {
+          secondaryBtns.push({ id: 'edit', label: '✏️ Изменить / Отмена', bg: '#F8FAFC', fg: '#1E293B', border: '#CBD5E1' });
+        }
+        if (act.canCrmNote) {
+          secondaryBtns.push({ id: 'crm', label: '📞 CRM', bg: '#F0FDF4', fg: '#166534', border: '#86EFAC' });
+        }
+        if (act.canB2B) {
+          secondaryBtns.push({ id: 'b2b', label: '📄 B2B', bg: '#EFF6FF', fg: '#1D4ED8', border: '#BFDBFE' });
+        }
+        if (act.canServiceTicket) {
+          secondaryBtns.push({ id: 'srv', label: '🔧 Сервис', bg: '#FAF5FF', fg: '#6B21A8', border: '#D8B4FE' });
+        }
+      }
+      if (isAdminRole) {
+        secondaryBtns.push({ id: 'admin', label: '⚙️ Админ-правка', bg: '#FEF3C7', fg: '#92400E', border: '#F59E0B' });
+      }
+
+      if (!primaryBtns.length && !secondaryBtns.length && !statusBadges.length) return '';
 
       const incomeWallets = (APP.dicts && APP.dicts.wallets) || [];
       const ownWallets = getOwnCashWallets();
@@ -9211,6 +9328,9 @@
       const delivStatuses = ((APP.dicts && APP.dicts.deliveryStatuses) || ['В пути', 'Доставлен', 'Деньги у курьера (Выкуп)', 'Деньги в кассе']).filter(s => String(s).indexOf('Возврат') === -1);
       const regions = (APP.dicts && APP.dicts.regions) || ['Бишкек', 'Чуйская область', 'Ош', 'Ошская область', 'Джалал-Абадская область', 'Иссык-Кульская область', 'Нарынская область', 'Таласская область', 'Баткенская область'];
       const payTypes = (APP.dicts && APP.dicts.payTypes) || ['Выкуп', 'Наличные', 'Перевод (МБанк / О! / Оптима)', 'Рассрочка / Банк', 'Безнал по р/с (ОсОО / ИП)'];
+      const allOrderStatuses = (APP.dicts && APP.dicts.orderStatuses && APP.dicts.orderStatuses.length)
+        ? APP.dicts.orderStatuses
+        : ['Новый', 'Предоплата', 'Оплачено', 'Зеро', 'Мадал', 'Отгружен', 'Доставлен', 'Отмена', 'Возврат / Брак'];
       const leadStatuses = (APP.dicts && APP.dicts.leadStatuses && APP.dicts.leadStatuses.length)
         ? APP.dicts.leadStatuses
         : ['Перезвонить', 'Думает / Ждёт расчёт', 'Заказ оформлен', 'Постоянный клиент'];
@@ -9226,16 +9346,30 @@
       const hasDraftFields = Boolean(savedDraft && ((savedDraft.fields && Object.keys(savedDraft.fields).length > 0) || savedDraft.openPanel));
 
       let h = '<div id="oca-root-card" style="background:#FFFFFF;border:1.5px solid #93C5FD;border-radius:13px;padding:10px 11px;margin-bottom:10px;box-shadow:0 2px 8px rgba(29,78,216,0.07)">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px">' +
-          '<div style="font-size:11.5px;font-weight:800;color:#1E3A8A">⚡ Все проводки внутри заказа ' + escapeClientHtml(o.orderId) + ' (без выхода из карточки):</div>' +
-          (hasDraftFields ? '<span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;padding:2px 6px;border-radius:999px;white-space:nowrap">💾 Черновик сохранён</span>' : '') +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">' +
+          '<div style="font-size:11.5px;font-weight:800;color:#1E3A8A">⚡ Действия по заказу ' + escapeClientHtml(o.orderId) + '</div>' +
+          (hasDraftFields ? '<span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;padding:2px 6px;border-radius:999px;white-space:nowrap">💾 Черновик</span>' : '') +
         '</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px">';
+        (statusBadges.length ? ('<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px">' + statusBadges.join('') + '</div>') : '');
 
-      btns.forEach(b => {
-        h += '<button type="button" id="oca-tab-' + b.id + '" onclick="toggleOrderCardInlinePanel(\'' + b.id + '\')" style="flex:1 1 calc(50% - 4px);min-height:36px;padding:6px 8px;border-radius:9px;border:1.5px solid ' + (b.border || b.bg) + ';background:' + b.bg + ';color:' + b.fg + ';font-size:11.8px;font-weight:800;cursor:pointer;transition:transform 0.08s">' + b.label + '</button>';
-      });
-      h += '</div>';
+      if (primaryBtns.length) {
+        h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:' + (secondaryBtns.length ? '7px' : '0') + '">';
+        primaryBtns.forEach(b => {
+          h += '<button type="button" id="oca-tab-' + b.id + '" onclick="toggleOrderCardInlinePanel(\'' + b.id + '\')" style="flex:1 1 calc(50% - 4px);min-height:40px;padding:7px 9px;border-radius:9px;border:1.5px solid ' + (b.border || b.bg) + ';background:' + b.bg + ';color:' + b.fg + ';font-size:12px;font-weight:800;cursor:pointer">' + b.label + '</button>';
+        });
+        h += '</div>';
+      }
+
+      if (secondaryBtns.length) {
+        const shouldOpenSec = hasDraftFields && savedDraft.openPanel && secondaryBtns.some(b => b.id === savedDraft.openPanel);
+        h += '<details' + (shouldOpenSec || !primaryBtns.length ? ' open' : '') + ' style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:5px 7px">' +
+          '<summary style="font-size:11px;font-weight:700;color:#475569;cursor:pointer;user-select:none">⚙️ Доп. операции (' + secondaryBtns.length + ')</summary>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">';
+        secondaryBtns.forEach(b => {
+          h += '<button type="button" id="oca-tab-' + b.id + '" onclick="toggleOrderCardInlinePanel(\'' + b.id + '\')" style="flex:1 1 calc(50% - 4px);min-height:33px;padding:5px 7px;border-radius:8px;border:1px solid ' + (b.border || b.bg) + ';background:' + b.bg + ';color:' + b.fg + ';font-size:11px;font-weight:700;cursor:pointer">' + b.label + '</button>';
+        });
+        h += '</div></details>';
+      }
 
       // 1) КАССИР: Принять оплату / Задаток / Возврат долга
       if (act.canCashIncome) {
@@ -9273,8 +9407,9 @@
           '<div style="font-size:12.5px;font-weight:800;color:#1E3A8A;margin-bottom:7px">🚚 Отгрузка заказа ' + escapeClientHtml(o.orderId) + '</div>' +
           '<div class="grid-2" style="gap:6px;margin-bottom:7px">' +
             '<div class="field" style="margin:0"><label style="font-size:11px">Склад отгрузки *</label><select id="oca-ship-branch" style="min-height:38px;font-size:12.5px">' + buildOrderCardActionOptionsHtml_(whBranches, defBranch, '— Склад —') + '</select></div>' +
-            '<div class="field" style="margin:0"><label style="font-size:11px">Канал / Перевозчик *</label><select id="oca-ship-carrier" onchange="onOrderCardShipCarrierChange()" style="min-height:38px;font-size:12.5px">' + buildOrderCardActionOptionsHtml_(couriers, '', '— Перевозчик —') + '</select></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:11px">Канал / Перевозчик *</label><select id="oca-ship-carrier" onchange="onOrderCardShipCarrierChange()" style="min-height:38px;font-size:12.5px">' + buildOrderCardActionOptionsHtml_(couriers, matchedTaxiHint, '— Перевозчик —') + '</select></div>' +
           '</div>' +
+          '<div style="font-size:10.5px;color:#475569;background:#F1F5F9;border-radius:7px;padding:5px 7px;margin-bottom:7px">💡 Частные такси/Спринтер → выбирайте <b>Такси - [Область]</b>. При долге 0 сом заказ закроется сразу как <b>Доставлен</b>!</div>' +
           '<div id="oca-ship-drv-wrap" class="grid-2" style="gap:6px;margin-bottom:7px">' +
             '<div class="field" style="margin:0"><label style="font-size:11px">Водитель / Авто / Трек</label>' +
               '<div class="search-wrap"><input id="oca-ship-track" type="text" autocomplete="off" placeholder="Выберите водителя или трек..." style="min-height:36px;font-size:12.5px"><div id="oca-ship-track-dd" class="search-dropdown"></div></div>' +
@@ -9289,22 +9424,24 @@
         '</div>';
       }
 
-      // 3) ЛОГИСТ: Статус доставки и зачисление Выкупа
+      // 3) ЛОГИСТ: Статус доставки и (только при долге > 0) зачисление Выкупа
       if (act.canUpdateDelivery) {
         h += '<div id="oca-panel-deliv" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1.5px solid #E2E8F0">' +
-          '<div style="font-size:12.5px;font-weight:800;color:#0369A1;margin-bottom:7px">✅ Доставка и Выкуп (' + escapeClientHtml(act.activeLogCarrier || 'Доставка') + ' • сейчас: ' + escapeClientHtml(act.activeLogStatus || o.status) + ')</div>' +
+          '<div style="font-size:12.5px;font-weight:800;color:#0369A1;margin-bottom:7px">' + (hasDebt ? '💰 Доставка и Выкуп' : '📦 Подтвердить доставку') + ' (' + escapeClientHtml(act.activeLogCarrier || 'Доставка') + ' • сейчас: ' + escapeClientHtml(act.activeLogStatus || o.status) + ')</div>' +
           '<div class="field" style="margin-bottom:7px"><label style="font-size:11px">Новый статус доставки *</label>' +
             '<select id="oca-deliv-status" style="min-height:38px;font-size:13px">' + buildOrderCardActionOptionsHtml_(delivStatuses, 'Доставлен', '') + '</select>' +
           '</div>' +
-          '<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:8px;margin-bottom:7px">' +
-            '<div style="font-size:11px;font-weight:700;color:#166534;margin-bottom:5px">💰 Сразу зачислить выкуп в Кассу (необязательно):</div>' +
-            '<div class="grid-2" style="gap:6px">' +
-              '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма выкупа (сом)</label><input id="oca-deliv-cod-amt" type="number" min="0" value="' + (o.debt > 0 ? Math.round(o.debt) : '') + '" placeholder="0" style="min-height:36px;font-size:12.5px"></div>' +
-              '<div class="field" style="margin:0"><label style="font-size:10.5px">В какой кошелёк</label><select id="oca-deliv-cod-wal" style="min-height:36px;font-size:12px">' + buildOrderCardActionOptionsHtml_(incomeWallets, '', '— Пока у курьера —') + '</select></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="field" style="margin-bottom:8px"><label style="font-size:11px">Комментарий</label><input id="oca-deliv-comment" type="text" placeholder="Доставлено клиенту / сдан выкуп..." style="min-height:36px;font-size:12.5px"></div>' +
-          '<button type="button" id="oca-deliv-submit" onclick="submitOrderCardDeliveryUpdate()" class="btn btn-primary" style="min-height:40px;font-size:13px;font-weight:800">✅ Обновить статус / Выкуп</button>' +
+          (hasDebt
+            ? '<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:8px;margin-bottom:7px">' +
+                '<div style="font-size:11px;font-weight:700;color:#166534;margin-bottom:5px">💰 Сразу зачислить выкуп в Кассу (необязательно):</div>' +
+                '<div class="grid-2" style="gap:6px">' +
+                  '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма выкупа (сом)</label><input id="oca-deliv-cod-amt" type="number" min="0" value="' + Math.round(o.debt) + '" placeholder="0" style="min-height:36px;font-size:12.5px"></div>' +
+                  '<div class="field" style="margin:0"><label style="font-size:10.5px">В какой кошелёк</label><select id="oca-deliv-cod-wal" style="min-height:36px;font-size:12px">' + buildOrderCardActionOptionsHtml_(incomeWallets, '', '— Пока у курьера —') + '</select></div>' +
+                '</div>' +
+              '</div>'
+            : '<div style="font-size:11.5px;color:#166534;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:6px 8px;margin-bottom:7px">✅ Заказ полностью оплачен (долг 0 сом) — выкуп не требуется.</div>') +
+          '<div class="field" style="margin-bottom:8px"><label style="font-size:11px">Комментарий</label><input id="oca-deliv-comment" type="text" placeholder="Доставлено клиенту..." style="min-height:36px;font-size:12.5px"></div>' +
+          '<button type="button" id="oca-deliv-submit" onclick="submitOrderCardDeliveryUpdate()" class="btn btn-primary" style="min-height:40px;font-size:13px;font-weight:800">' + (hasDebt ? '✅ Обновить статус / Выкуп' : '📦 Подтвердить доставку') + '</button>' +
         '</div>';
       }
 
@@ -9476,6 +9613,23 @@
         '</div>';
       }
 
+      // 10) АДМИН: Прямая правка заказа (с тегом [LOCK_MS] и отменой дубля)
+      if (isAdminRole) {
+        h += '<div id="oca-panel-admin" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1.5px solid #F59E0B">' +
+          '<div style="font-size:12.5px;font-weight:800;color:#92400E;margin-bottom:7px">⚙️ Админ-правка заказа ' + escapeClientHtml(o.orderId) + '</div>' +
+          '<div class="grid-2" style="gap:6px;margin-bottom:6px">' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма (сом)</label><input id="oca-adm-sum" type="number" min="0" step="any" value="' + Math.round(o.sum || 0) + '" style="min-height:34px;font-size:12.5px;font-weight:700"></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Комиссия банка</label><input id="oca-adm-fee" type="number" min="0" step="any" value="' + Math.round(o.bankFee || 0) + '" style="min-height:34px;font-size:12.5px"></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Статус</label><select id="oca-adm-status" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(allOrderStatuses, o.status || '', '') + '</select></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Тип оплаты</label><select id="oca-adm-paytype" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(payTypes, o.payType || '', '—') + '</select></div>' +
+          '</div>' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;margin-bottom:6px"><input id="oca-adm-resetbp" type="checkbox"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>' +
+          '<div class="field" style="margin-bottom:6px"><label style="font-size:10.5px">Отменить как дубль заказа (например МС-02685)</label><input id="oca-adm-dup" type="text" placeholder="Оставьте пустым для обычной правки" style="min-height:34px;font-size:12px"></div>' +
+          '<div class="field" style="margin-bottom:7px"><label style="font-size:10.5px">Причина правки</label><input id="oca-adm-reason" type="text" placeholder="Комментарий в журнал событий" style="min-height:34px;font-size:12px"></div>' +
+          '<button type="button" id="oca-adm-submit" onclick="submitOrderCardAdminEditV52(\'' + escapeClientHtml(o.orderId) + '\')" class="btn" style="min-height:38px;font-size:12.5px;font-weight:800;background:#D97706;color:#fff">💾 Сохранить админ-правку</button>' +
+        '</div>';
+      }
+
       h += '</div>';
       return h;
     }
@@ -9593,7 +9747,9 @@
     function onOrderCardShipCarrierChange(keepValuesOpt) {
       const el = document.getElementById('oca-ship-carrier');
       if (!el) return;
-      const isSelf = (el.value || '').toLowerCase().indexOf('самовывоз') !== -1;
+      const valLow = (el.value || '').toLowerCase();
+      const isSelf = valLow.indexOf('самовывоз') !== -1;
+      const isTaxi = /такси\s*-|оштон кетти|спринтер/i.test(valLow);
       const drvW = document.getElementById('oca-ship-drv-wrap');
       const costW = document.getElementById('oca-ship-cost-wrap');
       if (drvW) drvW.classList.toggle('hidden', isSelf);
@@ -9605,6 +9761,14 @@
         if (t) t.value = '';
         if (p) p.value = '';
         if (c) c.value = '0';
+      }
+      const btn = document.getElementById('oca-ship-submit');
+      if (btn) {
+        const o = ORDER_CARD_ACTION_STATE.currentOrder;
+        const debt = o ? Number(o.debt || 0) : 1;
+        btn.textContent = (isSelf || (isTaxi && debt <= 0))
+          ? '✅ Отгрузить и закрыть (Доставлен)'
+          : '🚚 Оформить отгрузку';
       }
     }
 
@@ -9673,6 +9837,19 @@
           ORDER_CARD_ACTION_STATE.editManualTotal = false;
           updateOrderCardEditRowHint_(row);
           recalcOrderCardEditTotals_();
+        }, {
+          canAdd: () => true,
+          labelPrefix: '➕ Создать новый товар «',
+          onAdd: function(typed) {
+            if (typeof openV51NewSkuModal === 'function') {
+              openV51NewSkuModal(typed, function(newName) {
+                prodInp.value = newName;
+                ORDER_CARD_ACTION_STATE.editManualTotal = false;
+                updateOrderCardEditRowHint_(row);
+                recalcOrderCardEditTotals_();
+              });
+            }
+          }
         });
       }
       updateOrderCardEditRowHint_(row);
@@ -10565,25 +10742,34 @@
       });
     }
 
-    // --- 2. Топбар кнопки: «💵 Моя ЗП», «🛒 Закуп», «💻 ERP» ---
+    // --- 2. Микро-панель быстрых действий (Row 2 топбара): «💵 ЗП», «🛒 Закуп», «📦 Ревизия», «💻 ПК» ---
     function injectTopbarButtons(){
-      const top = document.querySelector('.topbar-actions') || document.getElementById('topbar-checkin-btn')?.parentElement;
+      const top = document.getElementById('v52-quickbar') || document.querySelector('.topbar-actions') || document.getElementById('topbar-checkin-btn')?.parentElement;
       if(!top || document.getElementById('v51-btn-zp')) return;
       const bZp = document.createElement('button');
-      bZp.id='v51-btn-zp'; bZp.type='button'; bZp.textContent='💵 ЗП';
-      bZp.style.cssText='background:#0D8A56;color:#fff;border:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0';
+      bZp.id='v51-btn-zp'; bZp.type='button'; bZp.textContent='💵 Моя ЗП';
+      bZp.style.cssText='background:#0D8A56;color:#fff;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap';
       bZp.onclick=openV51SalaryModal;
       top.appendChild(bZp);
 
       const bPr = document.createElement('button');
       bPr.id='v51-btn-buy'; bPr.type='button'; bPr.textContent='🛒 Закуп';
-      bPr.style.cssText='background:#1F75A8;color:#fff;border:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0';
+      bPr.style.cssText='background:#1F75A8;color:#fff;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap';
       bPr.onclick=openV51PurchaseModal;
       top.appendChild(bPr);
 
+      const perms = (APP && APP.permissions) || {};
+      if(perms.isAdmin || perms.isShopManager || perms.canManageStock || perms.isSupplier){
+        const bInv = document.createElement('button');
+        bInv.id='v52-btn-inv'; bInv.type='button'; bInv.textContent='📦 Ревизия';
+        bInv.style.cssText='background:#7C3AED;color:#fff;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap';
+        bInv.onclick=function(){ openV52InventoryModal(); };
+        top.appendChild(bInv);
+      }
+
       const bErp = document.createElement('button');
-      bErp.id='v51-btn-erp'; bErp.type='button'; bErp.textContent='💻 ПК';
-      bErp.style.cssText='background:#334155;color:#fff;border:none;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0';
+      bErp.id='v51-btn-erp'; bErp.type='button'; bErp.textContent='💻 ПК ERP';
+      bErp.style.cssText='background:#334155;color:#fff;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap';
       bErp.onclick=async function(){
         try{
           const r=await runGas('getPersonalWebLink', APP.uid);
@@ -10764,9 +10950,11 @@
           '<div style="font-size:14px;font-weight:800;color:'+(qv>2?'#0D8A56':qv>0?'#D97706':'#DC2626')+';white-space:nowrap">'+qv+' шт.</div></div>';
       }).join('') || '<div style="padding:12px;color:#94A3B8;text-align:center">Нет позиций на выбранной точке</div>';
     };
-    window.openV51NewSkuModal = function(){
+    window.openV51NewSkuModal = function(prefillName, onCreatedCb){
+      window._V52_SKU_CREATED_CB = (typeof onCreatedCb === 'function') ? onCreatedCb : null;
+      const pre = escapeClientHtml(String(prefillName || '').trim());
       const html =
-        '<input id="sku-name" placeholder="* Наименование товара" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="sku-name" value="'+pre+'" placeholder="* Наименование товара" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
           '<input id="sku-art" placeholder="Артикул" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
           '<input id="sku-brand" placeholder="Марка / Бренд" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
@@ -10784,23 +10972,37 @@
     window.v51SaveNewSku = async function(btn){
       btn.disabled=true; btn.textContent='⏳ Создаём...';
       try{
+        const buyP = Number(document.getElementById('sku-buy').value)||0;
+        const minP = Number(document.getElementById('sku-min').value)||0;
+        const saleP = Number(document.getElementById('sku-sale').value)||0;
         const r=await runGas('createProductSku', APP.uid, {
           clientReqId: V51_CLIENT_REQ('sku'),
           name: document.getElementById('sku-name').value,
           article: document.getElementById('sku-art').value,
           brand: document.getElementById('sku-brand').value,
-          buyPrice: Number(document.getElementById('sku-buy').value)||0,
-          minPrice: Number(document.getElementById('sku-min').value)||0,
-          salePrice: Number(document.getElementById('sku-sale').value)||0,
+          buyPrice: buyP,
+          minPrice: minP,
+          salePrice: saleP,
           minStock: Number(document.getElementById('sku-minstk').value)||2,
           supplier: document.getElementById('sku-sup').value,
           category: document.getElementById('sku-cat').value,
           barcode: document.getElementById('sku-ean').value
         });
         alert(r.message || (r.ok?'✅ Создано':'Ошибка'));
-        if(r.ok){
-          if(APP.dicts&&Array.isArray(APP.dicts.products)) APP.dicts.products.push(r.sku.name);
-          document.getElementById('v51-sku-modal').remove();
+        if(r.ok && r.sku && r.sku.name){
+          const nm = r.sku.name;
+          if(APP.dicts && Array.isArray(APP.dicts.products) && APP.dicts.products.indexOf(nm)===-1){
+            APP.dicts.products.unshift(nm);
+          }
+          if(!APP.priceHints) APP.priceHints = {};
+          APP.priceHints[nm] = { min: minP, max: saleP, buy: buyP, mag: 0, rear: 0, osh: 0, total: 0 };
+          const modal = document.getElementById('v51-sku-modal');
+          if(modal) modal.remove();
+          if(typeof window._V52_SKU_CREATED_CB === 'function'){
+            const cb = window._V52_SKU_CREATED_CB;
+            window._V52_SKU_CREATED_CB = null;
+            cb(nm, r.sku);
+          }
         }
       }catch(e){ alert('Ошибка: '+e.message); }
       finally{ btn.disabled=false; btn.textContent='✅ Создать товар'; }
@@ -10886,6 +11088,361 @@
         const body=rows.map(d=>'<div style="border-bottom:1px solid #F1F5F9;padding:6px 0;font-size:12px"><div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(d.name)+'</b><b style="color:#991B1B">'+Number(d.remaining).toLocaleString('ru-RU')+' сом</b></div><div style="font-size:10.5px;color:#64748B">Всего: '+Number(d.sum).toLocaleString('ru-RU')+' • Оплачено: '+Number(d.paid).toLocaleString('ru-RU')+' • '+escapeClientHtml(d.responsible)+'</div></div>').join('')||'<div style="color:#0D8A56">Нет открытых долгов</div>';
         openV51Modal('v51-krz-modal','📜 Старая дебиторка ('+rows.length+')', body);
       }catch(e){ openV51Modal('v51-krz-modal','📜 Старая дебиторка','Ошибка: '+e.message); }
+    };
+
+    // --- 8. v5.2.0: Админ-правка заказа, ленивые Журналы Кассы/Склада и Модуль Инвентаризации ---
+    window.submitOrderCardAdminEditV52 = async function(orderId){
+      const btn = document.getElementById('oca-adm-submit');
+      if(btn){ btn.disabled=true; btn.textContent='⏳ Сохраняем...'; }
+      try{
+        const dupOf = (document.getElementById('oca-adm-dup')?.value||'').trim();
+        const reason = (document.getElementById('oca-adm-reason')?.value||'').trim();
+        if(dupOf && !confirm('Отменить заказ '+orderId+' как дубль '+dupOf+'?')) return;
+        const r = await runGas('adminEditOrderV52', APP.uid, {
+          orderId: orderId,
+          sum: document.getElementById('oca-adm-sum')?.value,
+          bankFee: document.getElementById('oca-adm-fee')?.value,
+          status: document.getElementById('oca-adm-status')?.value,
+          payType: document.getElementById('oca-adm-paytype')?.value,
+          resetBasePaid: Boolean(document.getElementById('oca-adm-resetbp')?.checked),
+          cancelDuplicateOf: dupOf,
+          reason: reason
+        });
+        alert((r&&r.message)||(r&&r.ok?'✅ Обновлено':'Ошибка'));
+        if(r&&r.ok && typeof performOrderQuickSearch==='function') performOrderQuickSearch(orderId);
+      }catch(e){ alert('Ошибка: '+e.message); }
+      finally{ if(btn){ btn.disabled=false; btn.textContent='💾 Сохранить админ-правку'; } }
+    };
+
+    const V52_CJ = { offset: 0, items: [], hasMore: false, canAdminEdit: false, wallets: [] };
+    window.openV52CashJournalModal = function(){
+      V52_CJ.offset = 0; V52_CJ.items = [];
+      openV51Modal('v52-cj-modal','📋 Журнал Кассы',
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px">' +
+          '<input id="v52cj-q" placeholder="Поиск: заказ, ФИО, сумма..." style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<select id="v52cj-type" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все типы</option><option value="Приход">Приход</option><option value="Расход">Расход</option><option value="СТОП">СТОП</option></select>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;margin-bottom:8px">' +
+          '<select id="v52cj-wal" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все кошельки</option></select>' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px" onclick="v52LoadCashJournal(true)">Найти</button>' +
+        '</div>' +
+        '<div id="v52cj-list" style="font-size:12px;color:#64748B">⏳ Загрузка...</div>' +
+        '<button type="button" id="v52cj-more" class="btn btn-outline hidden" style="margin-top:8px;min-height:34px;font-size:12px" onclick="v52LoadCashJournal(false)">Показать ещё</button>');
+      v52LoadCashJournal(true);
+    };
+    window.v52LoadCashJournal = async function(reset){
+      if(reset){ V52_CJ.offset=0; V52_CJ.items=[]; }
+      const listEl = document.getElementById('v52cj-list'); if(!listEl) return;
+      if(reset) listEl.textContent='⏳ Загрузка...';
+      try{
+        const r = await runGas('getCashJournalPage', APP.uid, {
+          offset: V52_CJ.offset, limit: 40,
+          q: document.getElementById('v52cj-q')?.value||'',
+          type: document.getElementById('v52cj-type')?.value||'',
+          wallet: document.getElementById('v52cj-wal')?.value||''
+        });
+        if(!r||!r.ok){ listEl.textContent=(r&&r.message)||'Ошибка'; return; }
+        V52_CJ.canAdminEdit = Boolean(r.canAdminEdit);
+        V52_CJ.hasMore = Boolean(r.hasMore);
+        V52_CJ.items = V52_CJ.items.concat(r.items||[]);
+        V52_CJ.offset = V52_CJ.items.length;
+        const walSel = document.getElementById('v52cj-wal');
+        if(walSel && walSel.options.length<=1 && Array.isArray(r.wallets)){
+          r.wallets.forEach(w=>{ const o=document.createElement('option'); o.value=w; o.textContent=w; walSel.appendChild(o); });
+        }
+        const fmtN = n => Number(n||0).toLocaleString('ru-RU');
+        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_CJ.items.length+' из '+r.total+'</div>' +
+          (V52_CJ.items.map(it=>'<div style="border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px"><b>#'+it.row+' • '+escapeClientHtml(it.target||it.article)+'</b><b style="color:'+(it.isStop?'#94A3B8':it.type==='Приход'?'#0D8A56':'#DC2626')+'">'+(it.type==='Приход'?'+':'−')+fmtN(it.amount)+' с</b></div>' +
+            '<div style="font-size:10.5px;color:#475569">'+escapeClientHtml(it.date)+' • '+escapeClientHtml(it.wallet)+' • '+escapeClientHtml(it.article)+'</div>' +
+            (it.comment?'<div style="font-size:10.5px;color:#64748B;margin-top:2px">'+escapeClientHtml(it.comment)+'</div>':'') +
+            (V52_CJ.canAdminEdit && !it.isStop ? '<div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="v51-cbtn" onclick="v52OpenEditCash('+it.row+')">✏️ Править</button><button type="button" class="v51-cbtn" style="color:#DC2626;border-color:#FCA5A5" onclick="v52StornoCash('+it.row+')">🚫 Сторно</button></div>' : '') +
+          '</div>').join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Записей не найдено</div>');
+        const more = document.getElementById('v52cj-more');
+        if(more) more.classList.toggle('hidden', !V52_CJ.hasMore);
+      }catch(e){ listEl.textContent='Ошибка: '+e.message; }
+    };
+    window.v52OpenEditCash = function(row){
+      const it = V52_CJ.items.find(x=>x.row===row); if(!it) return;
+      const wOpts = ((APP.dicts&&APP.dicts.allWallets)||(APP.dicts&&APP.dicts.wallets)||[]).map(w=>'<option value="'+escapeClientHtml(w)+'"'+(w===it.wallet?' selected':'')+'>'+escapeClientHtml(w)+'</option>').join('');
+      openV51Modal('v52-cj-edit','✏️ Правка Кассы (стр. '+row+')',
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+          '<input id="v52ce-amt" type="number" step="any" value="'+it.amount+'" placeholder="Сумма" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="v52ce-fee" type="number" step="any" value="'+it.bankFee+'" placeholder="Комиссия" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
+        '</div>' +
+        '<select id="v52ce-wal" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+wOpts+'</select>' +
+        '<input id="v52ce-art" value="'+escapeClientHtml(it.article)+'" placeholder="Статья" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="v52ce-cp" value="'+escapeClientHtml(it.target)+'" placeholder="Контрагент / Заказ" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="v52ce-reason" placeholder="Причина правки (в аудит)" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-primary" style="width:100%" onclick="v52SaveEditCash('+row+',this)">💾 Сохранить</button>');
+    };
+    window.v52SaveEditCash = async function(row, btn){
+      btn.disabled=true;
+      try{
+        const r = await runGas('adminEditCashEntry', APP.uid, {
+          row: row, amount: document.getElementById('v52ce-amt').value, bankFee: document.getElementById('v52ce-fee').value,
+          wallet: document.getElementById('v52ce-wal').value, article: document.getElementById('v52ce-art').value,
+          counterparty: document.getElementById('v52ce-cp').value, reason: document.getElementById('v52ce-reason').value
+        });
+        alert(r.message||'Готово');
+        if(r.ok){ document.getElementById('v52-cj-edit')?.remove(); v52LoadCashJournal(true); }
+      }finally{ btn.disabled=false; }
+    };
+    window.v52StornoCash = async function(row){
+      const reason = prompt('Укажите причину сторно проводки стр. '+row+':');
+      if(!reason) return;
+      const r = await runGas('adminStornoCashEntry', APP.uid, { row: row, reason: reason });
+      alert(r.message||'Готово');
+      if(r.ok) v52LoadCashJournal(true);
+    };
+
+    const V52_SJ = { offset: 0, items: [], hasMore: false, canAdminEdit: false };
+    window.openV52StockJournalModal = function(){
+      V52_SJ.offset = 0; V52_SJ.items = [];
+      openV51Modal('v52-sj-modal','📋 Журнал документов Склада',
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px">' +
+          '<input id="v52sj-q" placeholder="Поиск: СК-, товар, поставщик..." style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<select id="v52sj-br" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все точки</option></select>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;margin-bottom:8px">' +
+          '<select id="v52sj-op" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все операции</option></select>' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px" onclick="v52LoadStockJournal(true)">Найти</button>' +
+        '</div>' +
+        '<div id="v52sj-list" style="font-size:12px;color:#64748B">⏳ Загрузка...</div>' +
+        '<button type="button" id="v52sj-more" class="btn btn-outline hidden" style="margin-top:8px;min-height:34px;font-size:12px" onclick="v52LoadStockJournal(false)">Показать ещё</button>');
+      v52LoadStockJournal(true);
+    };
+    window.v52LoadStockJournal = async function(reset){
+      if(reset){ V52_SJ.offset=0; V52_SJ.items=[]; }
+      const listEl = document.getElementById('v52sj-list'); if(!listEl) return;
+      if(reset) listEl.textContent='⏳ Загрузка...';
+      try{
+        const r = await runGas('getStockJournalPage', APP.uid, {
+          offset: V52_SJ.offset, limit: 40,
+          q: document.getElementById('v52sj-q')?.value||'',
+          branch: document.getElementById('v52sj-br')?.value||'',
+          opType: document.getElementById('v52sj-op')?.value||''
+        });
+        if(!r||!r.ok){ listEl.textContent=(r&&r.message)||'Ошибка'; return; }
+        V52_SJ.canAdminEdit = Boolean(r.canAdminEdit);
+        V52_SJ.hasMore = Boolean(r.hasMore);
+        V52_SJ.items = V52_SJ.items.concat(r.items||[]);
+        V52_SJ.offset = V52_SJ.items.length;
+        const brSel = document.getElementById('v52sj-br');
+        if(brSel && brSel.options.length<=1 && Array.isArray(r.branches)){
+          r.branches.forEach(w=>{ const o=document.createElement('option'); o.value=w; o.textContent=w; brSel.appendChild(o); });
+        }
+        const opSel = document.getElementById('v52sj-op');
+        if(opSel && opSel.options.length<=1 && Array.isArray(r.opTypes)){
+          r.opTypes.forEach(w=>{ const o=document.createElement('option'); o.value=w; o.textContent=w; opSel.appendChild(o); });
+        }
+        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_SJ.items.length+' из '+r.total+'</div>' +
+          (V52_SJ.items.map(it=>'<div style="border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px"><b>'+escapeClientHtml(it.id)+' • '+escapeClientHtml(it.opType)+'</b><b>'+it.qty+' шт</b></div>' +
+            '<div style="font-size:11.5px;font-weight:700;margin-top:2px">'+escapeClientHtml(it.product)+'</div>' +
+            '<div style="font-size:10.5px;color:#475569">'+escapeClientHtml(it.date)+' • '+escapeClientHtml(it.branch)+' • '+escapeClientHtml(it.price)+' '+escapeClientHtml(it.currency)+' (= '+Number(it.sumKgs||0).toLocaleString('ru-RU')+' с)</div>' +
+            (it.supplier?'<div style="font-size:10.5px;color:#64748B">Пост./Контр.: '+escapeClientHtml(it.supplier)+'</div>':'') +
+            (V52_SJ.canAdminEdit && !it.isStop ? '<div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="v51-cbtn" onclick="v52OpenEditStock('+it.row+')">✏️ Править</button><button type="button" class="v51-cbtn" style="color:#DC2626;border-color:#FCA5A5" onclick="v52StornoStock('+it.row+')">🚫 Сторно</button></div>' : '') +
+          '</div>').join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Документов не найдено</div>');
+        const more = document.getElementById('v52sj-more');
+        if(more) more.classList.toggle('hidden', !V52_SJ.hasMore);
+      }catch(e){ listEl.textContent='Ошибка: '+e.message; }
+    };
+    window.v52OpenEditStock = function(row){
+      const it = V52_SJ.items.find(x=>x.row===row); if(!it) return;
+      openV51Modal('v52-sj-edit','✏️ Правка Склада '+escapeClientHtml(it.id),
+        '<div style="font-size:11.5px;font-weight:700;margin-bottom:6px">'+escapeClientHtml(it.product)+'</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+          '<input id="v52se-qty" type="number" step="any" value="'+it.qty+'" placeholder="Кол-во" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<select id="v52se-cur" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px"><option value="KGS"'+(it.currency==='KGS'?' selected':'')+'>KGS (сом)</option><option value="USD"'+(it.currency==='USD'?' selected':'')+'>USD ($)</option></select>' +
+          '<input id="v52se-price" type="number" step="any" value="'+it.price+'" placeholder="Цена" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<input id="v52se-rate" type="number" step="any" value="'+it.rate+'" placeholder="Курс" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
+        '</div>' +
+        '<input id="v52se-sup" value="'+escapeClientHtml(it.supplier)+'" placeholder="Поставщик" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
+        '<input id="v52se-reason" placeholder="Причина правки" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn btn-primary" style="width:100%" onclick="v52SaveEditStock('+row+',this)">💾 Сохранить</button>');
+    };
+    window.v52SaveEditStock = async function(row, btn){
+      btn.disabled=true;
+      try{
+        const r = await runGas('adminEditStockEntry', APP.uid, {
+          row: row, qty: document.getElementById('v52se-qty').value, currency: document.getElementById('v52se-cur').value,
+          price: document.getElementById('v52se-price').value, rate: document.getElementById('v52se-rate').value,
+          supplier: document.getElementById('v52se-sup').value, reason: document.getElementById('v52se-reason').value
+        });
+        alert(r.message||'Готово');
+        if(r.ok){ document.getElementById('v52-sj-edit')?.remove(); v52LoadStockJournal(true); }
+      }finally{ btn.disabled=false; }
+    };
+    window.v52StornoStock = async function(row){
+      const reason = prompt('Укажите причину сторно документа Склада (стр. '+row+'):');
+      if(!reason) return;
+      const r = await runGas('adminStornoStockEntry', APP.uid, { row: row, reason: reason });
+      alert(r.message||'Готово');
+      if(r.ok) v52LoadStockJournal(true);
+    };
+
+    // --- 9. Модуль Инвентаризации (Ревизия точки 1-в-1 МойСклад + CSV для МС) ---
+    const V52_INV = { branch: 'Бишкек — Склад №1', items: [], counts: {}, filter: 'nz', draftId: '', canApprove: false, tab: 'edit' };
+    window.openV52InventoryModal = function(branchOpt){
+      if(branchOpt) V52_INV.branch = branchOpt;
+      openV51Modal('v52-inv-modal','📦 Инвентаризация (Ревизия)',
+        '<div style="display:flex;gap:5px;margin-bottom:7px">' +
+          '<select id="v52inv-br" onchange="v52LoadInventoryBranch(this.value)" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-weight:700;font-size:12px">' +
+            '<option value="Бишкек — Склад №1"'+(V52_INV.branch==='Бишкек — Склад №1'?' selected':'')+'>Бишкек — Склад №1</option>' +
+            '<option value="Бишкек — Магазин №1"'+(V52_INV.branch==='Бишкек — Магазин №1'?' selected':'')+'>Бишкек — Магазин №1</option>' +
+            '<option value="Ош — Склад №2"'+(V52_INV.branch==='Ош — Склад №2'?' selected':'')+'>Ош — Склад №2</option>' +
+          '</select>' +
+          '<button type="button" class="v51-chip" onclick="v52ShowInvHistory()">📜 История</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;margin-bottom:6px">' +
+          '<input id="v52inv-q" oninput="v52RenderInventoryList()" placeholder="Поиск товара / кода / EAN..." style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<button type="button" class="v51-cbtn" style="padding:0 10px" onclick="v52ScanBarcodeInv()">📷</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' +
+          '<button type="button" class="v51-chip active" data-if="nz" onclick="v52SetInvFilter(\'nz\',this)">Остаток≠0</button>' +
+          '<button type="button" class="v51-chip" data-if="all" onclick="v52SetInvFilter(\'all\',this)">Все</button>' +
+          '<button type="button" class="v51-chip" data-if="cnt" onclick="v52SetInvFilter(\'cnt\',this)">Введены</button>' +
+          '<button type="button" class="v51-chip" data-if="diff" onclick="v52SetInvFilter(\'diff\',this)">Расхожд.</button>' +
+        '</div>' +
+        '<label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;background:#FEF3C7;border-radius:8px;padding:6px;margin-bottom:6px">' +
+          '<input id="v52inv-zero" type="checkbox"> Обнулить ненайденные позиции точки (все ≠0 станут 0)' +
+        '</label>' +
+        '<div id="v52inv-summary" style="font-size:11px;color:#334155;margin-bottom:6px">⏳ Загрузка остатков точки...</div>' +
+        '<div id="v52inv-list" style="max-height:42vh;overflow-y:auto"></div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">' +
+          '<button type="button" class="btn btn-outline" style="flex:1;min-height:36px;font-size:11.5px" onclick="v52SaveInvDraft(this)">💾 Черновик</button>' +
+          '<button type="button" class="btn btn-outline" style="flex:1;min-height:36px;font-size:11.5px" onclick="v52DownloadInvCsv()">📥 CSV МС</button>' +
+          '<button type="button" id="v52inv-approve-btn" class="btn btn-success hidden" style="width:100%;min-height:38px;font-size:12.5px;font-weight:800" onclick="v52ApproveInv(this)">✅ Утвердить ревизию (ИНВ)</button>' +
+        '</div>');
+      v52LoadInventoryBranch(V52_INV.branch);
+    };
+    window.v52LoadInventoryBranch = async function(branch){
+      V52_INV.branch = branch; V52_INV.counts = {}; V52_INV.draftId = '';
+      const sumEl = document.getElementById('v52inv-summary'); if(sumEl) sumEl.textContent='⏳ Загрузка...';
+      try{
+        const r = await runGas('getInventoryCatalogForBranch', APP.uid, branch);
+        if(!r||!r.ok){ if(sumEl) sumEl.textContent=(r&&r.message)||'Ошибка'; return; }
+        V52_INV.items = r.items || [];
+        V52_INV.canApprove = Boolean(r.canApprove);
+        if(r.draft){
+          V52_INV.draftId = r.draft.invId || '';
+          V52_INV.counts = Object.assign({}, r.draft.countsMap || {});
+          const z = document.getElementById('v52inv-zero'); if(z) z.checked = Boolean(r.draft.zeroUncounted);
+        }
+        const ab = document.getElementById('v52inv-approve-btn');
+        if(ab) ab.classList.toggle('hidden', !V52_INV.canApprove);
+        v52RenderInventoryList();
+      }catch(e){ if(sumEl) sumEl.textContent='Ошибка: '+e.message; }
+    };
+    window.v52SetInvFilter = function(f, btn){
+      V52_INV.filter = f;
+      if(btn){ btn.parentElement.querySelectorAll('.v51-chip').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+      v52RenderInventoryList();
+    };
+    window.v52SetInvCount = function(name, val){
+      if(val===''||val===null||val===undefined){ delete V52_INV.counts[name]; }
+      else { const n = Number(val); if(!isNaN(n) && n>=0) V52_INV.counts[name] = n; }
+      v52UpdateInvSummary();
+    };
+    window.v52UpdateInvSummary = function(){
+      const sumEl = document.getElementById('v52inv-summary'); if(!sumEl) return;
+      let cnt=0, surp=0, shor=0, surpSom=0, shorSom=0;
+      V52_INV.items.forEach(it=>{
+        if(V52_INV.counts[it.name]!==undefined){
+          cnt++;
+          const d = V52_INV.counts[it.name] - it.bookQty;
+          if(d>0){ surp+=d; surpSom+=d*it.avgCost; }
+          else if(d<0){ shor+=Math.abs(d); shorSom+=Math.abs(d)*it.avgCost; }
+        }
+      });
+      sumEl.innerHTML = (V52_INV.draftId?('<b>'+escapeClientHtml(V52_INV.draftId)+'</b> • '):'') +
+        'Введено: <b>'+cnt+'</b> • Излишек: <b style="color:#0D8A56">+'+surp+' шт ('+Math.round(surpSom).toLocaleString('ru-RU')+' с)</b> • Недостача: <b style="color:#DC2626">−'+shor+' шт ('+Math.round(shorSom).toLocaleString('ru-RU')+' с)</b>';
+    };
+    window.v52RenderInventoryList = function(){
+      v52UpdateInvSummary();
+      const box = document.getElementById('v52inv-list'); if(!box) return;
+      const q = (document.getElementById('v52inv-q')?.value||'').toLowerCase().trim();
+      const f = V52_INV.filter;
+      const list = V52_INV.items.filter(it=>{
+        const hasCnt = V52_INV.counts[it.name] !== undefined;
+        const diff = hasCnt ? (V52_INV.counts[it.name] - it.bookQty) : 0;
+        if(q && (it.name+' '+it.code+' '+it.ean).toLowerCase().indexOf(q)===-1) return false;
+        if(f==='nz' && it.bookQty===0 && !hasCnt) return false;
+        if(f==='cnt' && !hasCnt) return false;
+        if(f==='diff' && (!hasCnt || diff===0)) return false;
+        return true;
+      }).slice(0, 120);
+      box.innerHTML = list.map(it=>{
+        const fv = V52_INV.counts[it.name] !== undefined ? V52_INV.counts[it.name] : '';
+        const diff = fv!=='' ? (Number(fv)-it.bookQty) : null;
+        const nmEsc = escapeClientHtml(it.name).replace(/'/g,"\\'");
+        return '<div style="border-bottom:1px solid #F1F5F9;padding:6px 2px;display:flex;justify-content:space-between;align-items:center;gap:6px">' +
+          '<div style="min-width:0;flex:1"><div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeClientHtml(it.name)+'</div>' +
+            '<div style="font-size:10.5px;color:#64748B">Учёт: <b>'+it.bookQty+'</b>'+(diff!==null?(' • Разн: <b style="color:'+(diff>0?'#0D8A56':diff<0?'#DC2626':'#475569')+'">'+(diff>0?'+':'')+diff+'</b>'):'')+'</div></div>' +
+          '<input type="number" min="0" step="1" value="'+fv+'" placeholder="Факт" oninput="v52SetInvCount(\''+nmEsc+'\',this.value)" style="width:68px;padding:6px;border:1px solid #CBD5E1;border-radius:7px;font-size:13px;font-weight:800;text-align:center">' +
+        '</div>';
+      }).join('') || '<div style="padding:12px;text-align:center;color:#94A3B8">Нет позиций по фильтру</div>';
+    };
+    window.v52ScanBarcodeInv = function(){
+      const code = prompt('Введите или отсканируйте штрихкод / код товара:');
+      if(!code) return;
+      const qEl = document.getElementById('v52inv-q');
+      if(qEl){ qEl.value = code.trim(); v52RenderInventoryList(); }
+    };
+    window.v52CollectInvPayload = function(){
+      const counts = Object.keys(V52_INV.counts).map(k=>({ product: k, factQty: V52_INV.counts[k] }));
+      return {
+        clientReqId: V51_CLIENT_REQ('inv'),
+        invId: V52_INV.draftId,
+        draftId: V52_INV.draftId,
+        branch: V52_INV.branch,
+        zeroUncounted: Boolean(document.getElementById('v52inv-zero')?.checked),
+        counts: counts,
+        comment: 'Ревизия через Mini App'
+      };
+    };
+    window.v52SaveInvDraft = async function(btn){
+      btn.disabled=true;
+      try{
+        const r = await runGas('saveInventoryDraft', APP.uid, v52CollectInvPayload());
+        alert(r.message||'Сохранено');
+        if(r.ok){ V52_INV.draftId = r.invId; v52UpdateInvSummary(); }
+      }finally{ btn.disabled=false; }
+    };
+    window.v52ApproveInv = async function(btn){
+      const p = v52CollectInvPayload();
+      if(!confirm('УТВЕРДИТЬ инвентаризацию по «'+p.branch+'»?\n\nКорректировки будут записаны в База_Склад (без искажения Аласа_бересе и Кассы).')) return;
+      btn.disabled=true; btn.textContent='⏳ Утверждение...';
+      try{
+        const r = await runGas('approveInventoryAudit', APP.uid, p);
+        alert(r.message||'Готово');
+        if(r.ok){
+          if(Array.isArray(r.csvRows) && r.csvRows.length){ V52_INV._lastCsvRows = r.csvRows; }
+          v52LoadInventoryBranch(V52_INV.branch);
+        }
+      }finally{ btn.disabled=false; btn.textContent='✅ Утвердить ревизию (ИНВ)'; }
+    };
+    window.v52DownloadInvCsv = function(){
+      const header = ['Код','Наименование','Фактический остаток','Учётный остаток','Разница','Себестоимость'];
+      const rows = V52_INV._lastCsvRows || V52_INV.items
+        .filter(it=>V52_INV.counts[it.name]!==undefined || (document.getElementById('v52inv-zero')?.checked && it.bookQty!==0))
+        .map(it=>{
+          const fq = V52_INV.counts[it.name]!==undefined ? V52_INV.counts[it.name] : 0;
+          return [it.code||'', it.name, fq, it.bookQty, fq - it.bookQty, it.avgCost];
+        });
+      const csv = [header].concat(rows).map(r=>r.map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(';')).join('\n');
+      const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'inventarizaciya_'+V52_INV.branch.replace(/[^а-яa-z0-9]+/gi,'_')+'.csv';
+      a.click();
+    };
+    window.v52ShowInvHistory = async function(){
+      const r = await runGas('getInventoryAuditsList', APP.uid, 20);
+      const rows = (r&&r.items)||[];
+      openV51Modal('v52-inv-hist','📜 История ревизий',
+        rows.map(x=>'<div style="border-bottom:1px solid #F1F5F9;padding:6px 0;font-size:11.5px"><b>'+escapeClientHtml(x.invId)+'</b> • '+escapeClientHtml(x.branch)+' ('+escapeClientHtml(x.status)+')<div style="color:#64748B;font-size:10.5px">'+escapeClientHtml(x.date)+' • +'+x.surplusQty+' / −'+x.shortageQty+' шт • '+escapeClientHtml(x.author)+'</div></div>').join('') || '<div>Пока нет записей</div>');
     };
 
     // Инициализация расширений после готовности APP
