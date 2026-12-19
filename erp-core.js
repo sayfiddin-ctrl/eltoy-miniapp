@@ -49,6 +49,14 @@ const STATE = {
   crmFilter: { manager: 'ALL', source: 'ALL', region: 'ALL', status: 'ALL', period: '30d', overdueOnly: false, search: '' },
   stockTab: 'balances',
   stockBranch: localStorage.getItem('ERP_STOCK_BR') || 'ALL',
+  stockOnlyMinus: false,
+  stockOnlyLow: false,
+  stockSearch: '',
+  debtsTab: 'old',
+  salaryFilter: 'all',
+  tabelMonth: '',
+  tabelRegion: 'ALL',
+  usdRate: 87.45,
   receiptItems: [],
   cashFilter: { q: '', wallet: '', type: '', dateFrom: '', dateTo: '', offset: 0 },
   cashItems: [],
@@ -200,14 +208,20 @@ function applyRbacMenu() {
     dashboard: isAdmOrOwn || isAcc || isMgr || p.canViewPulse,
     orders: isAdmOrOwn || isAcc || isMgr || hasOrd || hasLog || hasCash,
     crm: isAdmOrOwn || isMgr || hasCrm,
+    shop: isAdmOrOwn || isMgr || tabs.includes('shop'),
+    opreport: isAdmOrOwn || isAcc || isMgr || tabs.includes('opreport') || hasOrd,
+    logistics: isAdmOrOwn || isAcc || isMgr || hasLog,
+    service: isAdmOrOwn || isMgr || tabs.includes('service'),
+    b2b: isAdmOrOwn || isAcc || isMgr || hasOrd || p.isSupplier,
     cash: isAdmOrOwn || isAcc || isMgr || hasCash,
     old_debts: isAdmOrOwn || isAcc || isMgr || hasCash,
     suppliers: isAdmOrOwn || isAcc || p.isSupplier,
     stock: hasBiz && (isAdmOrOwn || isAcc || isMgr || hasStk || hasOrd || p.isSupplier || tabs.includes('service')),
     inventory: isAdmOrOwn || isAcc || isMgr || p.canManageStock || p.isSupplier,
-    purchase: true, // хоз. заявки доступны всем сотрудникам (в т.ч. маркетинг/персонал)
-    tabel: isAdmOrOwn || isMgr,
+    purchase: true, // хоз. заявки доступны всем сотрудникам
+    tabel: true,    // свой чекин/табель доступен всем (управляющие/админ видят команду)
     salary: true,   // «Моя ЗП» доступна всем сотрудникам
+    ms_reconcile: isAdmOrOwn || isAcc || isMgr,
     audit: isAdmOrOwn || isAcc
   };
 
@@ -233,6 +247,11 @@ async function refreshCurrentPage() {
     if (STATE.sec === 'dashboard') await renderDashboard(main);
     else if (STATE.sec === 'orders') await renderOrders(main);
     else if (STATE.sec === 'crm') await renderCrm(main);
+    else if (STATE.sec === 'shop') await renderShop(main);
+    else if (STATE.sec === 'opreport') await renderOpReport(main);
+    else if (STATE.sec === 'logistics') await renderLogistics(main);
+    else if (STATE.sec === 'service') await renderService(main);
+    else if (STATE.sec === 'b2b') await renderB2B(main);
     else if (STATE.sec === 'cash') await renderCash(main);
     else if (STATE.sec === 'stock') await renderStock(main);
     else if (STATE.sec === 'inventory') await renderInventory(main);
@@ -241,6 +260,7 @@ async function refreshCurrentPage() {
     else if (STATE.sec === 'suppliers') await renderSuppliers(main);
     else if (STATE.sec === 'tabel') await renderTabel(main);
     else if (STATE.sec === 'salary') await renderSalary(main);
+    else if (STATE.sec === 'ms_reconcile') await renderMsReconcile(main);
     else if (STATE.sec === 'audit') await renderAudit(main);
   } catch (e) {
     main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
