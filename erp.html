@@ -76,6 +76,14 @@
     .kb-card { background: #fff; border: 1px solid #D1D6DF; border-radius: 8px; padding: 9px; margin-bottom: 7px; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,0.04); user-select: none; }
     .kb-card:hover { border-color: var(--blue); }
     .kb-card.dragging { opacity: 0.45; transform: rotate(1deg); }
+    .kb-card.just-moved { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(3,108,229,0.22); transition: box-shadow .35s; }
+    .tabel-matrix th, .tabel-matrix td { padding: 4px 3px; text-align: center; font-size: 11px; min-width: 24px; border: 1px solid #E2E8F0; }
+    .tabel-matrix td.tm-fio { text-align: left; padding: 4px 8px; min-width: 170px; position: sticky; left: 0; background: #fff; z-index: 2; font-weight: 700; white-space: nowrap; }
+    .tm-ok { background: #DCFCE7; color: #166534; font-weight: 800; cursor: pointer; }
+    .tm-late { background: #FEF3C7; color: #92400E; font-weight: 800; cursor: pointer; }
+    .tm-abs { background: #FEE2E2; color: #991B1B; font-weight: 800; cursor: pointer; }
+    .tm-off { background: #E2E8F0; color: #475569; font-weight: 700; cursor: pointer; }
+    .tm-exc { background: #DBEAFE; color: #1E40AF; font-weight: 700; cursor: pointer; }
     .kb-sum { font-weight: 800; color: var(--ms-topbar-dark); font-size: 13px; }
     .dep-pill { display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 700; }
     .dep-pend { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
@@ -138,10 +146,16 @@
     <div class="nav-item active" data-sec="dashboard" onclick="goSec('dashboard')">⚡ Показатели и ОПиУ</div>
     <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы покупателей</div>
     <div class="nav-item" data-sec="crm" onclick="goSec('crm')">👥 CRM и лиды</div>
+    <div class="nav-item" data-sec="shop" onclick="goSec('shop')">🏪 Магазин (офлайн-касса)</div>
+    <div class="nav-item" data-sec="opreport" onclick="goSec('opreport')">📝 Отчёты ОП</div>
+    <div class="nav-group">Логистика, сервис и B2B</div>
+    <div class="nav-item" data-sec="logistics" onclick="goSec('logistics')">🚚 Логистика и выкупы</div>
+    <div class="nav-item" data-sec="service" onclick="goSec('service')">🔧 Сервисный центр</div>
+    <div class="nav-item" data-sec="b2b" onclick="goSec('b2b')">📄 Документы B2B</div>
     <div class="nav-group">Деньги и расчёты</div>
     <div class="nav-item" data-sec="cash" onclick="goSec('cash')">💰 Касса и банк (ДДС)</div>
     <div class="nav-item" data-sec="old_debts" onclick="goSec('old_debts')">📜 Дебиторская задолженность</div>
-    <div class="nav-item" data-sec="suppliers" onclick="goSec('suppliers')">📒 Кредиторская задолженность («Аласа бересе»)</div>
+    <div class="nav-item" data-sec="suppliers" onclick="goSec('suppliers')">📒 Кредиторская («Аласа бересе»)</div>
     <div class="nav-group">Склад и снабжение</div>
     <div class="nav-item" data-sec="stock" onclick="goSec('stock')">📦 Складской учёт</div>
     <div class="nav-item" data-sec="inventory" onclick="goSec('inventory')">📋 Инвентаризация</div>
@@ -149,6 +163,7 @@
     <div class="nav-group">Персонал и система</div>
     <div class="nav-item" data-sec="tabel" onclick="goSec('tabel')">⏰ Табель учёта рабочего времени</div>
     <div class="nav-item" data-sec="salary" onclick="goSec('salary')">💵 Заработная плата (Ведомость)</div>
+    <div class="nav-item" data-sec="ms_reconcile" onclick="goSec('ms_reconcile')">🔄 Сверка с МойСклад</div>
     <div class="nav-item" data-sec="audit" onclick="goSec('audit')">⚙️ Администрирование и аудит</div>
   </nav>
 
@@ -161,9 +176,12 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=531"></script>
-<script src="erp-dash.js?v=531"></script>
-<script src="erp-orders-crm.js?v=531"></script>
-<script src="erp-legacy-views.js?v=531"></script>
+<script src="erp-core.js?v=532"></script>
+<script src="erp-dash.js?v=532"></script>
+<script src="erp-orders-crm.js?v=532"></script>
+<script src="erp-cash-debts.js?v=532"></script>
+<script src="erp-stock.js?v=532"></script>
+<script src="erp-ops.js?v=532"></script>
+<script src="erp-hr.js?v=532"></script>
 </body>
 </html>
