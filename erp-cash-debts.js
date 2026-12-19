@@ -1,0 +1,349 @@
+/**
+ * Элтой Строй ERP v5.3.A2 — Касса и банк (ДДС, 5 форм), Дебиторская задолженность,
+ * Кредиторская задолженность («Аласа бересе») с оплатой и историей прямо из строки.
+ */
+
+async function renderCash(main, append=false) {
+  if (!append) { STATE.cashFilter.offset = 0; STATE.cashItems = []; }
+  const cf = STATE.cashFilter;
+  const [hist, bals, pDebts, missZ, pendDep] = await Promise.all([
+    rpc('getCashJournalPage', STATE.uid, { offset: cf.offset, limit: 60, q: cf.q, wallet: cf.wallet, type: cf.type, dateFrom: cf.dateFrom, dateTo: cf.dateTo }),
+    rpc('getWalletBalances', STATE.uid),
+    rpc('getPersonalAccountDebts', STATE.uid),
+    rpc('getMissingZReportDays', STATE.uid, 7),
+    rpc('getPendingDepositRequests', STATE.uid).catch(() => ({ requests: [] }))
+  ]);
+  if (!hist || !hist.ok) { main.innerHTML = `<div class="card">${esc((hist&&hist.message)||'Ошибка')}</div>`; return; }
+  STATE.cashItems = append ? STATE.cashItems.concat(hist.items || []) : (hist.items || []);
+  STATE.cashFilter.offset = STATE.cashItems.length;
+  const canEdit = Boolean(hist.canAdminEdit);
+  const wHtml = (bals.wallets || []).map(w => `<div class="kpi"><div class="lbl">${esc(w.wallet)}</div><div class="val" style="font-size:16px;color:${w.balance<0?'var(--red)':'var(--green)'}">${fmt(w.balance)}</div></div>`).join('');
+  const depList = (pendDep && (pendDep.requests || pendDep.items)) || [];
+
+  main.innerHTML = `
+    <div class="toolbar">
+      <h2 style="font-size:18px;margin-right:6px">💰 Касса и банк (ДДС)</h2>
+      <button class="btn btn-green" onclick="openCashInputDrawer('Приход')">➕ Приход</button>
+      <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
+      <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
+      <button class="btn" onclick="openSubreportDrawer()">💼 Подотчёт</button>
+      <button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>
+      <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
+    </div>
+    ${depList.length ? `<div class="card" style="background:#FFFBEB;border-color:#F59E0B">
+      <b>💳 Заявки на подтверждение задатка / оплаты (ПД-*): ${depList.length}</b>
+      ${depList.map(d => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #FDE68A">
+        <div><b>${esc(d.id)}</b> • заказ <b>${esc(d.orderId)}</b> • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)} (${esc(d.manager || '')}) ${d.photoUrl ? `<a href="${esc(d.photoUrl)}" target="_blank">[📷 чек]</a>` : ''}</div>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','APPROVE')">✅ Подтвердить → в Кассу</button>
+          <button class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','REJECT')">❌ Не поступило</button>
+        </div>
+      </div>`).join('')}
+    </div>` : ''}
+    <div class="kpi-grid">${wHtml}</div>
+    ${(pDebts.debts||[]).length?`<div class="card" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Долги сотрудников (личные счета, срок — тот же день):</b>
+      ${pDebts.debts.map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #FECACA">
+        <span>• ${esc(d.fio)}: <b>${fmt(d.balance)} сом</b> (${esc((d.orders||[]).join(', '))}) ${d.overdue?'⚠️ ПРОСРОЧЕН':''}</span>
+        <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="settlePersonalDebtUi('${esc(d.fio).replace(/'/g,"\\'")}',${Math.round(d.balance)})">✅ Погасить</button>
+      </div>`).join('')}</div>`:''}
+    ${(missZ.missingDays||[]).length?`<div class="card" style="background:#FEF9C3"><b>⚠️ Пропущенные Z-отчёты:</b> ${missZ.missingDays.map(d=>`${d.dateIso} (${(d.wallets||[]).join(', ')})`).join(' • ')} <button class="btn" style="margin-left:8px;padding:3px 8px" onclick="openZReportDrawer('${esc((missZ.missingDays[0]||{}).dateIso||'')}')">Закрыть</button></div>`:''}
+    <div class="toolbar">
+      <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:200px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
+      <select id="cf-wal" class="inp"><option value="">Все кошельки</option>${(hist.wallets||[]).map(w=>`<option value="${esc(w)}"${w===cf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select>
+      <select id="cf-type" class="inp"><option value="">Все типы</option><option value="Приход"${cf.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${cf.type==='Расход'?' selected':''}>Расход</option><option value="СТОП"${cf.type==='СТОП'?' selected':''}>СТОП</option></select>
+      <input id="cf-from" class="inp" type="date" value="${esc(cf.dateFrom)}">
+      <input id="cf-to" class="inp" type="date" value="${esc(cf.dateTo)}">
+      <button class="btn btn-primary" onclick="applyCashFilterErp()">Найти</button>
+      <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.cashItems.length} из ${hist.total}</span>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
+    ${STATE.cashItems.map(x => `<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td>${x.row}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${esc(x.comment)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoCashErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('')}
+    </tbody></table></div>
+    ${hist.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="renderCash(document.getElementById('main-content'),true)">Показать ещё 60</button></div>`:''}`;
+}
+
+async function respondDepositUi(id, act) {
+  const r = await rpc('respondDepositConfirmRequest', STATE.uid, id, act);
+  alert(r.message || 'Готово');
+  if (r.ok) refreshCurrentPage();
+}
+
+async function settlePersonalDebtUi(fio, amt) {
+  const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Ош'];
+  const w = prompt(`Принять погашение ${fmt(amt)} сом от ${fio} в кошелёк:\n(${wallets.slice(0,5).join(' / ')})`, wallets[0]);
+  if (!w) return;
+  const r = await rpc('settlePersonalAccountDebt', STATE.uid, { employee: fio, amount: amt, wallet: w, comment: 'Погашение личного счёта Web ERP' });
+  alert(r.message || 'Готово');
+  if (r.ok) refreshCurrentPage();
+}
+
+function applyCashFilterErp() {
+  STATE.cashFilter.q = document.getElementById('cf-q').value;
+  STATE.cashFilter.wallet = document.getElementById('cf-wal').value;
+  STATE.cashFilter.type = document.getElementById('cf-type').value;
+  STATE.cashFilter.dateFrom = document.getElementById('cf-from').value;
+  STATE.cashFilter.dateTo = document.getElementById('cf-to').value;
+  renderCash(document.getElementById('main-content'), false);
+}
+
+async function openCashInputDrawer(mode, prefill) {
+  const pf = prefill || {};
+  let lookup = window._cashLookupCache;
+  if (!lookup) {
+    openDrawer('<div style="padding:20px">⏳ Загружаем справочники Кассы...</div>');
+    try { lookup = await rpc('getCashLookupData', STATE.uid); if (lookup && lookup.ok) window._cashLookupCache = lookup; } catch (e) { lookup = null; }
+  }
+  const wallets = (lookup && lookup.wallets) || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'AB Business', 'Мадал (МБанк)'];
+  const incArts = (STATE.dicts && STATE.dicts.incomeArticles) || ['Оплата заказа', 'Задаток по заказу', 'Возврат долга клиента', 'От курьерской службы', 'Возврат подотчёта', 'Возврат с личного счёта', 'Прочие поступления'];
+  const expArts = (STATE.dicts && STATE.dicts.expenseArticles) || ['Оплата поставщику', 'Закуп товара', 'ЗП и Аванс', 'Погашение долга по ЗП (до 01.12)', 'Бонус / Мотивация', 'Реклама и маркетинг', 'Комиссия банка', 'Логистика и доставка', 'ГСМ и Авто', 'Аренда', 'Хоз. расходы и офис', 'Связь и ПО', 'Подотчёт', 'Возврат покупателю', 'Прочие расходы'];
+  const orders = (lookup && lookup.orders) || [];
+  const suppliers = (lookup && lookup.suppliers) || (STATE.dicts && STATE.dicts.suppliers) || [];
+  const emps = (lookup && lookup.employees) || [];
+  const dlOpts = mode === 'Приход'
+    ? orders.map(o => `<option value="${esc(o.id)}">${esc(o.client)} (долг ${fmt(o.debt)})</option>`).join('')
+    : [...suppliers.map(s => `<option value="${esc(s)}">Поставщик</option>`), ...emps.map(e => `<option value="${esc(e.fio || e)}">Сотрудник</option>`)].join('');
+
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>${mode === 'Приход' ? '➕ Приход в Кассу' : mode === 'Расход' ? '➖ Расход из Кассы' : '🔁 Перевод между кошельками'}</h2>
+      <button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <datalist id="cash-cp-dl">${dlOpts}</datalist>
+    ${mode === 'Перевод' ? `
+      <label style="display:block;margin-bottom:8px;font-weight:700">Откуда<select id="ci-wfrom" class="inp" style="width:100%">${wallets.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${wallets.map((w,i) => `<option${i===1?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+    ` : `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%">${wallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+      </div>
+      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Контрагент / № Заказа / Сотрудник *
+        <input id="ci-cp" class="inp" list="cash-cp-dl" style="width:100%" value="${esc(pf.counterparty || '')}" placeholder="Начните вводить...">
+      </label>
+    `}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}"></label>
+      ${mode === 'Приход' ? `<label style="font-size:11.5px;font-weight:700">Комиссия банка (Зеро/Мадал)<input id="ci-fee" class="inp" type="number" step="any" min="0" style="width:100%" value="0"></label>` : `<label style="font-size:11.5px;font-weight:700">Дата (необяз.)<input id="ci-dt" class="inp" type="date" style="width:100%"></label>`}
+    </div>
+    ${mode === 'Приход' ? `<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">
+      <span style="font-size:11px;color:var(--muted)">Тариф комиссии:</span>
+      <button class="cbtn" onclick="calcCashFee(5)">Зеро 3м / Мадал (5%)</button>
+      <button class="cbtn" onclick="calcCashFee(10)">Зеро 6м (10%)</button>
+      <button class="cbtn" onclick="calcCashFee(15)">Зеро 12м (15%)</button>
+    </div>` : ''}
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Комментарий<input id="ci-cmt" class="inp" style="width:100%" value="${esc(pf.comment || '')}"></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:12px">Фото чека (необяз.)<input id="ci-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+    <button class="btn btn-green" style="width:100%;padding:10px" id="ci-save-btn" onclick="submitCashInputUi('${mode}')">✅ Провести ${mode}</button>
+  `);
+}
+
+function calcCashFee(pct) {
+  const amt = Number(document.getElementById('ci-amt').value) || 0;
+  document.getElementById('ci-fee').value = Math.round(amt * pct / 100);
+}
+
+function fileToBase64(inputId) {
+  return new Promise(resolve => {
+    const el = document.getElementById(inputId);
+    const f = el && el.files && el.files[0];
+    if (!f) { resolve(''); return; }
+    const rd = new FileReader();
+    rd.onload = () => resolve(String(rd.result || ''));
+    rd.onerror = () => resolve('');
+    rd.readAsDataURL(f);
+  });
+}
+
+async function submitCashInputUi(mode) {
+  const btn = document.getElementById('ci-save-btn');
+  btn.disabled = true; btn.textContent = '⏳ Проводим...';
+  try {
+    const receiptBase64 = await fileToBase64('ci-file');
+    const payload = {
+      clientReqId: reqId('cash'),
+      mode,
+      amount: Number(document.getElementById('ci-amt').value) || 0,
+      comment: document.getElementById('ci-cmt').value.trim(),
+      receiptBase64,
+      inputMethod: 'Web ERP'
+    };
+    if (mode === 'Перевод') {
+      payload.walletFrom = document.getElementById('ci-wfrom').value;
+      payload.walletTo = document.getElementById('ci-wto').value;
+    } else {
+      payload.wallet = document.getElementById('ci-wal').value;
+      payload.article = document.getElementById('ci-art').value;
+      payload.counterparty = document.getElementById('ci-cp').value.trim();
+      if (mode === 'Приход') payload.bankFee = Number(document.getElementById('ci-fee').value) || 0;
+      else payload.opDateIso = document.getElementById('ci-dt').value || '';
+    }
+    const r = await rpc('saveCashOperation', STATE.uid, payload);
+    alert(r.message || (r.ok ? '✅ Проведено!' : 'Ошибка'));
+    if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✅ Провести ' + mode; }
+  }
+}
+
+async function openSubreportDrawer() {
+  openDrawer('<div style="padding:20px">⏳ Загружаем остатки подотчёта...</div>');
+  const r = await rpc('getSubreportOverview', STATE.uid);
+  const emps = (r && r.holders) || (r && r.employees) || [];
+  const arts = (STATE.dicts && STATE.dicts.expenseArticles) || ['Хоз. расходы и офис', 'Логистика и доставка', 'ГСМ и Авто', 'Реклама и маркетинг', 'Прочие расходы'];
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>💼 Списание подотчёта</h2><button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="card" style="max-height:180px;overflow-y:auto"><b>На руках у сотрудников:</b><br>
+      ${emps.map(e => `• ${esc(e.fio || e.employee)}: <b>${fmt(e.balance)} сом</b>`).join('<br>') || 'Нет активных подотчётных остатков'}
+    </div>
+    <label style="display:block;margin-bottom:6px;font-weight:700">Сотрудник<input id="sr-emp" class="inp" style="width:100%" value="${esc((emps[0] && (emps[0].fio || emps[0].employee)) || STATE.user.fio)}"></label>
+    <label style="display:block;margin-bottom:6px;font-weight:700">Статья расхода<select id="sr-art" class="inp" style="width:100%">${arts.map(a => `<option>${esc(a)}</option>`).join('')}</select></label>
+    <label style="display:block;margin-bottom:6px;font-weight:700">Сумма (сом)<input id="sr-amt" class="inp" type="number" min="0" style="width:100%"></label>
+    <label style="display:block;margin-bottom:10px">Комментарий<input id="sr-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="submitSubreportUi()">✅ Списать подотчёт</button>
+  `);
+}
+
+async function submitSubreportUi() {
+  const r = await rpc('submitSubreportWriteoff', STATE.uid, {
+    subAction: 'WRITEOFF',
+    employee: document.getElementById('sr-emp').value.trim(),
+    article: document.getElementById('sr-art').value,
+    amount: Number(document.getElementById('sr-amt').value) || 0,
+    comment: document.getElementById('sr-cmt').value.trim()
+  });
+  alert(r.message || 'Готово');
+  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+}
+
+async function openZReportDrawer(dateIsoOpt) {
+  const dIso = dateIsoOpt || new Date().toISOString().slice(0, 10);
+  openDrawer('<div style="padding:20px">⏳ Считаем учётный остаток для Z-отчёта...</div>');
+  const prev = await rpc('getZReportPreview', STATE.uid, dIso);
+  const wallets = (prev && prev.wallets) || [];
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>🧾 Z-отчёт (Закрытие смены)</h2><button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <label style="display:block;margin-bottom:10px;font-weight:700">Дата закрытия<input id="zr-date" class="inp" type="date" style="width:100%" value="${esc(dIso)}" onchange="openZReportDrawer(this.value)"></label>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Кошелёк<select id="zr-wal" class="inp" style="width:100%">${wallets.map(w => `<option value="${esc(w.wallet)}">${esc(w.wallet)} (учёт: ${fmt(w.balance)} с)</option>`).join('')}</select></label>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Факт в кассе (сом)<input id="zr-fact" class="inp" type="number" step="any" style="width:100%"></label>
+    <label style="display:block;margin-bottom:12px">Комментарий (обязателен при расхождении)<input id="zr-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-green" style="width:100%;padding:10px" onclick="submitZReportUi()">✅ Сдать Z-отчёт</button>
+  `);
+}
+
+async function submitZReportUi() {
+  const r = await rpc('submitZReport', STATE.uid, {
+    clientReqId: reqId('zr'),
+    dateIso: document.getElementById('zr-date').value,
+    wallet: document.getElementById('zr-wal').value,
+    factAmount: Number(document.getElementById('zr-fact').value),
+    comment: document.getElementById('zr-cmt').value.trim(),
+    inputMethod: 'Web ERP'
+  });
+  alert(r.message || 'Готово');
+  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+}
+
+function openCashEditDrawer(row) {
+  const it = STATE.cashItems.find(x => x.row === row); if (!it) return;
+  const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка проводки Кассы (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
+      <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label>Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
+      <label>Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
+    </div>
+    <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}"></label>
+    <label style="display:block;margin-bottom:8px">Контрагент / Заказ<input id="ce-cp" class="inp" style="width:100%" value="${esc(it.target)}"></label>
+    <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
+    <label style="display:block;margin-bottom:10px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="saveCashEditErp(${row})">💾 Сохранить</button>`);
+}
+async function saveCashEditErp(row) {
+  const r = await rpc('adminEditCashEntry', STATE.uid, {
+    row, type: document.getElementById('ce-type').value, wallet: document.getElementById('ce-wal').value,
+    amount: document.getElementById('ce-amt').value, bankFee: document.getElementById('ce-fee').value,
+    article: document.getElementById('ce-art').value, counterparty: document.getElementById('ce-cp').value,
+    comment: document.getElementById('ce-cmt').value, reason: document.getElementById('ce-reason').value
+  });
+  alert(r.message || 'Готово'); if (r.ok) { closeDrawer(); renderCash(document.getElementById('main-content'), false); }
+}
+async function stornoCashErp(row) {
+  const reason = prompt('Укажите причину сторно проводки стр. ' + row + ':');
+  if (!reason) return;
+  const r = await rpc('adminStornoCashEntry', STATE.uid, { row, reason });
+  alert(r.message || 'Готово'); if (r.ok) renderCash(document.getElementById('main-content'), false);
+}
+
+// --- ДЕБИТОРСКАЯ ЗАДОЛЖЕННОСТЬ (2 ВКЛАДКИ: КРЗ-* + ТЕКУЩИЕ ДОЛГИ ЗАКАЗОВ) ---
+async function renderOldDebts(main) {
+  const tabBar = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📜 Дебиторская задолженность</h2>
+    <button class="chip ${STATE.debtsTab==='old'?'active':''}" onclick="STATE.debtsTab='old';refreshCurrentPage()">📜 Старые долги (КРЗ-*)</button>
+    <button class="chip ${STATE.debtsTab==='orders'?'active':''}" onclick="STATE.debtsTab='orders';refreshCurrentPage()">📋 Текущие долги заказов</button>
+  </div>`;
+
+  if (STATE.debtsTab === 'old') {
+    const r = await rpc('getErpRegistryData', STATE.uid, 'old_debts', { onlyOpen: true, limit: 200 });
+    main.innerHTML = tabBar + `<div class="table-wrap"><table><thead><tr><th>№</th><th>Контрагент</th><th>Категория</th><th>Точка</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th><th>Ответственный</th><th>Оплата</th></tr></thead><tbody>
+      ${(r.rows||[]).map(d=>`<tr><td>${d.num}</td><td><b>${esc(d.name)}</b></td><td>${esc(d.category)}</td><td>${esc(d.branch)}</td><td>${fmt(d.sum)}</td><td>${fmt(d.paid)}</td><td style="color:var(--red);font-weight:800">${fmt(d.remaining)}</td><td>${esc(d.responsible)}</td>
+        <td><button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Возврат долга клиента',counterparty:'${esc(d.name).replace(/'/g,"\\'")}',amount:${Math.round(d.remaining||0)}})">💵 Принять оплату</button></td></tr>`).join('')}</tbody></table></div>`;
+  } else {
+    const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250 });
+    const debtors = (r.rows || []).filter(o => {
+      const d = Number(String(o.debt || '0').replace(/[^\d.\-]/g, '')) || 0;
+      return d > 1 && !/^(отмен|возврат)/i.test(String(o.status || ''));
+    });
+    main.innerHTML = tabBar + `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Клиент / Связь</th><th>Менеджер</th><th>Сумма</th><th>Оплачено</th><th>Долг</th><th>Статус</th><th>Оплата</th></tr></thead><tbody>
+      ${debtors.map(o => {
+        const dNum = Math.round(Number(String(o.debt || '0').replace(/[^\d.\-]/g, '')) || 0);
+        return `<tr><td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td>${esc(o.manager)}</td><td>${esc(o.sum)}</td><td>${esc(o.paid)}</td><td style="color:var(--red);font-weight:800">${fmt(dNum)}</td><td>${statusPill(o.status)}</td>
+          <td><button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(o.id)}',amount:${dNum}})">💵 Принять оплату</button></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+}
+
+// --- КРЕДИТОРСКАЯ ЗАДОЛЖЕННОСТЬ («АЛАСА БЕРЕСЕ») ---
+async function renderSuppliers(main) {
+  const r = await rpc('getErpRegistryData', STATE.uid, 'suppliers', {});
+  if (!r.ok) { main.innerHTML = `<div class="card">${esc(r.message)}</div>`; return; }
+  window._lastAlasaRows = (r.rows || []).map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
+  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">📒 Кредиторская задолженность («Аласа бересе»)</h2>
+    <button class="btn" onclick="exportCsv('alasa.csv',['Поставщик','Нач $','Нач сом','Приход $','Приход сом','Начислено','Оплачено','Долг сом','Статус'],window._lastAlasaRows)">⬇️ CSV</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+    ${(r.rows||[]).map(x=>{
+      const sEsc = esc(x.supplier).replace(/'/g,"\\'");
+      return `<tr><td><b>${esc(x.supplier)}</b></td><td>${x.initUsd}</td><td>${fmt(x.initKgs)}</td><td>${x.inUsd}</td><td>${fmt(x.inKgs)}</td><td>${fmt(x.accrued)}</td><td>${fmt(x.paid)}</td><td style="font-weight:800;color:${x.debtKgs>0?'var(--red)':'var(--green)'}">${fmt(x.debtKgs)}</td><td>${esc(x.status)}</td>
+      <td style="white-space:nowrap">
+        <button class="cbtn" style="color:#DC2626" onclick="openCashInputDrawer('Расход',{article:'Оплата поставщику',counterparty:'${sEsc}',amount:${Math.max(0,Math.round(x.debtKgs||0))}})">💸 Оплатить</button>
+        <button class="cbtn" style="color:#0D8A56" onclick="openBatchReceiptDrawer('${sEsc}')">📥 Приход</button>
+        <button class="cbtn" onclick="openSupplierHistoryDrawer('${sEsc}')">📜 История</button>
+      </td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+async function openSupplierHistoryDrawer(supName) {
+  openDrawer(`<div style="padding:20px">⏳ Загружаем историю расчётов: ${esc(supName)}...</div>`);
+  const r = await rpc('getSupplierHistoryV53', STATE.uid, supName);
+  if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`); return; }
+  const b = r.balance || {};
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>📜 ${esc(supName)}</h2><button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="kpi"><div class="lbl">Начислено</div><div class="val" style="font-size:15px">${fmt(b.accrued||0)}</div></div>
+      <div class="kpi"><div class="lbl">Оплачено</div><div class="val" style="font-size:15px;color:var(--green)">${fmt(b.paid||0)}</div></div>
+      <div class="kpi"><div class="lbl">Долг</div><div class="val" style="font-size:15px;color:${(b.debtKgs||0)>0?'var(--red)':'var(--green)'}">${fmt(b.debtKgs||0)}</div></div>
+    </div>
+    <div class="card"><b>📥 Последние приходы (${(r.supplies||[]).length})</b>
+      <div style="max-height:220px;overflow-y:auto;margin-top:6px">${(r.supplies||[]).map(s=>`<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #F1F5F9"><b>${esc(s.date)}</b> ${esc(s.id)} — ${esc(s.product)} × <b>${s.qty}</b> = <b>${fmt(s.sumKgs)} сом</b></div>`).join('') || 'Нет записей'}</div>
+    </div>
+    <div class="card"><b>💸 Последние оплаты (${(r.payments||[]).length})</b>
+      <div style="max-height:220px;overflow-y:auto;margin-top:6px">${(r.payments||[]).map(p=>`<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #F1F5F9"><b>${esc(p.date)}</b> — <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}) ${esc(p.comment)}</div>`).join('') || 'Нет записей'}</div>
+    </div>
+  `);
+}
