@@ -287,7 +287,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.1</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.2</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -10789,14 +10789,29 @@
       el.onclick=function(ev){ if(ev.target===el) el.remove(); };
     }
 
-    // --- 3. Модалка «💵 Моя ЗП» ---
+    // --- 3. Модалка «💵 Моя ЗП» (v5.3.A2: мини-отчёт + все мои продажи без обрезки) ---
+    window._v53MiniZpData = null;
+    window._v53MiniZpFilter = 'all';
+    window.renderV53MiniZpOrders = function(flt){
+      window._v53MiniZpFilter = flt || 'all';
+      const res = window._v53MiniZpData;
+      const box = document.getElementById('v53-mini-zp-orders');
+      if(!res || !box) return;
+      const fmt=n=>Number(n||0).toLocaleString('ru-RU');
+      const list=(res.orders||[]).filter(o=>window._v53MiniZpFilter==='all'?true:o.bucket===window._v53MiniZpFilter);
+      box.innerHTML = list.map(o=>'<div onclick="if(typeof openOrderCardModal===\'function\')openOrderCardModal(\''+escapeClientHtml(o.id)+'\')" style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px;padding:5px 2px;border-bottom:1px solid #F1F5F9;cursor:pointer"><span><b>'+escapeClientHtml(o.id)+'</b> ('+escapeClientHtml(o.date)+') '+escapeClientHtml(o.client)+'<br><span style="color:#64748B;font-size:10.5px">'+escapeClientHtml((o.product||'').slice(0,42))+' • '+escapeClientHtml(o.status||'')+'</span></span><span style="text-align:right;white-space:nowrap"><b>'+fmt(o.paid)+'</b>/'+fmt(o.sum)+'<br><span style="color:#0D8A56;font-size:10.5px">+'+fmt(o.commissionSom||0)+' с</span></span></div>').join('') || '<div style="font-size:11px;color:#94A3B8;padding:6px">Заказов нет</div>';
+      document.querySelectorAll('.v53-zp-chip').forEach(b=>b.style.background=(b.dataset.f===window._v53MiniZpFilter?'#1F75A8':'#F1F5F9'));
+      document.querySelectorAll('.v53-zp-chip').forEach(b=>b.style.color=(b.dataset.f===window._v53MiniZpFilter?'#fff':'#0F172A'));
+    };
     window.openV51SalaryModal = async function(targetFio){
       if(!APP || !APP.uid) return;
-      openV51Modal('v51-zp-modal','💵 Моя ЗП за месяц','<div style="text-align:center;padding:18px;color:#64748B">⏳ Загружаем расчёт из Мастер-таблицы...</div>');
+      openV51Modal('v51-zp-modal','💵 Моя ЗП за месяц','<div style="text-align:center;padding:18px;color:#64748B">⏳ Загружаем расчёт и все продажи...</div>');
       try{
-        const res = await runGas('getMySalarySummary', APP.uid, '', targetFio||'');
+        let res = await runGas('getPayrollFullReportV53', APP.uid, '', targetFio||'');
+        if(!res || !res.ok) res = await runGas('getMySalarySummary', APP.uid, '', targetFio||'');
         if(!res || !res.ok){ openV51Modal('v51-zp-modal','💵 Моя ЗП','<div class="banner banner-err">'+escapeClientHtml((res&&res.message)||'Ошибка')+'</div>'); return; }
-        const s=res.summary, tp=res.tierProgress||{};
+        window._v53MiniZpData = res;
+        const s=res.summary, tp=res.tierProgress||{}, mr=res.salesMiniReport||{};
         const fmt=n=>Number(n||0).toLocaleString('ru-RU');
         let selHtml='';
         if(res.selectableEmployees && res.selectableEmployees.length>1){
@@ -10804,9 +10819,12 @@
             res.selectableEmployees.map(f=>'<option value="'+escapeClientHtml(f)+'"'+(f===s.fio?' selected':'')+'>'+escapeClientHtml(f)+'</option>').join('')+'</select>';
         }
         const prog = tp.nextTarget ? ('<div style="background:#EEF2FA;border-radius:8px;padding:7px;margin-bottom:8px;font-size:11.5px">🎯 До ставки <b>'+tp.nextPct+'%</b> осталось продаж: <b>'+fmt(tp.remaining)+' сом</b> (порог '+fmt(tp.nextTarget)+')</div>') : '';
-        const ordRows = (res.orders||[]).slice(0,12).map(o=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;border-bottom:1px solid #F1F5F9"><span><b>'+escapeClientHtml(o.id)+'</b> '+escapeClientHtml(o.client)+'</span><span>'+fmt(o.paid)+' / '+fmt(o.sum)+'</span></div>').join('') || '<div style="font-size:11px;color:#94A3B8">Нет заказов в этом месяце</div>';
-        const advRows = (res.advances||[]).slice(0,8).map(a=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+a.date+' '+escapeClientHtml(a.article)+'</span><span style="color:#991B1B">−'+fmt(a.amount)+'</span></div>').join('');
-        const finRows = (res.tabelFines||[]).slice(0,8).map(f=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+f.date+' '+escapeClientHtml(f.status)+'</span><span style="color:#991B1B">−'+fmt(f.fine)+'</span></div>').join('');
+        const mini = mr.totalOrdersCount!==undefined ? ('<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11.5px;line-height:1.45"><b>📈 Мини-отчёт по продажам:</b><br>Оформлено: <b>'+mr.totalOrdersCount+' шт.</b> ('+fmt(mr.totalOrdersSum)+' с) • В зачёт ЗП: <b>'+mr.paidInPayrollCount+' шт.</b> ('+fmt(mr.paidInPayrollSum)+' с) × <b>'+((mr.ratePct||0)*100).toFixed(0)+'%</b> = <b style="color:#0D8A56">'+fmt(mr.accruedCommission)+' с</b><br>Ждут оплаты/доставки: <b>'+mr.awaitingCount+' шт.</b> ('+fmt(mr.awaitingSum)+' с)</div>') : '';
+        const filterBtns = '<div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">' +
+          [['all','Все ('+(res.orders||[]).length+')'],['paid','В ЗП ('+(mr.paidInPayrollCount||0)+')'],['debt','В долгу ('+(mr.awaitingCount||0)+')'],['cancel','Отмена ('+(mr.cancelledCount||0)+')']].map(([k,lbl])=>'<button class="v53-zp-chip" data-f="'+k+'" onclick="renderV53MiniZpOrders(\''+k+'\')" style="border:none;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer">'+lbl+'</button>').join('') + '</div>';
+        const prevRec = (res.prevMonthReceipts||[]).length ? ('<div style="font-size:11px;background:#FEF9C3;padding:6px;border-radius:6px;margin-top:6px"><b>Доплаты по прошлым месяцам:</b> '+(res.prevMonthReceipts||[]).map(x=>escapeClientHtml(x.orderId)+' +'+fmt(x.amount)).join(', ')+'</div>') : '';
+        const advRows = (res.advances||[]).slice(0,15).map(a=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+a.date+' '+escapeClientHtml(a.article)+'</span><span style="color:#991B1B">−'+fmt(a.amount)+'</span></div>').join('');
+        const finRows = (res.tabelFines||[]).slice(0,15).map(f=>'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0"><span>'+f.date+' '+escapeClientHtml(f.status)+'</span><span style="color:#991B1B">−'+fmt(f.fine)+'</span></div>').join('');
         openV51Modal('v51-zp-modal','💵 ЗП за '+escapeClientHtml(res.month),
           selHtml +
           '<div style="font-size:12px;color:#475569;margin-bottom:6px"><b>'+escapeClientHtml(s.fio)+'</b> • '+escapeClientHtml(s.zpMode||s.role)+' • ставка <b>'+(s.ratePct*100).toFixed(0)+'%</b></div>' +
@@ -10817,11 +10835,13 @@
             '<div class="v51-kpi"><div class="lbl">Удержано (Аванс+Штр)</div><div class="val" style="color:#991B1B">'+fmt(s.withheld)+'</div></div>' +
           '</div>' +
           '<div style="font-size:11.5px;margin-bottom:6px">Оклад: <b>'+fmt(s.salary)+'</b> • %: <b>'+fmt(s.commission)+'</b> • Бонус: <b>'+fmt(s.bonus)+'</b> • Штрафы: <b>'+fmt(s.fines)+'</b> • Долг до 01.12: <b>'+fmt(s.preDecDebt)+'</b></div>' +
-          prog +
-          '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Заказы ('+(res.orders||[]).length+')</div>' + ordRows +
+          prog + mini +
+          '<div style="font-size:12px;font-weight:800;margin:8px 0 2px">📋 Все мои продажи за месяц</div>' + filterBtns +
+          '<div id="v53-mini-zp-orders" style="max-height:240px;overflow-y:auto"></div>' + prevRec +
           (advRows ? '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Авансы / удержания</div>'+advRows : '') +
           (finRows ? '<div style="font-size:12px;font-weight:800;margin:8px 0 4px">Штрафы табеля</div>'+finRows : '')
         );
+        renderV53MiniZpOrders('all');
       }catch(e){ openV51Modal('v51-zp-modal','💵 Моя ЗП','<div class="banner banner-err">'+escapeClientHtml(e.message)+'</div>'); }
     };
 
