@@ -10538,7 +10538,7 @@
       return '<span class="v51-contact-bar" onclick="event.stopPropagation()">' +
         '<span class="v51-tel-txt" title="Можно выделить и скопировать">'+escapeClientHtml(norm)+'</span>' +
         '<button type="button" class="v51-cbtn" onclick="v51CopyPhone(\''+digits+'\',this)" title="Скопировать">📋</button>' +
-        '<a class="v51-cbtn" href="tel:+'+digits+'" onclick="v51OpenUrl(\'tel:+'+digits+'\');return false;" title="Позвонить">📞</a>' +
+        '<a class="v51-cbtn" data-v51-upgraded="1" href="tel:+'+digits+'" title="Позвонить">📞</a>' +
         '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://wa.me/'+digits+'\')" title="WhatsApp">WA</button>' +
         '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://t.me/+'+digits+'\')" title="Telegram">TG</button>' +
         '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'viber://chat?number='+enc+'\')" title="Viber">Vb</button>' +
@@ -10550,8 +10550,11 @@
     // Автоматически улучшаем все существующие ссылки tel: на iPhone и ПК (CRM, заказ, логистика, сервис)
     function upgradeTelLinks(root){
       if(!root || !root.querySelectorAll) return;
-      root.querySelectorAll('a[href^="tel:"]').forEach(function(a){
+      if(root.classList && root.classList.contains('v51-contact-bar')) return;
+      if(typeof root.closest==='function' && root.closest('.v51-contact-bar')) return;
+      root.querySelectorAll('a[href^="tel:"]:not([data-v51-upgraded])').forEach(function(a){
         if(a.dataset.v51Upgraded) return;
+        if(typeof a.closest==='function' && a.closest('.v51-contact-bar')) return;
         a.dataset.v51Upgraded='1';
         const raw = a.getAttribute('href').replace(/^tel:/i,'') || a.textContent;
         const norm = v51NormPhone(raw);
@@ -10562,7 +10565,18 @@
       });
     }
     const telObs = new MutationObserver(function(muts){
-      muts.forEach(function(m){ m.addedNodes.forEach(function(n){ if(n.nodeType===1) upgradeTelLinks(n); }); });
+      telObs.disconnect();
+      try {
+        muts.forEach(function(m){
+          m.addedNodes.forEach(function(n){
+            if(n.nodeType!==1) return;
+            if(n.classList && n.classList.contains('v51-contact-bar')) return;
+            upgradeTelLinks(n);
+          });
+        });
+      } finally {
+        telObs.observe(document.body, { childList:true, subtree:true });
+      }
     });
     telObs.observe(document.body, { childList:true, subtree:true });
 
