@@ -32,13 +32,20 @@ async function renderCash(main, append=false) {
     </div>
     ${depList.length ? `<div class="card" style="background:#FFFBEB;border-color:#F59E0B">
       <b>💳 Заявки на подтверждение задатка / оплаты (ПД-*): ${depList.length}</b>
-      ${depList.map(d => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #FDE68A">
-        <div><b>${esc(d.id)}</b> • заказ <b>${esc(d.orderId)}</b> • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)} (${esc(d.manager || '')}) ${d.photoUrl ? `<a href="${esc(d.photoUrl)}" target="_blank">[📷 чек]</a>` : ''}</div>
-        <div style="display:flex;gap:4px">
-          <button class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','APPROVE')">✅ Подтвердить → в Кассу</button>
-          <button class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','REJECT')">❌ Не поступило</button>
-        </div>
-      </div>`).join('')}
+      ${depList.map(d => {
+        const recUrl = d.receiptUrl || d.photoUrl || '';
+        const who = d.requesterFio || d.manager || '';
+        return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #FDE68A">
+          <div>
+            <b>${esc(d.id)}</b> • заказ <a href="#" onclick="event.preventDefault();openOrderDrawer('${esc(d.orderId)}')" style="color:var(--blue);font-weight:700">${esc(d.orderId)}</a> (${esc(d.clientName || '')}) • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)}${who ? ` (${esc(who)})` : ''}
+            ${recUrl ? `<a href="${esc(recUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:6px">🧾 Фото чека</a>` : '<span style="color:#B45309;margin-left:6px;font-size:11.5px">(без фото чека)</span>'}
+          </div>
+          <div style="display:flex;gap:4px">
+            <button type="button" class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','approve')">✅ Подтвердить → в Кассу</button>
+            <button type="button" class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','reject')">❌ Не поступило</button>
+          </div>
+        </div>`;
+      }).join('')}
     </div>` : ''}
     <div class="kpi-grid">${wHtml}</div>
     ${(pDebts.debts||[]).length?`<div class="card" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Долги сотрудников (личные счета, срок — тот же день):</b>
