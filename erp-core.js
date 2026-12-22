@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=552'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=553'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -424,7 +424,7 @@ function getTableEnhKey(table) {
 function isActionColHeader(label) {
   const s = String(label || '').trim().toLowerCase();
   if (!s) return true;
-  return /^(действ|решен|переход|оплат|кнопк)/.test(s);
+  return /^(действия|решения|переход|оплата|кнопки|управление)$/.test(s);
 }
 
 function matchColFilterValue(cellText, rawQuery) {
@@ -471,7 +471,8 @@ function applyTableColFilters(table, tableKey) {
       tr.style.display = visible ? '' : 'none';
     });
   }
-  const resetBtn = table.querySelector('.col-flt-reset-btn');
+  const scopeEl = table.closest('.table-wrap') || table;
+  const resetBtn = scopeEl.querySelector('.col-flt-reset-btn');
   if (resetBtn) {
     if (activeEntries.length > 0) {
       resetBtn.textContent = '✕ ' + activeEntries.length;
@@ -634,11 +635,9 @@ function enhanceSingleTable(table) {
   ths.forEach((th, idx) => {
     const fth = document.createElement('th');
     const label = getCleanThLabel(th);
-    const isLast = idx === ths.length - 1;
-    if ((isActionColHeader(label) || isLast) && !hasToolsCell && (isActionColHeader(label) || isLast)) {
-      fth.appendChild(makeToolsHtml());
-    } else if (isActionColHeader(label)) {
-      fth.innerHTML = '';
+    if (isActionColHeader(label)) {
+      if (!hasToolsCell) fth.appendChild(makeToolsHtml());
+      else fth.innerHTML = '';
     } else {
       const inp = document.createElement('input');
       inp.type = 'text';
@@ -661,6 +660,19 @@ function enhanceSingleTable(table) {
   });
 
   thead.appendChild(filterTr);
+  if (!hasToolsCell) {
+    const wrap = table.closest('.table-wrap');
+    if (wrap && !wrap.querySelector('.col-tbl-bar')) {
+      const bar = document.createElement('div');
+      bar.className = 'col-tbl-bar';
+      const hint = document.createElement('span');
+      hint.textContent = 'Тяните край заголовка для ширины столбца';
+      hint.style.marginRight = 'auto';
+      bar.appendChild(hint);
+      bar.appendChild(makeToolsHtml());
+      wrap.insertBefore(bar, table);
+    }
+  }
   applyTableColFilters(table, tableKey);
 }
 
