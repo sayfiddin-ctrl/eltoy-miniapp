@@ -48,7 +48,7 @@ async function renderDashboard(main) {
   if ((rf.lowStockCount || 0) > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('stock')">⚠️ Ниже мин. остатка: ${rf.lowStockCount} поз.</span>`);
   if ((rf.personalDebtsTotal || 0) > 0) flags.push(`<span class="flag-chip" onclick="goSec('cash')">👤 Личные счета сотр.: ${fmt(rf.personalDebtsTotal)} с (${rf.personalDebtsCount} чел.)</span>`);
   if ((rf.missingZDays || []).length > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('cash')">🧾 Пропущены Z-отчёты: ${rf.missingZDays.length} дн.</span>`);
-  if ((rf.crmOverdue || 0) > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('crm')">📞 Просроч. перезвоны CRM: ${rf.crmOverdue}</span>`);
+  if ((rf.crmOverdue || 0) > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('crm')">📞 Просроч. перезвоны: ${rf.crmOverdue}</span>`);
   if ((rf.opMissing || []).length > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('tabel')">📝 Не сдали ОП: ${rf.opMissing.length}</span>`);
   const flagsHtml = flags.length
     ? `<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:4px">🚩 Красные флаги:</b>${flags.join('')}</div>`
@@ -69,7 +69,7 @@ async function renderDashboard(main) {
         <div style="font-size:11px;color:var(--muted);margin-top:4px">Цель: <b>${fmt(ue.targetAvgCheck)} сом</b> (${ue.avgCheckDeltaPct >= 0 ? '+' : ''}${ue.avgCheckDeltaPct}%) • Сегодня: ${fmt(ue.avgCheckToday)}</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Заказы и конверсия CRM</div>
+        <div class="lbl">Заказы и заявки (CRM)</div>
         <div class="val">${ue.ordersMonth || 0} <span style="font-size:13px;color:var(--muted)">зак.</span></div>
         <div style="font-size:11px;color:var(--muted);margin-top:4px">CRM: ${ue.crmConverted || 0}/${ue.crmTotal || 0} (${ue.crmConvPct || 0}%) • Сегодня: ${ue.ordersToday || 0}</div>
       </div>
@@ -93,7 +93,7 @@ async function renderDashboard(main) {
           <span class="badge" style="background:#DEFCF0;color:#065F46">Покрытие себест.: ${pnl.cogsCoveragePct}%</span>
         </div>
         <div class="pnl-row bold"><span>Выручка от продаж</span><span>${fmt(pnl.revenue)} сом</span></div>
-        <div class="pnl-row"><span>− Себестоимость проданного (COGS)</span><span>${fmt(pnl.cogs)} сом</span></div>
+        <div class="pnl-row"><span>− Себестоимость проданного</span><span>${fmt(pnl.cogs)} сом</span></div>
         <div class="pnl-row bold" style="background:#DEFCF0;color:#065F46"><span>= Валовая прибыль (${pnl.grossMarginPct}%)</span><span>${fmt(pnl.grossProfit)} сом</span></div>
         <div class="pnl-row"><span>− Комиссии, бонусы − штрафы ОП</span><span>${fmt(pnl.commissionsAndBonuses)} сом</span></div>
         <div class="pnl-row"><span>− Комиссии банков и рассрочек</span><span>${fmt(pnl.bankFees)} сом</span></div>
@@ -119,7 +119,7 @@ async function renderDashboard(main) {
         <div class="pnl-row"><span>Задолженность по зарплате (к выплате)</span><b>${fmt(bal.payrollDebt)} сом</b></div>
         <div class="pnl-row bold" style="background:#FEF2F2;color:#B91C1C"><span>ИТОГО ОБЯЗАТЕЛЬСТВА</span><span>${fmt(bal.liabilities)} сом</span></div>
         <div class="pnl-row total" style="background:${bal.inPlus ? '#DCFCE7' : '#FEE2E2'};color:${bal.inPlus ? '#166534' : '#991B1B'}">
-          <span>ЧИСТЫЙ КАПИТАЛ (EQUITY)</span>
+          <span>ЧИСТЫЙ КАПИТАЛ (Активы − Долги)</span>
           <span>${bal.equity >= 0 ? '+' : ''}${fmt(bal.equity)} сом</span>
         </div>
         <div style="font-size:12px;margin-top:8px;padding:8px;border-radius:7px;background:#F8FAFC">
@@ -152,7 +152,7 @@ async function renderDashboard(main) {
 
   main.innerHTML = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">⚡ Показатели и ОПиУ (${esc(b.todayDisplay)})</h2>
+      <h2 style="font-size:18px;margin-right:6px">⚡ Главная (ОПиУ) — ${esc(b.todayDisplay)}</h2>
       <span class="badge" style="background:#E4F1FB;color:#036CE5">${esc(b.scope?.label || '')}</span>
       ${(b.closedMonths || []).length ? `<span class="badge" style="background:#E2E8F0;color:#334155">Закрытые периоды: ${esc(b.closedMonths.join(', '))}</span>` : ''}
       ${isSupAdm ? `<button class="btn" style="margin-left:auto" onclick="setupPnlFromUi()">🔄 Обновить лист ОПиУ</button>` : ''}
@@ -197,23 +197,29 @@ function renderMiniBars(rows) {
 
 function renderDailyRevenueSvg(series, planPerDay) {
   if (!series || !series.length) return '<div style="color:#94A3B8;padding:12px">Нет заказов за месяц</div>';
-  const W = 760, H = 180, pad = 28;
+  const W = 760, H = 200, topPad = 24, botPad = 24, sidePad = 24;
+  const plotH = H - topPad - botPad;
   const maxVal = Math.max(1, planPerDay * 1.1, ...series.map(d => d.revenue));
-  const barW = Math.max(8, Math.floor((W - pad * 2) / series.length) - 4);
-  const planY = H - pad - Math.round((planPerDay / maxVal) * (H - pad * 1.7));
+  const barW = Math.max(8, Math.floor((W - sidePad * 2) / series.length) - 4);
+  const planY = H - botPad - Math.round((planPerDay / maxVal) * plotH);
 
+  const fmtShort = v => v >= 1000000 ? (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'м' : Math.round(v / 1000) + 'к';
   const bars = series.map((d, i) => {
-    const x = pad + i * ((W - pad * 2) / series.length) + 2;
-    const h = Math.max(2, Math.round((d.revenue / maxVal) * (H - pad * 1.7)));
-    const y = H - pad - h;
+    const x = sidePad + i * ((W - sidePad * 2) / series.length) + 2;
+    const h = Math.max(2, Math.round((d.revenue / maxVal) * plotH));
+    const y = H - botPad - h;
     const col = d.revenue >= planPerDay ? '#0D8A56' : '#1F75A8';
+    const lbl = d.revenue > 0
+      ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4)}" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">${fmtShort(d.revenue)}</text>`
+      : '';
     return `<rect x="${x.toFixed(1)}" y="${y}" width="${barW}" height="${h}" rx="3" fill="${col}"><title>${d.day} число: ${fmt(d.revenue)} сом (${d.orders} зак.)</title></rect>
-      <text x="${(x + barW / 2).toFixed(1)}" y="${H - 10}" font-size="9.5" text-anchor="middle" fill="#64748B">${d.day}</text>`;
+      ${lbl}
+      <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" font-size="9.5" text-anchor="middle" fill="#64748B">${d.day}</text>`;
   }).join('');
 
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:210px;display:block">
-    <line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="#CBD5E1"/>
-    ${planPerDay > 0 ? `<line x1="${pad}" y1="${planY}" x2="${W - pad}" y2="${planY}" stroke="#DB5202" stroke-dasharray="5,4" stroke-width="1.5"/>` : ''}
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:230px;display:block">
+    <line x1="${sidePad}" y1="${H - botPad}" x2="${W - sidePad}" y2="${H - botPad}" stroke="#CBD5E1"/>
+    ${planPerDay > 0 ? `<line x1="${sidePad}" y1="${planY}" x2="${W - sidePad}" y2="${planY}" stroke="#DB5202" stroke-dasharray="5,4" stroke-width="1.5"/>` : ''}
     ${bars}
   </svg>`;
 }
@@ -259,7 +265,7 @@ async function saveTargetsFromUi() {
 }
 
 async function openMonthCloseDrawer() {
-  openDrawer('<div style="padding:20px">⏳ Загружаем предпросмотр закрытия месяца (dryRun)...</div>');
+  openDrawer('<div style="padding:20px">⏳ Загружаем предпросмотр закрытия месяца...</div>');
   const r = await rpc('closeMonthPeriodV53', STATE.uid, { dryRun: true });
   if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`); return; }
   const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
