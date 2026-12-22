@@ -26,7 +26,10 @@ async function renderOrders(main) {
     <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
     <button class="chip ${STATE.ordersView==='kanban'?'active':''}" onclick="STATE.ordersView='kanban';refreshCurrentPage()">🧩 Канбан</button>
     <button class="chip ${STATE.ordersView==='table'?'active':''}" onclick="STATE.ordersView='table';refreshCurrentPage()">📊 Таблица</button>
-    <input id="ord-q" class="inp" value="${esc(STATE.ordersFilter.search)}" placeholder="Поиск..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;refreshCurrentPage()}">
+    <div style="display:inline-flex;gap:4px;align-items:center">
+      <input id="ord-q" class="inp" value="${esc(STATE.ordersFilter.search)}" placeholder="Поиск заказа, клиента, тел..." style="width:200px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;refreshCurrentPage()}">
+      <button type="button" class="btn btn-primary" onclick="STATE.ordersFilter.search=document.getElementById('ord-q').value;refreshCurrentPage()">🔍 Найти</button>
+    </div>
     <button class="btn btn-primary" onclick="openNewOrderDrawer()">➕ Новый заказ</button>
     ${canCustomStage ? `<button class="btn" onclick="openAddKanbanStagePrompt()">➕ Новая стадия</button>` : ''}
   </div>`;
@@ -522,7 +525,10 @@ async function renderCrm(main) {
       <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
     </div>
     <div class="toolbar">
-      <input class="inp" value="${esc(f.search)}" placeholder="Поиск..." style="width:150px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;refreshCurrentPage()}">
+      <div style="display:inline-flex;gap:4px;align-items:center">
+        <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;refreshCurrentPage()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;refreshCurrentPage()">🔍 Найти</button>
+      </div>
       <select class="inp" onchange="STATE.crmFilter.period=this.value;refreshCurrentPage()">
         <option value="today"${f.period==='today'?' selected':''}>Сегодня</option>
         <option value="7d"${f.period==='7d'?' selected':''}>7 дней</option>
