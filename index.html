@@ -287,7 +287,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.3</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.4</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -1313,6 +1313,8 @@
             </div>
           </div>
 
+          <div id="stk-transfers-box" class="hidden" style="margin-bottom:10px"></div>
+
           <div class="seg hidden" id="stock-mode-seg" style="margin-bottom:10px">
             <button type="button" class="seg-btn active" data-sm="view" onclick="setStockMode('view')">🔍 Остатки (просмотр)</button>
             <button type="button" class="seg-btn" data-sm="move" onclick="setStockMode('move')">📦 Приёмка / Склад</button>
@@ -1353,6 +1355,9 @@
               <div class="field hidden" id="stk-to-branch-wrap">
                 <label>Куда перемещаем (Склад получатель) <span class="req">*</span></label>
                 <select id="stk-to-branch"></select>
+                <div style="font-size:11px;color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;border-radius:8px;padding:6px 8px;margin-top:5px">
+                  🚚 Двухшаговое перемещение: товар спишется со склада «Откуда» в статус <b>«В пути»</b>, а склад «Куда» подтвердит фактическую приёмку.
+                </div>
               </div>
 
               <div class="field search-wrap">
@@ -2543,7 +2548,10 @@
       if (tabKey === 'cash' && !CASH_STATE.lookupLoaded) refreshCashLookups();
       if (tabKey === 'logistics') refreshLogisticsData();
       if (tabKey === 'service') refreshServiceTickets();
-      if (tabKey === 'stock' && !STOCK_STATE.loaded) refreshStockCatalog();
+      if (tabKey === 'stock') {
+        if (!STOCK_STATE.loaded) refreshStockCatalog();
+        if (typeof loadPendingTransfersUi === 'function') loadPendingTransfersUi();
+      }
       if (tabKey === 'opreport') refreshDailyOpStats();
       if (tabKey === 'help') renderHelpGuides();
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -5133,6 +5141,7 @@
       document.querySelectorAll('#stock-mode-seg .seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-sm') === m));
       document.getElementById('stock-view-wrap').classList.toggle('hidden', m !== 'view');
       document.getElementById('stock-move-wrap').classList.toggle('hidden', m !== 'move');
+      if (typeof loadPendingTransfersUi === 'function') loadPendingTransfersUi();
     }
 
     function onStockOpChange() {
@@ -5264,6 +5273,7 @@
           document.getElementById('stk-comment').value = '';
           clearStockPhoto();
           STOCK_STATE.loaded = false;
+          if (typeof loadPendingTransfersUi === 'function') loadPendingTransfersUi();
         } catch (err) {
           showToast(err.message, 'err');
         }
@@ -11463,6 +11473,85 @@
       const rows = (r&&r.items)||[];
       openV51Modal('v52-inv-hist','📜 История ревизий',
         rows.map(x=>'<div style="border-bottom:1px solid #F1F5F9;padding:6px 0;font-size:11.5px"><b>'+escapeClientHtml(x.invId)+'</b> • '+escapeClientHtml(x.branch)+' ('+escapeClientHtml(x.status)+')<div style="color:#64748B;font-size:10.5px">'+escapeClientHtml(x.date)+' • +'+x.surplusQty+' / −'+x.shortageQty+' шт • '+escapeClientHtml(x.author)+'</div></div>').join('') || '<div>Пока нет записей</div>');
+    };
+
+    // v5.3.4: Двухшаговое перемещение (Отправлено «В пути» -> Приёмка на складе назначения)
+    window.loadPendingTransfersUi = async function(){
+      const box = document.getElementById('stk-transfers-box');
+      if(!box || typeof APP === 'undefined' || !APP || !APP.permissions || !APP.permissions.canManageStock) {
+        if(box) box.classList.add('hidden');
+        return;
+      }
+      try {
+        const res = await runGas('getPendingTransfersV534', APP.uid);
+        if(!res || !res.ok || !res.pending || !res.pending.length) {
+          box.innerHTML = '';
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = '<div style="background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:12px;padding:10px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
+            '<b style="font-size:12.5px;color:#92400E">🚚 В пути к приёмке (' + res.pending.length + ' док., ' + (res.totalInTransitQty || 0) + ' шт.)</b>' +
+            '<button type="button" onclick="loadPendingTransfersUi()" style="border:1px solid #FCD34D;background:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;color:#92400E">🔄</button>' +
+          '</div>' +
+          res.pending.map(function(tr){
+            const tid = escapeClientHtml(tr.id);
+            const photoHtml = tr.photoUrl ? (' • <a href="' + escapeClientHtml(tr.photoUrl) + '" target="_blank" style="color:#1D4ED8">📷 Фото</a>') : '';
+            const cmtHtml = tr.comment ? ('<div style="font-size:11px;color:#475569;margin-top:2px">💬 ' + escapeClientHtml(tr.comment) + '</div>') : '';
+            const actionsHtml = (tr.canReceive ?
+              '<div style="display:flex;gap:6px;margin-top:6px;align-items:center">' +
+                '<input id="m-trf-qty-' + tid + '" type="number" min="0" step="1" value="' + tr.sentQty + '" style="width:70px;padding:5px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;font-weight:700" title="Факт шт.">' +
+                '<button type="button" onclick="confirmStockTransferUi(\'' + tid + '\',' + tr.sentQty + ')" style="flex:1;padding:6px 8px;border:none;border-radius:7px;background:#0D8A56;color:#fff;font-weight:700;font-size:12px;cursor:pointer">✅ Принять</button>' +
+              '</div>' +
+              '<input id="m-trf-cmt-' + tid + '" type="text" placeholder="Комментарий (обяз. при расхождении)" style="width:100%;margin-top:5px;padding:5px 7px;border:1px solid #CBD5E1;border-radius:7px;font-size:11.5px">'
+              : '<div style="font-size:11px;color:#92400E;margin-top:4px">Ожидает приёмки на «' + escapeClientHtml(tr.toBranch) + '»</div>') +
+              (tr.canCancel ? '<button type="button" onclick="cancelStockTransferUi(\'' + tid + '\')" style="margin-top:5px;padding:4px 8px;border:1px solid #FCA5A5;border-radius:7px;background:#FEF2F2;color:#991B1B;font-size:11px;font-weight:700;cursor:pointer">❌ Отменить / Вернуть</button>' : '');
+            return '<div style="background:#fff;border:1px solid #FDE68A;border-radius:9px;padding:8px;margin-top:6px;font-size:12px">' +
+              '<div><b>' + tid + '</b> • ' + escapeClientHtml(tr.fromBranch) + ' → <b>' + escapeClientHtml(tr.toBranch) + '</b></div>' +
+              '<div style="margin-top:2px"><b>' + escapeClientHtml(tr.product) + '</b></div>' +
+              '<div style="font-size:11px;color:#64748B;margin-top:2px">Отправлено: <b>' + tr.sentQty + ' шт.</b> • ' + escapeClientHtml(tr.senderFio) + ' (' + escapeClientHtml(tr.createdAt) + ')' + photoHtml + '</div>' +
+              cmtHtml + actionsHtml +
+            '</div>';
+          }).join('') +
+        '</div>';
+      } catch(e) { console.warn('transfers load err', e); }
+    };
+
+    window.confirmStockTransferUi = async function(trId, sentQty){
+      const qEl = document.getElementById('m-trf-qty-' + trId);
+      const cEl = document.getElementById('m-trf-cmt-' + trId);
+      const recQty = qEl ? Number(qEl.value) : sentQty;
+      const cmt = cEl ? cEl.value.trim() : '';
+      if (isNaN(recQty) || recQty < 0) { showToast('Укажите корректное количество >= 0', 'err'); return; }
+      if (recQty !== sentQty && !cmt) {
+        showToast('При расхождении обязательно укажите комментарий!', 'err');
+        if (cEl) cEl.focus();
+        return;
+      }
+      const msg = recQty === sentQty
+        ? ('Подтвердить приёмку ' + trId + ' (' + recQty + ' шт.)?')
+        : ('Подтвердить с расхождением: ' + recQty + ' из ' + sentQty + ' шт.? Собственникам уйдёт алерт!');
+      if (!confirm(msg)) return;
+      try {
+        const res = await runGas('confirmStockTransferV534', APP.uid, { transferId: trId, receivedQty: recQty, comment: cmt, inputMethod: 'Telegram-бот' });
+        if (!res || !res.ok) { showToast((res && res.message) || 'Ошибка', 'err'); return; }
+        showToast(res.message, recQty === sentQty ? 'ok' : 'err');
+        STOCK_STATE.loaded = false;
+        loadPendingTransfersUi();
+      } catch(e) { showToast(e.message, 'err'); }
+    };
+
+    window.cancelStockTransferUi = async function(trId){
+      const reason = prompt('Причина отмены ' + trId + ' (товар вернётся на склад отправления):');
+      if (reason === null) return;
+      try {
+        const res = await runGas('cancelStockTransferV534', APP.uid, { transferId: trId, reason: reason.trim(), inputMethod: 'Telegram-бот' });
+        if (!res || !res.ok) { showToast((res && res.message) || 'Ошибка', 'err'); return; }
+        showToast(res.message, 'ok');
+        STOCK_STATE.loaded = false;
+        loadPendingTransfersUi();
+      } catch(e) { showToast(e.message, 'err'); }
     };
 
     // Инициализация расширений после готовности APP
