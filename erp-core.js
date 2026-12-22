@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=531'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=540'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -44,15 +44,20 @@ const STATE = {
   catalogCache: null,
   sec: 'dashboard',
   ordersView: 'kanban',
-  ordersFilter: { search: '', branch: 'ALL', manager: '', days: 21 },
+  ordersFilter: { search: '', branch: 'ALL', manager: 'ALL', days: 21 },
+  ordersSort: { key: '', dir: -1 },
   crmView: 'kanban',
   crmFilter: { manager: 'ALL', source: 'ALL', region: 'ALL', status: 'ALL', period: '30d', overdueOnly: false, search: '' },
+  crmSort: { key: '', dir: -1 },
   stockTab: 'balances',
   stockBranch: localStorage.getItem('ERP_STOCK_BR') || 'ALL',
   stockOnlyMinus: false,
   stockOnlyLow: false,
   stockSearch: '',
+  stockSort: { key: '', dir: 1 },
   debtsTab: 'old',
+  debtsSearch: '',
+  suppliersSearch: '',
   salaryFilter: 'all',
   tabelMonth: '',
   tabelRegion: 'ALL',
@@ -127,15 +132,12 @@ function copyText(txt, btn) {
 
 function singleContactBar(p) {
   const d = p.replace(/\D/g, '');
-  const e = encodeURIComponent(p);
   return `<span class="contact-bar" onclick="event.stopPropagation()">
     <span class="tel-copy">${esc(p)}</span>
     <button class="cbtn" onclick="copyText('${esc(p)}',this)" title="Скопировать">📋</button>
     <a class="cbtn" href="tel:+${d}" title="Позвонить">📞</a>
     <a class="cbtn" href="https://wa.me/${d}" target="_blank" title="WhatsApp">WA</a>
     <a class="cbtn" href="https://t.me/+${d}" target="_blank" title="Telegram">TG</a>
-    <a class="cbtn" href="viber://chat?number=${e}" title="Viber">Vb</a>
-    <a class="cbtn" href="https://signal.me/#p/+${d}" target="_blank" title="Signal">Sg</a>
     <a class="cbtn" href="sms:+${d}" title="SMS">SMS</a>
   </span>`;
 }
@@ -182,6 +184,58 @@ function exportCsv(filename, headers, rows) {
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+}
+
+function parseRuDateMs(s) {
+  const txt = String(s || '').trim();
+  if (!txt) return 0;
+  let m = txt.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0)).getTime();
+  m = txt.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 0), Number(m[5] || 0)).getTime();
+  const parsed = Date.parse(txt);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+function parseMoneyNum(v) {
+  if (typeof v === 'number') return isNaN(v) ? 0 : v;
+  const cleaned = String(v == null ? '' : v).replace(/\s+/g, '').replace(/,/g, '.').replace(/[^\d.\-]/g, '');
+  const n = Number(cleaned);
+  return isNaN(n) ? 0 : n;
+}
+
+function sortList(list, sortState, getters) {
+  const arr = Array.isArray(list) ? list.slice() : [];
+  if (!sortState || !sortState.key || !getters || !getters[sortState.key]) return arr;
+  const get = getters[sortState.key];
+  const dir = sortState.dir >= 0 ? 1 : -1;
+  arr.sort((a, b) => {
+    const va = get(a), vb = get(b);
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+    return String(va == null ? '' : va).localeCompare(String(vb == null ? '' : vb), 'ru') * dir;
+  });
+  return arr;
+}
+
+function thSort(label, key, sortState, fnCall) {
+  const active = sortState && sortState.key === key;
+  const arrow = active ? (sortState.dir >= 0 ? ' ▲' : ' ▼') : ' ↕';
+  return `<th style="cursor:pointer;user-select:none" onclick="${fnCall}('${key}')">${label}<span style="opacity:${active ? 1 : 0.4};font-size:10px">${arrow}</span></th>`;
+}
+
+function invalidateErpCaches(keys) {
+  const arr = Array.isArray(keys) ? keys : [keys];
+  arr.forEach(k => {
+    if (k === 'crm') window._crmCache = null;
+    else if (k === 'orders') { window._ordersKanbanCache = null; window._ordersTableCache = null; }
+    else if (k === 'stock') { window._stockOvCache = null; STATE.catalogCache = null; }
+    else if (k === 'transfers') window._trfCacheV534 = null;
+    else if (k === 'cash') { window._cashTopCache = null; STATE.cashItems = []; }
+    else if (k === 'salary') window._lastPayroll = null;
+    else if (k === 'debts') { window._oldDebtsCache = null; window._orderDebtsCache = null; }
+    else if (k === 'suppliers') window._suppliersCache = null;
+    else if (k === 'inv') { if (STATE.inv) { STATE.inv.items = []; STATE.inv.history = null; } }
+  });
 }
 
 function openDrawer(html) {
