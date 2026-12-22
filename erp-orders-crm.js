@@ -359,7 +359,14 @@ async function openOrderDrawer(orderId) {
   const o = r.order;
   window._curOrderObj = o;
   const isAdm = Boolean(STATE.perms && STATE.perms.isAdmin);
+  const canCash = Boolean(STATE.perms && (STATE.perms.isAdmin || (STATE.perms.tabs || []).includes('cash')));
   const canReturn = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant || STATE.perms.isShopManager || STATE.perms.canManageStock || (STATE.perms.tabs || []).includes('logistics')));
+  const orderPhotos = Array.isArray(o.orderPhotos) ? o.orderPhotos : [];
+  const infoCardHtml = (o.address || o.msComment || orderPhotos.length) ? `<div class="card" style="background:#F8FAFC">
+    ${o.address ? `<div style="font-size:12px;margin-bottom:4px"><b>📍 Адрес:</b> ${esc(o.address)}</div>` : ''}
+    ${o.msComment ? `<div style="font-size:12px;line-height:1.45;white-space:pre-wrap"><b>💬 Комментарий:</b> ${esc(o.msComment)}</div>` : ''}
+    ${orderPhotos.length ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${orderPhotos.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn" style="padding:4px 9px;font-size:11.5px;color:var(--blue);text-decoration:none">🧾 Фото чека ${orderPhotos.length > 1 ? (idx + 1) : ''}</a>`).join('')}</div>` : ''}
+  </div>` : '';
   const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #F1F4F9">
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
@@ -399,6 +406,8 @@ async function openOrderDrawer(orderId) {
         <label style="font-size:11px">Телефон<input id="ao-ph" class="inp" style="width:100%" value="${esc(o.phone||'')}"></label>
       </div>
       <label style="font-size:11px;display:block;margin-top:6px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
+      <label style="font-size:11px;display:block;margin-top:6px">💬 Комментарий к заказу<textarea id="ao-comment" class="inp" rows="2" style="width:100%;font-family:inherit">${esc(o.msComment||'')}</textarea></label>
+      <label style="font-size:11px;display:block;margin-top:6px">📷 Прикрепить фото чека / оплаты<input id="ao-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
       <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="ao-resetbp"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>
       <label style="font-size:11px;display:block;margin-top:6px">Причина правки / отмены дубля<input id="ao-reason" class="inp" style="width:100%" placeholder="Например: правка суммы или дубль МС-02685"></label>
       <div style="display:flex;gap:6px;margin-top:8px">
@@ -419,10 +428,12 @@ async function openOrderDrawer(orderId) {
       <div class="kpi"><div class="lbl">Долг</div><div class="val" style="font-size:16px;color:${o.debt>0?'var(--red)':'var(--green)'}">${o.debt>0?fmt(o.debt):'0 ✅'}</div></div>
     </div>
     <div class="card"><b>📦 Товары</b>${(o.items || []).map(i => `<div style="padding:3px 0">${esc(i.product)} × <b>${i.qty}</b> = ${fmt(i.lineSum)} сом</div>`).join('')}</div>
+    ${infoCardHtml}
     <div class="card"><b>💰 Оплаты в кассе</b>${pays}</div>
     ${depReqHtml}
     <div class="card"><b>Быстрые действия:</b>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+        ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
         <button class="btn" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
         ${canReturn ? `<button class="btn" onclick="openPartialReturnDrawer()">🔄 Частичный возврат / обмен</button>` : ''}
       </div>
@@ -502,6 +513,7 @@ async function submitPartialReturnUi() {
 }
 
 async function saveAdminEditOrder(oid) {
+  const receiptBase64 = (typeof fileToBase64 === 'function') ? await fileToBase64('ao-file') : '';
   const r = await rpc('adminEditOrderV52', STATE.uid, {
     orderId: oid,
     sum: document.getElementById('ao-sum').value,
@@ -511,6 +523,8 @@ async function saveAdminEditOrder(oid) {
     client: document.getElementById('ao-cli').value,
     phone: document.getElementById('ao-ph').value,
     address: document.getElementById('ao-addr').value,
+    comment: document.getElementById('ao-comment').value.trim(),
+    receiptBase64,
     resetBasePaid: document.getElementById('ao-resetbp').checked,
     reason: document.getElementById('ao-reason').value
   });
