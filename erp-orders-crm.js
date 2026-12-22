@@ -17,40 +17,145 @@ async function ensureCatalogCache() {
 }
 
 // ============================================================================
-// 1. ЗАКАЗЫ ПОКУПАТЕЛЕЙ (КАНБАН + ТАБЛИЦА)
+// 1. ЗАКАЗЫ ПОКУПАТЕЛЕЙ (КАНБАН + ТАБЛИЦА, 0-МС ЛОКАЛЬНЫЕ ФИЛЬТРЫ И СОРТИРОВКА)
 // ============================================================================
 
-async function renderOrders(main) {
+async function renderOrders(main, forceReload = false) {
+  if (forceReload) {
+    invalidateErpCaches(['orders']);
+  }
   const canCustomStage = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isShopManager));
+  const f = STATE.ordersFilter;
+  if (!f.manager) f.manager = 'ALL';
+  if (!f.branch) f.branch = 'ALL';
+
   const modeBar = `<div class="toolbar">
     <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
-    <button class="chip ${STATE.ordersView==='kanban'?'active':''}" onclick="STATE.ordersView='kanban';refreshCurrentPage()">🧩 Канбан</button>
-    <button class="chip ${STATE.ordersView==='table'?'active':''}" onclick="STATE.ordersView='table';refreshCurrentPage()">📊 Таблица</button>
+    <button class="chip ${STATE.ordersView==='kanban'?'active':''}" data-oview="kanban" onclick="switchOrdersView('kanban')">🧩 Канбан</button>
+    <button class="chip ${STATE.ordersView==='table'?'active':''}" data-oview="table" onclick="switchOrdersView('table')">📊 Таблица</button>
     <div style="display:inline-flex;gap:4px;align-items:center">
-      <input id="ord-q" class="inp" value="${esc(STATE.ordersFilter.search)}" placeholder="Поиск заказа, клиента, тел..." style="width:200px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;refreshCurrentPage()}">
-      <button type="button" class="btn btn-primary" onclick="STATE.ordersFilter.search=document.getElementById('ord-q').value;refreshCurrentPage()">🔍 Найти</button>
+      <input id="ord-q" class="inp" value="${esc(f.search)}" placeholder="Поиск заказа, клиента, тел..." style="width:195px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;applyOrdersViewLocal()}">
+      <button type="button" class="btn btn-primary" onclick="STATE.ordersFilter.search=document.getElementById('ord-q').value;applyOrdersViewLocal()">🔍 Найти</button>
     </div>
+    <select id="ord-mgr" class="inp" onchange="STATE.ordersFilter.manager=this.value;applyOrdersViewLocal()"><option value="ALL">Все менеджеры</option></select>
+    <select id="ord-br" class="inp" onchange="STATE.ordersFilter.branch=this.value;applyOrdersViewLocal()"><option value="ALL">Все точки</option></select>
+    <button class="btn" onclick="renderOrders(document.getElementById('main-content'), true)">↻ Обновить</button>
     <button class="btn btn-primary" onclick="openNewOrderDrawer()">➕ Новый заказ</button>
     ${canCustomStage ? `<button class="btn" onclick="openAddKanbanStagePrompt()">➕ Новая стадия</button>` : ''}
-  </div>`;
+  </div>
+  <div id="ord-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка заказов...</div></div>`;
+
+  main.innerHTML = modeBar;
+  await loadOrdersDataIfNeeded_(false);
+  applyOrdersViewLocal();
+}
+
+async function switchOrdersView(view) {
+  STATE.ordersView = view;
+  document.querySelectorAll('[data-oview]').forEach(el => el.classList.toggle('active', el.dataset.oview === view));
+  const body = document.getElementById('ord-body');
+  if (body && ((view === 'kanban' && !window._ordersKanbanCache) || (view === 'table' && !window._ordersTableCache))) {
+    body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка заказов...</div>';
+  }
+  await loadOrdersDataIfNeeded_(false);
+  applyOrdersViewLocal();
+}
+
+async function loadOrdersDataIfNeeded_(forceReload) {
+  if (STATE.ordersView === 'kanban') {
+    if (forceReload || !window._ordersKanbanCache || !window._ordersKanbanCache.ok) {
+      const r = await rpc('getKanbanBoard', STATE.uid, { days: STATE.ordersFilter.days, search: '' });
+      window._ordersKanbanCache = r;
+    }
+  } else {
+    if (forceReload || !window._ordersTableCache || !window._ordersTableCache.ok) {
+      const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: '' });
+      window._ordersTableCache = r;
+    }
+  }
+  fillOrdersFacetSelects_();
+}
+
+function fillOrdersFacetSelects_() {
+  const mgrSel = document.getElementById('ord-mgr');
+  const brSel = document.getElementById('ord-br');
+  const mgrs = new Set();
+  const brs = new Set();
+  if (STATE.ordersView === 'kanban' && window._ordersKanbanCache && window._ordersKanbanCache.ok) {
+    const cols = window._ordersKanbanCache.columns || {};
+    Object.values(cols).forEach(arr => (arr || []).forEach(c => {
+      if (c.manager) mgrs.add(c.manager);
+      if (c.branch) brs.add(c.branch);
+    }));
+  } else if (STATE.ordersView === 'table' && window._ordersTableCache && window._ordersTableCache.ok) {
+    (window._ordersTableCache.rows || []).forEach(o => {
+      if (o.manager) mgrs.add(o.manager);
+      if (o.branch) brs.add(o.branch);
+    });
+  }
+  if (mgrSel) {
+    const cur = STATE.ordersFilter.manager || 'ALL';
+    mgrSel.innerHTML = `<option value="ALL">Все менеджеры</option>` + [...mgrs].sort((a, b) => a.localeCompare(b, 'ru')).map(m => `<option value="${esc(m)}"${cur === m ? ' selected' : ''}>${esc(m)}</option>`).join('');
+  }
+  if (brSel) {
+    const cur = STATE.ordersFilter.branch || 'ALL';
+    brSel.innerHTML = `<option value="ALL">Все точки</option>` + [...brs].sort((a, b) => a.localeCompare(b, 'ru')).map(b => `<option value="${esc(b)}"${cur === b ? ' selected' : ''}>${esc(b)}</option>`).join('');
+  }
+}
+
+function toggleOrdersSort(key) {
+  const st = STATE.ordersSort || { key: '', dir: -1 };
+  if (st.key === key) st.dir = -st.dir;
+  else { st.key = key; st.dir = (key === 'sum' || key === 'paid' || key === 'debt' || key === 'date') ? -1 : 1; }
+  STATE.ordersSort = st;
+  applyOrdersViewLocal();
+}
+
+async function searchOrdersServerWide() {
+  const q = (document.getElementById('ord-q')?.value || STATE.ordersFilter.search || '').trim();
+  STATE.ordersFilter.search = q;
+  const body = document.getElementById('ord-body');
+  if (body) body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Поиск по всей базе заказов...</div>';
+  const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: q });
+  if (!r || !r.ok) {
+    if (body) body.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка поиска:</b> ${esc((r && r.message) || 'нет ответа')}</div>`;
+    return;
+  }
+  renderOrdersTableHtml_(body, r.rows || [], true);
+}
+
+function applyOrdersViewLocal() {
+  const body = document.getElementById('ord-body');
+  if (!body) return;
+  const f = STATE.ordersFilter;
+  const q = String(f.search || '').trim().toLowerCase();
+  const mgr = f.manager && f.manager !== 'ALL' ? f.manager.toLowerCase() : '';
+  const br = f.branch && f.branch !== 'ALL' ? f.branch.toLowerCase() : '';
+  const canCustomStage = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isShopManager));
 
   if (STATE.ordersView === 'kanban') {
-    const r = await rpc('getKanbanBoard', STATE.uid, { days: STATE.ordersFilter.days, search: STATE.ordersFilter.search });
-    if (!r.ok) { main.innerHTML = modeBar + esc(r.message); return; }
+    const r = window._ordersKanbanCache;
+    if (!r || !r.ok) { body.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка загрузки канбана')}</div>`; return; }
     window._kbOrderMap = {};
     const metaByName = {};
     (r.stagesMeta || []).forEach(m => { metaByName[m.name] = m; });
 
-    main.innerHTML = modeBar + `
+    body.innerHTML = `
       <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">
         💡 Перетаскивайте карточки мышкой: <b>рабочие и свои стадии</b> меняются сразу; <b>денежные/отгрузочные колонки</b> открывают окно подтверждения (не рисуют деньги из воздуха).
       </div>
       <div class="kanban-board">${r.stages.map(st => {
-        const cards = r.columns[st] || [];
+        const rawCards = r.columns[st] || [];
+        const cards = rawCards.filter(c => {
+          if (mgr && String(c.manager || '').toLowerCase() !== mgr) return false;
+          if (br && String(c.branch || '').toLowerCase() !== br) return false;
+          if (q && (String(c.id || '') + ' ' + String(c.client || '') + ' ' + String(c.phone || '') + ' ' + String(c.product || '') + ' ' + String(c.manager || '')).toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
         const meta = metaByName[st] || { type: 'working', isCustom: false };
         const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
         const gateLbl = meta.type === 'deposit' ? '🔒 оплата' : meta.type === 'ship' ? '🚚 отгрузка' : meta.type === 'deliver' ? '✅ выдача' : meta.type === 'close' ? '🔒 0 долг' : meta.type === 'cancel' ? '⚠️ причина' : '';
-        cards.forEach(c => { window._kbOrderMap[c.id] = c; });
+        rawCards.forEach(c => { window._kbOrderMap[c.id] = c; });
         return `<div class="kb-col ${isGate ? 'kb-gate' : ''}" data-stage="${esc(st)}"
             ondragover="event.preventDefault();this.classList.add('drag-over')"
             ondragleave="this.classList.remove('drag-over')"
@@ -82,20 +187,51 @@ async function renderOrders(main) {
         </div>`;
       }).join('')}</div>`;
   } else {
-    const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 200, search: STATE.ordersFilter.search });
-    if (!r || !r.ok) { main.innerHTML = modeBar + `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка загрузки таблицы заказов:</b> ${esc((r && r.message) || 'нет ответа')}</div>`; return; }
-    const q = (STATE.ordersFilter.search || '').toLowerCase();
-    const rows = (r.rows || []).filter(o => !q || (o.id + ' ' + o.client + ' ' + o.phone + ' ' + o.product + ' ' + o.manager).toLowerCase().includes(q));
-    window._lastOrdersRows = rows;
-    main.innerHTML = modeBar + `<div class="toolbar"><button class="btn" onclick="exportCsv('orders.csv',['ID','Дата','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ Экспорт CSV</button></div>
-    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Менеджер</th><th>Клиент / Связь</th><th>Товар</th><th>Сумма</th><th>Оплачено</th><th>Долг</th><th>Статус</th><th>Ввод</th></tr></thead><tbody>
-    ${rows.map(o => `<tr onclick="openOrderDrawer('${esc(o.id)}')" style="cursor:pointer">
+    const r = window._ordersTableCache;
+    if (!r || !r.ok) { body.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка загрузки таблицы заказов:</b> ${esc((r && r.message) || 'нет ответа')}</div>`; return; }
+    const rows = (r.rows || []).filter(o => {
+      if (mgr && String(o.manager || '').toLowerCase() !== mgr) return false;
+      if (br && String(o.branch || '').toLowerCase() !== br) return false;
+      if (q && (String(o.id || '') + ' ' + String(o.client || '') + ' ' + String(o.phone || '') + ' ' + String(o.product || '') + ' ' + String(o.manager || '')).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    renderOrdersTableHtml_(body, rows, false);
+  }
+}
+
+function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
+  const sorted = sortList(rawRows, STATE.ordersSort, {
+    id: x => x.id || '',
+    date: x => parseRuDateMs(x.date),
+    sum: x => parseMoneyNum(x.sum),
+    paid: x => parseMoneyNum(x.paid),
+    debt: x => parseMoneyNum(x.debt),
+    status: x => x.status || ''
+  });
+  window._lastOrdersRows = sorted;
+  const st = STATE.ordersSort || { key: '', dir: -1 };
+  const q = String(STATE.ordersFilter.search || '').trim();
+  body.innerHTML = `<div class="toolbar">
+      <button class="btn" onclick="exportCsv('orders.csv',['ID','Дата','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ Экспорт CSV</button>
+      <span style="font-size:11.5px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (поиск по всей базе)' : ' (из последних 250)'}</span>
+      ${q ? `<button class="btn" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
+    </div>
+    <div class="table-wrap"><table><thead><tr>
+      ${thSort('ID', 'id', st, 'toggleOrdersSort')}
+      ${thSort('Дата', 'date', st, 'toggleOrdersSort')}
+      <th>Точка</th><th>Менеджер</th><th>Клиент / Связь</th><th>Товар</th>
+      ${thSort('Сумма', 'sum', st, 'toggleOrdersSort')}
+      ${thSort('Оплачено', 'paid', st, 'toggleOrdersSort')}
+      ${thSort('Долг', 'debt', st, 'toggleOrdersSort')}
+      ${thSort('Статус', 'status', st, 'toggleOrdersSort')}
+      <th>Ввод</th>
+    </tr></thead><tbody>
+    ${sorted.map(o => `<tr onclick="openOrderDrawer('${esc(o.id)}')" style="cursor:pointer">
       <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.branch)}</td><td>${esc(o.manager)}</td>
       <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td style="max-width:240px">${esc(o.product)}</td>
       <td style="white-space:nowrap;font-weight:700">${esc(o.sum)}</td><td style="white-space:nowrap">${esc(o.paid)}</td><td style="white-space:nowrap;color:#E50347">${esc(o.debt)}</td>
       <td>${statusPill(o.status)}</td><td><span style="font-size:11px">${esc(o.input)}</span></td>
-    </tr>`).join('')}</tbody></table></div>`;
-  }
+    </tr>`).join('') || `<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено.${q ? ' Попробуйте кнопку «Искать по всей базе».' : ''}</td></tr>`}</tbody></table></div>`;
 }
 
 function updateKanbanColBadges() {
@@ -207,28 +343,48 @@ async function deleteKanbanStageUi(name) {
 
 function openOrderShipDrawer(card) {
   const defTax = (card.address && /ош|баткен|жалал|талас|нарын|иссык/i.test(card.address)) ? 'Такси - ' + card.address.split(',')[0].trim() : 'Самовывоз';
+  const brs = ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
+  const defBr = (card.branch && brs.includes(card.branch)) ? card.branch : (STATE.user && brs.includes(STATE.user.branch) ? STATE.user.branch : brs[0]);
+  const debt = Number(card.debt || 0);
+  const cashOpts = debt > 0
+    ? ['Курьер / Таксист (Выкуп)', 'Логист', 'Касса', 'Оплачено (предоплата/рассрочка)']
+    : ['Оплачено (предоплата/рассрочка)', 'Курьер / Таксист (Выкуп)', 'Касса'];
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>🚚 Отгрузка ${esc(card.id)}</h2><button class="btn" onclick="closeDrawer()">✕</button>
     </div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Клиент: <b>${esc(card.client || '')}</b> • Долг: <b>${fmt(card.debt || 0)} сом</b></div>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Водитель / Служба / Такси<input id="sh-drv" class="inp" style="width:100%;margin-top:3px" value="${esc(defTax)}"></label>
-    <label style="display:block;margin-bottom:8px">Телефон водителя<input id="sh-ph" class="inp" style="width:100%;margin-top:3px" placeholder="0555..."></label>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Клиент: <b>${esc(card.client || '')}</b> • Долг: <b>${fmt(debt)} сом</b></div>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Склад отгрузки *
+      <select id="sh-br" class="inp" style="width:100%;margin-top:3px">${brs.map(b => `<option${b === defBr ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
+    </label>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Водитель / Служба / Такси *<input id="sh-drv" class="inp" style="width:100%;margin-top:3px" value="${esc(defTax)}"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-weight:700">Стоимость дороги (сом)<input id="sh-cost" class="inp" type="number" min="0" value="0" style="width:100%;margin-top:3px"></label>
+      <label style="font-weight:700">Телефон водителя<input id="sh-ph" class="inp" style="width:100%;margin-top:3px" placeholder="0555..."></label>
+    </div>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Кто забрал деньги / выкуп
+      <select id="sh-cash" class="inp" style="width:100%;margin-top:3px">${cashOpts.map(c => `<option>${esc(c)}</option>`).join('')}</select>
+    </label>
     <label style="display:block;margin-bottom:12px">Комментарий<input id="sh-cmt" class="inp" style="width:100%;margin-top:3px"></label>
     <button class="btn btn-primary" style="width:100%" onclick="submitOrderShipFromErp('${esc(card.id)}')">🚚 Оформить отгрузку</button>
   `);
 }
 
 async function submitOrderShipFromErp(oid) {
+  const carrier = (document.getElementById('sh-drv').value || '').trim();
+  if (!carrier) { alert('Укажите службу доставки / водителя.'); return; }
   const r = await rpc('shipOrder', STATE.uid, {
     orderId: oid,
-    service: document.getElementById('sh-drv').value,
-    driverName: document.getElementById('sh-drv').value,
-    driverPhone: document.getElementById('sh-ph').value,
-    comment: document.getElementById('sh-cmt').value
+    dispatchBranch: document.getElementById('sh-br').value,
+    carrier,
+    deliveryCost: Math.max(0, Number(document.getElementById('sh-cost').value) || 0),
+    driverPhone: (document.getElementById('sh-ph').value || '').trim(),
+    cashHolder: (document.getElementById('sh-cash') && document.getElementById('sh-cash').value) || '',
+    comment: (document.getElementById('sh-cmt').value || '').trim(),
+    inputMethod: 'Web ERP'
   });
   alert(r.message || (r.ok ? '✅ Отгружено' : 'Ошибка'));
-  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders', 'stock']); closeDrawer(); refreshCurrentPage(); }
 }
 
 // ============================================================================
@@ -251,7 +407,6 @@ function renderNewOrderDrawerHtml() {
   const lead = window._newOrderLead || {};
   const cat = STATE.catalogCache || [];
   const dataOpts = cat.slice(0, 1200).map(it => `<option value="${esc(it.name || it.search)}">`).join('');
-  const total = window._newOrderItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
   const branches = (STATE.dicts && STATE.dicts.branches) || ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
   const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'AB Business', 'Мадал (МБанк)'];
 
@@ -280,16 +435,10 @@ function renderNewOrderDrawerHtml() {
     </div>
     <div class="card" style="background:#F8FAFC">
       <b style="display:block;margin-bottom:6px">📦 Товары (автоподтяжка цен)</b>
-      ${window._newOrderItems.map((it, i) => `
-        <div style="display:grid;grid-template-columns:2fr 56px 90px 28px;gap:4px;margin-bottom:5px;align-items:center">
-          <input class="inp" list="erp-cat-list" value="${esc(it.product)}" placeholder="Начните вводить товар..." onchange="pickNewOrderSku(${i}, this.value)">
-          <input class="inp" type="number" min="1" value="${it.qty}" onchange="window._newOrderItems[${i}].qty=+this.value||1;renderNewOrderDrawerHtml()">
-          <input class="inp" type="number" min="0" value="${it.price}" onchange="window._newOrderItems[${i}].price=+this.value||0;renderNewOrderDrawerHtml()">
-          <button class="cbtn" onclick="window._newOrderItems.splice(${i},1);if(!window._newOrderItems.length)window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderDrawerHtml()">×</button>
-        </div>`).join('')}
+      <div id="no-items-box"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
-        <button class="btn" onclick="window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderDrawerHtml()">+ Добавить позицию</button>
-        <div style="font-size:15px;font-weight:900">Итого: ${fmt(total)} сом</div>
+        <button class="btn" onclick="window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderItemsOnly()">+ Добавить позицию</button>
+        <div id="no-total" style="font-size:15px;font-weight:900">Итого: 0 сом</div>
       </div>
     </div>
     <div class="card" style="background:#FFFBEB;border-color:#FCD34D">
@@ -301,6 +450,25 @@ function renderNewOrderDrawerHtml() {
     </div>
     <button class="btn btn-green" style="width:100%;padding:10px;font-size:14px" onclick="submitNewOrderErp()">✅ Создать заказ</button>
   `);
+  renderNewOrderItemsOnly();
+}
+
+function renderNewOrderItemsOnly() {
+  const box = document.getElementById('no-items-box');
+  const totEl = document.getElementById('no-total');
+  if (box) {
+    box.innerHTML = window._newOrderItems.map((it, i) => `
+      <div style="display:grid;grid-template-columns:2fr 56px 90px 28px;gap:4px;margin-bottom:5px;align-items:center">
+        <input class="inp" list="erp-cat-list" value="${esc(it.product)}" placeholder="Начните вводить товар..." onchange="pickNewOrderSku(${i}, this.value)">
+        <input class="inp" type="number" min="1" value="${it.qty}" onchange="window._newOrderItems[${i}].qty=+this.value||1;renderNewOrderItemsOnly()">
+        <input class="inp" type="number" min="0" value="${it.price}" onchange="window._newOrderItems[${i}].price=+this.value||0;renderNewOrderItemsOnly()">
+        <button class="cbtn" onclick="window._newOrderItems.splice(${i},1);if(!window._newOrderItems.length)window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderItemsOnly()">×</button>
+      </div>`).join('');
+  }
+  if (totEl) {
+    const total = window._newOrderItems.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+    totEl.textContent = 'Итого: ' + fmt(total) + ' сом';
+  }
 }
 
 function pickNewOrderSku(idx, val) {
@@ -309,7 +477,7 @@ function pickNewOrderSku(idx, val) {
   if (f && (!window._newOrderItems[idx].price || window._newOrderItems[idx].price === 0)) {
     window._newOrderItems[idx].price = Number(f.max || f.min || 0);
   }
-  renderNewOrderDrawerHtml();
+  renderNewOrderItemsOnly();
 }
 
 async function submitNewOrderErp() {
@@ -343,6 +511,7 @@ async function submitNewOrderErp() {
       });
     }
     window._newOrderLead = null;
+    invalidateErpCaches(['orders', 'crm', 'stock']);
     closeDrawer();
     goSec('orders');
   }
@@ -509,7 +678,7 @@ async function submitPartialReturnUi() {
     reason: document.getElementById('pr-reason').value.trim()
   });
   alert(r.message || 'Готово');
-  if (r.ok) { openOrderDrawer(o.orderId); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders', 'stock']); openOrderDrawer(o.orderId); refreshCurrentPage(); }
 }
 
 async function saveAdminEditOrder(oid) {
@@ -529,7 +698,7 @@ async function saveAdminEditOrder(oid) {
     reason: document.getElementById('ao-reason').value
   });
   alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
-  if (r.ok) { openOrderDrawer(oid); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders', 'crm']); openOrderDrawer(oid); refreshCurrentPage(); }
 }
 
 async function cancelDupOrderErp(oid) {
@@ -537,7 +706,7 @@ async function cancelDupOrderErp(oid) {
   if (!dupOf) return;
   const r = await rpc('adminEditOrderV52', STATE.uid, { orderId: oid, cancelDuplicateOf: dupOf, reason: document.getElementById('ao-reason').value || 'Дубль' });
   alert(r.message || 'Готово');
-  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders']); closeDrawer(); refreshCurrentPage(); }
 }
 
 async function moveOrderStage(oid, st) {
@@ -545,55 +714,120 @@ async function moveOrderStage(oid, st) {
   if (st === 'Отменён / Возврат') { reason = prompt('Укажите причину отмены/возврата:'); if (!reason) return; }
   const r = await rpc('moveKanbanStage', STATE.uid, { orderId: oid, toStage: st, reason });
   alert(r.ok ? `✅ ${oid} → ${st}` : r.message);
-  if (r.ok) { openOrderDrawer(oid); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders']); openOrderDrawer(oid); refreshCurrentPage(); }
 }
 
 // ============================================================================
-// 4. ПОЛНОЦЕННАЯ CRM (DRAG-AND-DROP КАНБАН + ТАБЛИЦА + ФИЛЬТРЫ + «ЗАКАЗ ИЗ ЛИДА»)
+// 4. ПОЛНОЦЕННАЯ CRM (0-МС ФИЛЬТРЫ БЕЗ ПЕРЕЗАГРУЗКИ + DRAG-AND-DROP + СОРТИРОВКА)
 // ============================================================================
 
-async function renderCrm(main) {
+async function renderCrm(main, forceReload = false) {
+  if (forceReload || !window._crmCache || !window._crmCache.ok) {
+    const r = await rpc('getCrmBoardV53', STATE.uid, { period: 'all', manager: 'ALL', source: 'ALL', region: 'ALL', status: 'ALL', overdueOnly: false, search: '' });
+    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка CRM')}</div>`; return; }
+    window._crmCache = r;
+  }
+  const r = window._crmCache;
   const f = STATE.crmFilter;
-  const r = await rpc('getCrmBoardV53', STATE.uid, f);
-  if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка CRM')}</div>`; return; }
-  const sm = r.stats || {};
   const fc = r.facets || {};
   window._crmLeadMap = {};
   (r.items || []).forEach(l => { window._crmLeadMap[l.row] = l; });
 
-  const filterBar = `
+  main.innerHTML = `
     <div class="toolbar">
       <h2 style="font-size:18px;margin-right:6px">👥 Клиенты и заявки (CRM)</h2>
-      <button class="chip ${STATE.crmView==='kanban'?'active':''}" onclick="STATE.crmView='kanban';refreshCurrentPage()">🧩 Канбан</button>
-      <button class="chip ${STATE.crmView==='table'?'active':''}" onclick="STATE.crmView='table';refreshCurrentPage()">📊 Таблица</button>
+      <button class="chip ${STATE.crmView==='kanban'?'active':''}" data-cview="kanban" onclick="switchCrmView('kanban')">🧩 Канбан</button>
+      <button class="chip ${STATE.crmView==='table'?'active':''}" data-cview="table" onclick="switchCrmView('table')">📊 Таблица</button>
+      <button class="btn" onclick="renderCrm(document.getElementById('main-content'), true)">↻ Обновить</button>
       <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
     </div>
     <div class="toolbar">
       <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;refreshCurrentPage()}">
-        <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;refreshCurrentPage()">🔍 Найти</button>
+        <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;applyCrmViewLocal()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;applyCrmViewLocal()">🔍 Найти</button>
       </div>
-      <select class="inp" onchange="STATE.crmFilter.period=this.value;refreshCurrentPage()">
+      <select class="inp" onchange="STATE.crmFilter.period=this.value;applyCrmViewLocal()">
         <option value="today"${f.period==='today'?' selected':''}>Сегодня</option>
         <option value="7d"${f.period==='7d'?' selected':''}>7 дней</option>
         <option value="30d"${f.period==='30d'?' selected':''}>30 дней</option>
         <option value="all"${f.period==='all'?' selected':''}>Весь период</option>
       </select>
-      <select class="inp" onchange="STATE.crmFilter.manager=this.value;refreshCurrentPage()"><option value="ALL">Все менеджеры</option>${(fc.managers||[]).map(m=>`<option value="${esc(m)}"${f.manager===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <select class="inp" onchange="STATE.crmFilter.source=this.value;refreshCurrentPage()"><option value="ALL">Все источники</option>${(fc.sources||[]).map(m=>`<option value="${esc(m)}"${f.source===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <select class="inp" onchange="STATE.crmFilter.region=this.value;refreshCurrentPage()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;refreshCurrentPage()"> Просроч. перезвон</label>
+      <select class="inp" onchange="STATE.crmFilter.manager=this.value;applyCrmViewLocal()"><option value="ALL">Все менеджеры</option>${(fc.managers||[]).map(m=>`<option value="${esc(m)}"${f.manager===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+      <select class="inp" onchange="STATE.crmFilter.source=this.value;applyCrmViewLocal()"><option value="ALL">Все источники</option>${(fc.sources||[]).map(m=>`<option value="${esc(m)}"${f.source===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+      <select class="inp" onchange="STATE.crmFilter.region=this.value;applyCrmViewLocal()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+      <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> Просроч. перезвон</label>
     </div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Лидов по фильтру</div><div class="val">${sm.total || 0}</div></div>
-      <div class="kpi"><div class="lbl">Конверсия в заказ</div><div class="val" style="color:var(--green)">${sm.convPct || 0}% (${sm.converted || 0})</div></div>
-      <div class="kpi"><div class="lbl">Просроч. перезвоны</div><div class="val" style="color:var(--red)">${sm.overdue || 0}</div></div>
-      <div class="kpi"><div class="lbl">Зависли >3 дней</div><div class="val" style="color:var(--orange)">${sm.stale3d || 0}</div></div>
-    </div>`;
+    <div id="crm-kpi" class="kpi-grid"></div>
+    <div id="crm-body"></div>`;
+
+  applyCrmViewLocal();
+}
+
+function switchCrmView(view) {
+  STATE.crmView = view;
+  document.querySelectorAll('[data-cview]').forEach(el => el.classList.toggle('active', el.dataset.cview === view));
+  applyCrmViewLocal();
+}
+
+function toggleCrmSort(key) {
+  const st = STATE.crmSort || { key: '', dir: -1 };
+  if (st.key === key) st.dir = -st.dir;
+  else { st.key = key; st.dir = (key === 'date' || key === 'callbackDate') ? -1 : 1; }
+  STATE.crmSort = st;
+  applyCrmViewLocal();
+}
+
+function applyCrmViewLocal() {
+  const r = window._crmCache;
+  const kpiEl = document.getElementById('crm-kpi');
+  const bodyEl = document.getElementById('crm-body');
+  if (!r || !r.ok || !kpiEl || !bodyEl) return;
+
+  const f = STATE.crmFilter;
+  const q = String(f.search || '').trim().toLowerCase();
+  const mgr = f.manager && f.manager !== 'ALL' ? f.manager.toLowerCase() : '';
+  const src = f.source && f.source !== 'ALL' ? f.source.toLowerCase() : '';
+  const reg = f.region && f.region !== 'ALL' ? f.region.toLowerCase() : '';
+  const now = new Date();
+  const startTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const cutoffMs = f.period === 'today' ? startTodayMs
+    : f.period === '7d' ? (now.getTime() - 7 * 86400000)
+    : f.period === '30d' ? (now.getTime() - 30 * 86400000)
+    : 0;
+
+  const filtered = (r.items || []).filter(l => {
+    if (mgr && String(l.manager || '').toLowerCase() !== mgr) return false;
+    if (src && String(l.source || '').toLowerCase() !== src) return false;
+    if (reg && String(l.region || '').toLowerCase() !== reg) return false;
+    if (f.overdueOnly && !l.isOverdue) return false;
+    if (cutoffMs > 0) {
+      const ms = parseRuDateMs(l.date);
+      if (ms && ms < cutoffMs) return false;
+    }
+    if (q && (String(l.name || '') + ' ' + String(l.phone || '') + ' ' + String(l.product || '') + ' ' + String(l.comment || '') + ' ' + String(l.manager || '') + ' ' + String(l.region || '')).toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+
+  const total = filtered.length;
+  const converted = filtered.filter(x => x.stage === '✅ Заказ жасалды').length;
+  const convPct = total > 0 ? Math.round((converted / total) * 1000) / 10 : 0;
+  const overdue = filtered.filter(x => x.isOverdue).length;
+  const stale3d = filtered.filter(x => x.isStale).length;
+
+  kpiEl.innerHTML = `
+    <div class="kpi"><div class="lbl">Лидов по фильтру</div><div class="val">${total}</div></div>
+    <div class="kpi"><div class="lbl">Конверсия в заказ</div><div class="val" style="color:var(--green)">${convPct}% (${converted})</div></div>
+    <div class="kpi"><div class="lbl">Просроч. перезвоны</div><div class="val" style="color:var(--red)">${overdue}</div></div>
+    <div class="kpi"><div class="lbl">Зависли >3 дней</div><div class="val" style="color:var(--orange)">${stale3d}</div></div>`;
 
   if (STATE.crmView === 'kanban') {
-    main.innerHTML = filterBar + `<div class="kanban-board">${r.stages.map(st => {
-      const cards = r.columns[st] || [];
+    const columns = {};
+    (r.stages || []).forEach(st => { columns[st] = []; });
+    filtered.forEach(l => {
+      if (columns[l.stage] && columns[l.stage].length < 80) columns[l.stage].push(l);
+    });
+    bodyEl.innerHTML = `<div class="kanban-board">${(r.stages || []).map(st => {
+      const cards = columns[st] || [];
       return `<div class="kb-col" data-stage="${esc(st)}"
           ondragover="event.preventDefault();this.classList.add('drag-over')"
           ondragleave="this.classList.remove('drag-over')"
@@ -611,13 +845,32 @@ async function renderCrm(main) {
       </div>`;
     }).join('')}</div>`;
   } else {
-    main.innerHTML = filterBar + `<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Клиент</th><th>Телефон / Связь</th><th>Менеджер</th><th>Регион</th><th>Источник</th><th>Товар</th><th>Статус</th><th>Перезвон</th><th></th></tr></thead><tbody>
-      ${(r.items || []).map(l => `<tr onclick="openLeadDrawer(${l.row})" style="cursor:pointer">
+    const st = STATE.crmSort || { key: '', dir: -1 };
+    const sorted = sortList(filtered, st, {
+      date: l => parseRuDateMs(l.date),
+      name: l => l.name || '',
+      manager: l => l.manager || '',
+      region: l => l.region || '',
+      stage: l => l.stage || '',
+      callbackDate: l => parseRuDateMs(l.callbackDate)
+    });
+    bodyEl.innerHTML = `<div class="table-wrap"><table><thead><tr>
+      ${thSort('Дата', 'date', st, 'toggleCrmSort')}
+      ${thSort('Клиент', 'name', st, 'toggleCrmSort')}
+      <th>Телефон / Связь</th>
+      ${thSort('Менеджер', 'manager', st, 'toggleCrmSort')}
+      ${thSort('Регион', 'region', st, 'toggleCrmSort')}
+      <th>Источник</th><th>Товар</th>
+      ${thSort('Статус', 'stage', st, 'toggleCrmSort')}
+      ${thSort('Перезвон', 'callbackDate', st, 'toggleCrmSort')}
+      <th></th>
+    </tr></thead><tbody>
+      ${sorted.map(l => `<tr onclick="openLeadDrawer(${l.row})" style="cursor:pointer">
         <td>${esc(l.date)}</td><td><b>${esc(l.name||'—')}</b></td><td>${contactHtml(l.phone)}</td>
         <td>${esc(l.manager)}</td><td>${esc(l.region)}</td><td>${esc(l.source)}</td><td>${esc(l.product)}</td>
         <td>${statusPill(l.stage)} ${l.isOverdue?'<span class="badge" style="background:#FEE2E2;color:#991B1B">проср.</span>':''}</td><td>${esc(l.callbackDate)}</td>
         <td><button class="cbtn" onclick="event.stopPropagation();openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Заказ</button></td>
-      </tr>`).join('')}</tbody></table></div>`;
+      </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">По фильтру лидов нет</td></tr>'}</tbody></table></div>`;
   }
 }
 
@@ -710,5 +963,5 @@ async function saveLeadFromErp(editRow) {
     comment: document.getElementById('ld-cmt').value.trim()
   });
   alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
-  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['crm', 'orders']); closeDrawer(); renderCrm(document.getElementById('main-content'), true); }
 }
