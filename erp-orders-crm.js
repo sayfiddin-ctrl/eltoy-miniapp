@@ -688,15 +688,18 @@ function openLeadDrawer(row) {
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Интересующий товар<input id="ld-prod" class="inp" style="width:100%" value="${esc(l ? l.product : '')}"></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Комментарий<textarea id="ld-cmt" class="inp" style="width:100%;height:70px">${esc(l ? l.comment : '')}</textarea></label>
     <div style="display:flex;gap:8px">
-      <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(${isEdit ? 'true' : 'false'})">💾 Сохранить лид</button>
+      <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0})">💾 Сохранить лид</button>
       ${isEdit ? `<button class="btn btn-green" style="flex:1" onclick="openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Создать заказ из лида</button>` : ''}
     </div>
   `);
 }
 
-async function saveLeadFromErp(allowUpdate) {
+async function saveLeadFromErp(editRow) {
+  const isEdit = Number(editRow) >= 2;
   const r = await rpc('saveOrUpdateLead', STATE.uid, {
-    allowUpdate: Boolean(allowUpdate),
+    row: isEdit ? Number(editRow) : undefined,
+    allowUpdate: isEdit,
+    replaceFields: isEdit,
     name: document.getElementById('ld-name').value.trim(),
     phone: document.getElementById('ld-ph').value.trim(),
     region: document.getElementById('ld-reg').value.trim(),
