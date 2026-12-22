@@ -135,6 +135,7 @@ async function updateServiceStUi(row, sid, st) {
 async function renderB2B(main) {
   const r = await rpc('getB2BDocsInitData', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
+  window._b2bInit = r;
   const docs = r.recentDocs || r.docs || [];
   main.innerHTML = `
     <div class="toolbar"><h2 style="font-size:18px">📄 Счета юрлицам (B2B)</h2>
@@ -151,17 +152,57 @@ function openB2BCounterpartyDrawer() {
     <input id="bc-inn" class="inp" style="width:100%;margin-bottom:6px" placeholder="* ИНН (14 цифр)">
     <input id="bc-addr" class="inp" style="width:100%;margin-bottom:6px" placeholder="Юридический адрес">
     <input id="bc-bank" class="inp" style="width:100%;margin-bottom:10px" placeholder="Банк / р/с">
-    <button class="btn btn-primary" style="width:100%" onclick="rpc('saveB2BCounterparty',STATE.uid,{name:document.getElementById('bc-name').value,inn:document.getElementById('bc-inn').value,address:document.getElementById('bc-addr').value,bank:document.getElementById('bc-bank').value}).then(x=>{alert(x.message||'Готово');if(x.ok)closeDrawer();})">✅ Сохранить</button>`);
+    <button class="btn btn-primary" style="width:100%" onclick="rpc('saveB2BCounterparty',STATE.uid,{name:document.getElementById('bc-name').value.trim(),inn:document.getElementById('bc-inn').value.trim(),address:document.getElementById('bc-addr').value.trim(),bank:document.getElementById('bc-bank').value.trim()}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();renderB2B(document.getElementById('main-content'));}})">✅ Сохранить</button>`);
 }
 function openB2BDocDrawer() {
+  const init = window._b2bInit || {};
+  const cps = init.counterparties || [];
+  const our = (init.ourEntities && init.ourEntities.length) ? init.ourEntities : [{ code: 'OSOO', name: 'ОсОО Элтой Строй' }, { code: 'IP', name: 'ИП' }];
   openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новый B2B-документ</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
-    <select id="bd-type" class="inp" style="width:100%;margin-bottom:6px"><option>Счёт на оплату</option><option>Расходная накладная</option><option>Договор поставки</option></select>
-    <input id="bd-cp" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Контрагент (ОсОО / ИП)">
-    <input id="bd-inn" class="inp" style="width:100%;margin-bottom:6px" placeholder="ИНН">
-    <input id="bd-oid" class="inp" style="width:100%;margin-bottom:6px" placeholder="№ заказа (если есть)">
-    <textarea id="bd-desc" class="inp" style="width:100%;height:60px;margin-bottom:6px" placeholder="Позиции / описание"></textarea>
-    <input id="bd-amt" class="inp" type="number" style="width:100%;margin-bottom:10px" placeholder="* Сумма (сом)">
-    <button class="btn btn-green" style="width:100%" onclick="rpc('createB2BDocument',STATE.uid,{docType:document.getElementById('bd-type').value,counterpartyName:document.getElementById('bd-cp').value,inn:document.getElementById('bd-inn').value,orderId:document.getElementById('bd-oid').value,itemsText:document.getElementById('bd-desc').value,amount:Number(document.getElementById('bd-amt').value)||0}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Сформировать PDF</button>`);
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Тип документа
+      <select id="bd-type" class="inp" style="width:100%"><option>Счёт на оплату</option><option>Расходная накладная</option><option>Договор поставки</option></select>
+    </label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Наше юрлицо
+      <select id="bd-our" class="inp" style="width:100%">${our.map(e => `<option value="${esc(e.code || 'OSOO')}">${esc(e.name || e.shortName || e.code)}</option>`).join('')}</select>
+    </label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:4px">Контрагент (ОсОО / ИП) *
+      <select id="bd-cp" class="inp" style="width:100%">
+        ${cps.length ? cps.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (ИНН ${esc(c.inn || '—')})</option>`).join('') : '<option value="">— Сначала добавьте юрлицо —</option>'}
+      </select>
+    </label>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Если нужного контрагента нет в списке — сначала нажмите <b>➕ Юрлицо</b>.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Форма оплаты<select id="bd-pay" class="inp" style="width:100%"><option>Безнал по р/с (ЕНД 2%)</option><option>Наличные</option><option>Перевод</option></select></label>
+      <label style="font-size:11.5px;font-weight:700">№ заказа (необяз.)<input id="bd-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Позиция / наименование товара *<textarea id="bd-desc" class="inp" style="width:100%;height:56px" placeholder="Например: Бетономешалка 220л"></textarea></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Кол-во *<input id="bd-qty" class="inp" type="number" min="1" value="1" style="width:100%"></label>
+      <label style="font-size:11.5px;font-weight:700">Цена за шт (сом) *<input id="bd-amt" class="inp" type="number" min="0" style="width:100%" placeholder="0"></label>
+    </div>
+    <label style="display:block;font-size:11.5px;margin-bottom:10px">Комментарий<input id="bd-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-green" style="width:100%" onclick="submitB2BDocUi()">✅ Сформировать PDF</button>`);
+}
+async function submitB2BDocUi() {
+  const cpId = document.getElementById('bd-cp').value;
+  const desc = document.getElementById('bd-desc').value.trim();
+  const qty = Math.max(1, Number(document.getElementById('bd-qty').value) || 1);
+  const price = Math.max(0, Number(document.getElementById('bd-amt').value) || 0);
+  if (!cpId) { alert('Выберите контрагента (или сначала добавьте через «➕ Юрлицо»).'); return; }
+  if (!desc || price <= 0) { alert('Укажите позицию и цену больше 0.'); return; }
+  const r = await rpc('createB2BDocument', STATE.uid, {
+    direction: 'Исходящий (Продажа)',
+    docType: document.getElementById('bd-type').value,
+    ourEntityCode: document.getElementById('bd-our').value,
+    counterpartyId: cpId,
+    orderId: document.getElementById('bd-oid').value.trim(),
+    payForm: document.getElementById('bd-pay').value,
+    withStamp: true,
+    comment: document.getElementById('bd-cmt').value.trim(),
+    items: [{ name: desc, unit: 'шт', qty, price }]
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
 // 5. ОТЧЁТЫ ОТДЕЛА ПРОДАЖ (ОП)
@@ -211,7 +252,12 @@ async function renderPurchase(main) {
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Тип</th><th>Позиция</th><th>Кол-во</th><th>Регион</th><th>Срочность</th><th>Ответственный</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${(r.items||[]).map(x=>`<tr style="${x.overdue?'background:#FEF2F2':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.type)}</td><td>${esc(x.item)}</td><td><b>${x.qty}</b></td><td>${esc(x.region)}</td><td>${esc(x.urgency)}</td><td>${esc(x.responsible)} (${x.rank})</td><td>${statusPill(x.status)}</td>
-    <td><button class="cbtn" onclick="rpc('updatePurchaseRequestStatus',STATE.uid,{reqId:'${x.id}',status:'Взята в работу'}).then(()=>refreshCurrentPage())">В работу</button> <button class="cbtn" onclick="rpc('updatePurchaseRequestStatus',STATE.uid,{reqId:'${x.id}',status:'Заказано'}).then(()=>refreshCurrentPage())">Заказано</button> <button class="cbtn" onclick="rpc('updatePurchaseRequestStatus',STATE.uid,{reqId:'${x.id}',status:'Закрыта'}).then(()=>refreshCurrentPage())">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`;
+    <td><button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Взята в работу')">В работу</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Заказано')">Заказано</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Закрыта')">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+async function updatePurchaseStUi(reqIdVal, status) {
+  const x = await rpc('updatePurchaseRequestStatus', STATE.uid, { reqId: reqIdVal, status });
+  if (!x || !x.ok) { alert((x && x.message) || 'Ошибка обновления статуса'); return; }
+  refreshCurrentPage();
 }
 function openNewPurchaseDrawer() {
   openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новая заявка на закуп</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
@@ -219,9 +265,9 @@ function openNewPurchaseDrawer() {
     <input id="prq-item" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Что нужно купить">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
       <input id="prq-qty" class="inp" type="number" min="1" value="1" placeholder="Кол-во">
-      <select id="prq-urg" class="inp"><option>Обычная (4 ч)</option><option>Срочная (1 ч)</option></select>
+      <select id="prq-urg" class="inp"><option value="Обычная">Обычная (4 ч)</option><option value="Срочная">Срочная (1 ч)</option></select>
     </div>
-    <select id="prq-reg" class="inp" style="width:100%;margin-bottom:6px"><option>Бишкек</option><option>Ош</option></select>
+    <select id="prq-br" class="inp" style="width:100%;margin-bottom:6px"><option>Бишкек — Склад №1</option><option>Бишкек — Магазин №1</option><option>Ош — Склад №2</option></select>
     <textarea id="prq-cmt" class="inp" style="width:100%;height:60px;margin-bottom:10px" placeholder="Комментарий / ориентир цены"></textarea>
-    <button class="btn btn-green" style="width:100%" onclick="rpc('createPurchaseRequest',STATE.uid,{type:document.getElementById('prq-type').value,item:document.getElementById('prq-item').value,qty:Number(document.getElementById('prq-qty').value)||1,urgency:document.getElementById('prq-urg').value,region:document.getElementById('prq-reg').value,comment:document.getElementById('prq-cmt').value}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Отправить заявку</button>`);
+    <button class="btn btn-green" style="width:100%" onclick="rpc('createPurchaseRequest',STATE.uid,{clientReqId:reqId('prq'),type:document.getElementById('prq-type').value,item:document.getElementById('prq-item').value.trim(),qty:Number(document.getElementById('prq-qty').value)||1,urgency:document.getElementById('prq-urg').value,branch:document.getElementById('prq-br').value,comment:document.getElementById('prq-cmt').value.trim()}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Отправить заявку</button>`);
 }
