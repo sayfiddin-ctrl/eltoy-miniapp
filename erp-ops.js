@@ -3,35 +3,164 @@
  * Сервисный центр, Документы B2B, Отчёты ОП и Заявки на закуп.
  */
 
-// 1. ЛОГИСТИКА И ВЫКУПЫ
+// 1. ЛОГИСТИКА И ВЫКУПЫ (С КОНТУРОМ «ВЫКУПЫ У ЛОГИСТОВ» v5.5)
 async function renderLogistics(main) {
-  const r = await rpc('getLogisticsData', STATE.uid);
+  const [r, cod] = await Promise.all([
+    rpc('getLogisticsData', STATE.uid),
+    rpc('getLogistCodOverviewV55', STATE.uid).catch(() => ({ ok: false }))
+  ]);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
+  window._logistCodCacheV55 = (cod && cod.ok) ? cod : null;
   const toShip = r.toShip || [];
   const active = r.activeShipments || [];
   const codTotal = active.reduce((s, x) => s + (Number(x.debt) || 0), 0);
+  const codOnHand = (cod && cod.ok) ? Number(cod.totalOnHand || 0) : 0;
+  const codPendList = (cod && cod.ok && cod.pendingHandovers) || [];
+  const codLogists = (cod && cod.ok && cod.logists) || [];
+  const codRecent = (cod && cod.ok && cod.recent) || [];
+
+  const codBlockHtml = (cod && cod.ok) ? `
+    <div class="card" style="border-color:${codOnHand > 0 ? '#F59E0B' : '#CBD5E1'};background:${codOnHand > 0 ? '#FFFBEB' : '#FFFFFF'}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0">💼 Выкупы у логистов (на руках: <span style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} сом</span>)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn" onclick="openLogistPickupDrawer()">➕ Зафиксировать выкуп</button>
+          <button class="btn btn-green" onclick="openLogistHandoverDrawer()">💵 Сдать в кассу</button>
+          <button class="btn" onclick="openLogistDeductionDrawer()">🛣 Дорога / Взаимозачёт</button>
+          <button class="btn" onclick="submitLogistExplanationUi()">📝 Объяснение (20:00)</button>
+        </div>
+      </div>
+      ${codPendList.length ? `<div style="background:#FFFFFF;border:1px solid #F59E0B;border-radius:8px;padding:8px 10px;margin-bottom:8px">
+        <b style="display:block;margin-bottom:4px">⏳ Заявки на сдачу выкупа кассиру (ВЛ-*): ${codPendList.length}</b>
+        ${codPendList.map(p => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #FEF3C7">
+          <div style="font-size:12px"><b>${esc(p.id)}</b> • <b>${esc(p.logistFio)}</b> → <b>${fmt(p.amount)} сом</b> в <b>${esc(p.wallet)}</b> ${p.orderId ? `(${esc(p.orderId)})` : ''} ${p.photoUrl ? `<a href="${esc(p.photoUrl)}" target="_blank" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Чек</a>` : ''}</div>
+          ${p.canApprove ? `<div style="display:flex;gap:4px">
+            <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','approve')">✅ Принять → в Кассу</button>
+            <button class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','reject')">❌ Не поступило</button>
+          </div>` : `<span style="font-size:11px;color:#92400E">Ждёт кассира</span>`}
+        </div>`).join('')}
+      </div>` : ''}
+      ${codLogists.length ? `<div class="table-wrap" style="max-height:28vh;margin-bottom:8px"><table><thead><tr><th>Логист</th><th>Собрано</th><th>Сдано</th><th>Доставка / Взаимозачёт</th><th>Ждёт кассира</th><th>На руках</th><th>20:00</th></tr></thead><tbody>
+        ${codLogists.map(l => `<tr style="${l.balanceOnHand>0?'background:#FEF2F2':''}">
+          <td><b>${esc(l.fio)}</b></td><td>${fmt(l.collected)}</td><td>${fmt(l.handedOver)}</td>
+          <td>${fmt((l.deliveryDeducted||0)+(l.taxiOffset||0))}</td><td>${fmt(l.pendingHandover)}</td>
+          <td style="font-weight:900;color:${l.balanceOnHand>0?'var(--red)':'var(--green)'}">${fmt(l.balanceOnHand)} сом</td>
+          <td style="font-size:11px">${l.balanceOnHand<=0?'🟢 чисто':(l.hasExplanationToday?'📝 объяснил':'🔴 нет объясн.')}</td>
+        </tr>`).join('')}
+      </tbody></table></div>` : `<div style="font-size:12px;color:var(--muted);margin-bottom:6px">На руках у логистов 0 сом — все выкупы сданы или ещё не фиксировались.</div>`}
+      ${codRecent.length ? `<details style="font-size:11.5px"><summary style="cursor:pointer;font-weight:700;color:var(--muted)">История операций ВЛ-* (${codRecent.length})</summary>
+        <div class="table-wrap" style="max-height:24vh;margin-top:6px"><table><thead><tr><th>ID</th><th>Дата</th><th>Логист</th><th>Тип</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th>Комментарий</th></tr></thead><tbody>
+          ${codRecent.slice(0,25).map(x=>`<tr><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.logistFio)}</td><td>${esc(x.type)}</td><td>${esc(x.orderId||'—')}</td><td><b>${fmt(x.amount)}</b></td><td>${esc(x.status)}</td><td style="max-width:220px">${esc(x.comment)}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}
+    </div>` : '';
+
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">🚚 Доставка и выкупы</h2></div>
+    <div class="toolbar"><h2 style="font-size:18px">🚚 Доставка и выкупы</h2><button class="btn" onclick="renderLogistics(document.getElementById('main-content'))">↻ Обновить</button></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">К отгрузке</div><div class="val" style="color:var(--orange)">${toShip.length}</div></div>
       <div class="kpi"><div class="lbl">Активные рейсы</div><div class="val" style="color:var(--blue)">${active.length}</div></div>
       <div class="kpi"><div class="lbl">Выкуп в пути / на руках</div><div class="val" style="color:var(--red)">${fmt(codTotal)} сом</div></div>
+      <div class="kpi"><div class="lbl">Выкупы у логистов (на руках)</div><div class="val" style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} сом</div></div>
     </div>
+    ${codBlockHtml}
     <div class="card"><h3 style="margin-bottom:8px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
       <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действие</th></tr></thead><tbody>
         ${toShip.map(o => `<tr><td><b>${esc(o.orderId || o.id)}</b></td><td><b>${esc(o.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(o.address || o.region || '')}</span></td><td>${esc(o.product)}</td><td>${fmt(o.amount || o.sum)}</td><td style="color:${(o.debt||0)>0?'var(--red)':'var(--green)'};font-weight:700">${fmt(o.debt||0)}</td>
-          <td><button class="btn btn-primary" style="padding:4px 8px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
+          <td><button class="btn btn-primary" style="padding:4px 8px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',branch:'${esc(o.branch||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
       </tbody></table></div>
     </div>
     <div class="card"><h3 style="margin-bottom:8px">🛣 Активные рейсы и выкупы (${active.length})</h3>
       <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
-        ${active.map(s => `<tr><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver)}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||0)}</td>
+        ${active.map(s => `<tr><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||s.codAmount||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||s.codAmount||0)}</td>
           <td style="white-space:nowrap">
             <button class="cbtn" style="color:#0D8A56" onclick="deliverFromLogUi('${esc(s.orderId)}')">✅ Доставлен</button>
             <button class="cbtn" style="color:#DC2626" onclick="returnFromLogUi('${esc(s.orderId)}')">↩️ Возврат</button>
           </td></tr>`).join('') || '<tr><td colspan="6">Активных рейсов нет</td></tr>'}
       </tbody></table></div>
     </div>`;
+}
+
+function openLogistPickupDrawer() {
+  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>➕ Выкуп на руки логисту</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (если есть)<input id="lp-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма (сом) *<input id="lp-amt" class="inp" type="number" min="1" style="width:100%"></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">От кого (таксист/клиент)<input id="lp-car" class="inp" style="width:100%"></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:10px">Комментарий<input id="lp-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="submitLogistPickupUi()">✅ Зафиксировать выкуп</button>`);
+}
+async function submitLogistPickupUi() {
+  const r = await rpc('recordLogistCodPickupV55', STATE.uid, {
+    clientReqId: reqId('v55pk'),
+    orderId: document.getElementById('lp-oid').value.trim(),
+    amount: Number(document.getElementById('lp-amt').value) || 0,
+    carrier: document.getElementById('lp-car').value.trim(),
+    comment: document.getElementById('lp-cmt').value.trim()
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies']); closeDrawer(); refreshCurrentPage(); }
+}
+
+function openLogistHandoverDrawer() {
+  const cod = window._logistCodCacheV55 || {};
+  const wallets = cod.wallets || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош'];
+  const avail = (cod.myBalance && cod.myBalance.availableForHandover) || '';
+  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>💵 Сдача выкупа кассиру</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма сдачи (сом) *<input id="lh-amt" class="inp" type="number" min="1" style="width:100%" value="${avail || ''}"></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Кошелёк / Касса получателя *<select id="lh-wal" class="inp" style="width:100%">${wallets.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (необяз.)<input id="lh-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:6px">Фото чека (необяз.)<input id="lh-file" type="file" accept="image/*" style="width:100%"></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:10px">Комментарий<input id="lh-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-green" style="width:100%" onclick="submitLogistHandoverUi()">⏳ Отправить кассиру на подтверждение</button>`);
+}
+async function submitLogistHandoverUi() {
+  const receiptBase64 = (typeof fileToBase64 === 'function') ? await fileToBase64('lh-file') : '';
+  const r = await rpc('submitLogistCodHandoverV55', STATE.uid, {
+    clientReqId: reqId('v55ho'),
+    amount: Number(document.getElementById('lh-amt').value) || 0,
+    wallet: document.getElementById('lh-wal').value,
+    orderId: document.getElementById('lh-oid').value.trim(),
+    comment: document.getElementById('lh-cmt').value.trim(),
+    receiptBase64
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies']); closeDrawer(); refreshCurrentPage(); }
+}
+
+function openLogistDeductionDrawer() {
+  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>🛣 Доставка из выкупа / Взаимозачёт</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <div style="font-size:11.5px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:7px;padding:7px 9px;margin-bottom:8px">🛡 Работает защита от двойного удержания: система не даст списать доставку по одному заказу дважды. Баланс кассы не сбивается (зеркальная проводка).</div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Тип зачёта<select id="ldd-mode" class="inp" style="width:100%"><option value="DELIVERY">Оплата доставки из выкупа</option><option value="TAXI_OFFSET">Взаимозачёт с таксистом</option></select></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (для защиты от дубля)<input id="ldd-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма (сом) *<input id="ldd-amt" class="inp" type="number" min="1" style="width:100%"></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Таксист / служба<input id="ldd-car" class="inp" style="width:100%"></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:10px">Комментарий<input id="ldd-cmt" class="inp" style="width:100%"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="submitLogistDeductionUi()">✅ Зачесть доставку</button>`);
+}
+async function submitLogistDeductionUi() {
+  const r = await rpc('recordLogistCodDeliveryDeductionV55', STATE.uid, {
+    clientReqId: reqId('v55dd'),
+    mode: document.getElementById('ldd-mode').value,
+    orderId: document.getElementById('ldd-oid').value.trim(),
+    amount: Number(document.getElementById('ldd-amt').value) || 0,
+    carrier: document.getElementById('ldd-car').value.trim(),
+    comment: document.getElementById('ldd-cmt').value.trim()
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies', 'cash', 'orders']); closeDrawer(); refreshCurrentPage(); }
+}
+
+async function respondLogistCodUi(docId, action) {
+  const r = await rpc('respondLogistCodHandoverV55', STATE.uid, docId, action, '');
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies', 'cash', 'orders']); refreshCurrentPage(); }
+}
+
+async function submitLogistExplanationUi() {
+  const text = prompt('Краткое объяснение, почему выкуп ещё не сдан в кассу (уйдёт собственникам):');
+  if (!text) return;
+  const r = await rpc('submitLogistCodExplanationV55', STATE.uid, { comment: text });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies']); refreshCurrentPage(); }
 }
 async function deliverFromLogUi(oid) {
   const r = await rpc('saveDeliveryStatusFromOrderCard', STATE.uid, { orderId: oid, status: 'Доставлен', comment: 'Отмечено через Web ERP' });
