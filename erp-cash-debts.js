@@ -22,7 +22,7 @@ async function renderCash(main, append=false) {
 
   main.innerHTML = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">💰 Касса и банк (ДДС)</h2>
+      <h2 style="font-size:18px;margin-right:6px">💰 Касса и банки (ДДС)</h2>
       <button class="btn btn-green" onclick="openCashInputDrawer('Приход')">➕ Приход</button>
       <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
       <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
@@ -93,7 +93,12 @@ async function openCashInputDrawer(mode, prefill) {
     openDrawer('<div style="padding:20px">⏳ Загружаем справочники Кассы...</div>');
     try { lookup = await rpc('getCashLookupData', STATE.uid); if (lookup && lookup.ok) window._cashLookupCache = lookup; } catch (e) { lookup = null; }
   }
-  const wallets = (lookup && lookup.wallets) || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'AB Business', 'Мадал (МБанк)'];
+  const wallets = (lookup && lookup.wallets) || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош', 'AB Business', 'Мадал (МБанк)'];
+  const incomeWallets = (STATE.dicts && STATE.dicts.wallets && STATE.dicts.wallets.length) ? STATE.dicts.wallets : wallets;
+  const ownWallets = (STATE.dicts && STATE.dicts.ownWallets && STATE.dicts.ownWallets.length) ? STATE.dicts.ownWallets : wallets;
+  const allWallets = (STATE.dicts && STATE.dicts.allWallets && STATE.dicts.allWallets.length) ? STATE.dicts.allWallets : wallets;
+  const activeWallets = mode === 'Приход' ? incomeWallets : ownWallets;
+  const defaultToWallet = allWallets.find(w => w !== ownWallets[0]) || allWallets[0] || '';
   const incArts = (STATE.dicts && STATE.dicts.incomeArticles) || ['Оплата заказа', 'Задаток по заказу', 'Возврат долга клиента', 'От курьерской службы', 'Возврат подотчёта', 'Возврат с личного счёта', 'Прочие поступления'];
   const expArts = (STATE.dicts && STATE.dicts.expenseArticles) || ['Оплата поставщику', 'Закуп товара', 'ЗП и Аванс', 'Погашение долга по ЗП (до 01.12)', 'Бонус / Мотивация', 'Реклама и маркетинг', 'Комиссия банка', 'Логистика и доставка', 'ГСМ и Авто', 'Аренда', 'Хоз. расходы и офис', 'Связь и ПО', 'Подотчёт', 'Возврат покупателю', 'Прочие расходы'];
   const orders = (lookup && lookup.orders) || [];
@@ -110,11 +115,11 @@ async function openCashInputDrawer(mode, prefill) {
     </div>
     <datalist id="cash-cp-dl">${dlOpts}</datalist>
     ${mode === 'Перевод' ? `
-      <label style="display:block;margin-bottom:8px;font-weight:700">Откуда<select id="ci-wfrom" class="inp" style="width:100%">${wallets.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
-      <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${wallets.map((w,i) => `<option${i===1?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label style="display:block;margin-bottom:8px;font-weight:700">Откуда<select id="ci-wfrom" class="inp" style="width:100%">${ownWallets.map(w => `<option${w===pf.walletFrom?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${allWallets.map(w => `<option${(pf.walletTo ? w===pf.walletTo : w===defaultToWallet)?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
     ` : `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%">${wallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%">${activeWallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
         <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
       </div>
       <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Контрагент / № Заказа / Сотрудник *
@@ -281,7 +286,7 @@ async function stornoCashErp(row) {
 
 // --- ДЕБИТОРСКАЯ ЗАДОЛЖЕННОСТЬ (2 ВКЛАДКИ: КРЗ-* + ТЕКУЩИЕ ДОЛГИ ЗАКАЗОВ) ---
 async function renderOldDebts(main) {
-  const tabBar = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📜 Дебиторская задолженность</h2>
+  const tabBar = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📜 Долги клиентов (Дебиторка)</h2>
     <button class="chip ${STATE.debtsTab==='old'?'active':''}" onclick="STATE.debtsTab='old';refreshCurrentPage()">📜 Старые долги (КРЗ-*)</button>
     <button class="chip ${STATE.debtsTab==='orders'?'active':''}" onclick="STATE.debtsTab='orders';refreshCurrentPage()">📋 Текущие долги заказов</button>
   </div>`;
@@ -311,7 +316,7 @@ async function renderSuppliers(main) {
   const r = await rpc('getErpRegistryData', STATE.uid, 'suppliers', {});
   if (!r.ok) { main.innerHTML = `<div class="card">${esc(r.message)}</div>`; return; }
   window._lastAlasaRows = (r.rows || []).map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">📒 Кредиторская задолженность («Аласа бересе»)</h2>
+  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">📒 Аласа бересе (Кредиторка)</h2>
     <button class="btn" onclick="exportCsv('alasa.csv',['Поставщик','Нач $','Нач сом','Приход $','Приход сом','Начислено','Оплачено','Долг сом','Статус'],window._lastAlasaRows)">⬇️ CSV</button></div>
     <div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${(r.rows||[]).map(x=>{
