@@ -268,8 +268,9 @@ async function refreshCurrentPage() {
 }
 
 async function openGlobalSearch(q) {
-  if (!q.trim()) return;
-  openOrderDrawer(q.trim());
+  const trimmed = String(q || '').trim();
+  if (!trimmed) { const el = document.getElementById('global-search'); if (el) el.focus(); return; }
+  openOrderDrawer(trimmed);
 }
 
 async function boot() {
