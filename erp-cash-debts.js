@@ -48,12 +48,14 @@ async function renderCash(main, append=false) {
       </div>`).join('')}</div>`:''}
     ${(missZ.missingDays||[]).length?`<div class="card" style="background:#FEF9C3"><b>⚠️ Пропущенные Z-отчёты:</b> ${missZ.missingDays.map(d=>`${d.dateIso} (${(d.wallets||[]).join(', ')})`).join(' • ')} <button class="btn" style="margin-left:8px;padding:3px 8px" onclick="openZReportDrawer('${esc((missZ.missingDays[0]||{}).dateIso||'')}')">Закрыть</button></div>`:''}
     <div class="toolbar">
-      <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:200px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
-      <select id="cf-wal" class="inp"><option value="">Все кошельки</option>${(hist.wallets||[]).map(w=>`<option value="${esc(w)}"${w===cf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select>
-      <select id="cf-type" class="inp"><option value="">Все типы</option><option value="Приход"${cf.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${cf.type==='Расход'?' selected':''}>Расход</option><option value="СТОП"${cf.type==='СТОП'?' selected':''}>СТОП</option></select>
-      <input id="cf-from" class="inp" type="date" value="${esc(cf.dateFrom)}">
-      <input id="cf-to" class="inp" type="date" value="${esc(cf.dateTo)}">
-      <button class="btn btn-primary" onclick="applyCashFilterErp()">Найти</button>
+      <div style="display:inline-flex;gap:4px;align-items:center">
+        <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:200px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
+        <button type="button" class="btn btn-primary" onclick="applyCashFilterErp()">🔍 Найти</button>
+      </div>
+      <select id="cf-wal" class="inp" onchange="applyCashFilterErp()"><option value="">Все кошельки</option>${(hist.wallets||[]).map(w=>`<option value="${esc(w)}"${w===cf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select>
+      <select id="cf-type" class="inp" onchange="applyCashFilterErp()"><option value="">Все типы</option><option value="Приход"${cf.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${cf.type==='Расход'?' selected':''}>Расход</option><option value="СТОП"${cf.type==='СТОП'?' selected':''}>СТОП</option></select>
+      <input id="cf-from" class="inp" type="date" value="${esc(cf.dateFrom)}" onchange="applyCashFilterErp()">
+      <input id="cf-to" class="inp" type="date" value="${esc(cf.dateTo)}" onchange="applyCashFilterErp()">
       <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.cashItems.length} из ${hist.total}</span>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
