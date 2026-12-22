@@ -23,7 +23,7 @@ async function ensureCatalogCache() {
 async function renderOrders(main) {
   const canCustomStage = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isShopManager));
   const modeBar = `<div class="toolbar">
-    <h2 style="font-size:18px;margin-right:6px">📋 Заказы покупателей</h2>
+    <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
     <button class="chip ${STATE.ordersView==='kanban'?'active':''}" onclick="STATE.ordersView='kanban';refreshCurrentPage()">🧩 Канбан</button>
     <button class="chip ${STATE.ordersView==='table'?'active':''}" onclick="STATE.ordersView='table';refreshCurrentPage()">📊 Таблица</button>
     <input id="ord-q" class="inp" value="${esc(STATE.ordersFilter.search)}" placeholder="Поиск..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;refreshCurrentPage()}">
@@ -516,10 +516,10 @@ async function renderCrm(main) {
 
   const filterBar = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">👥 CRM и лиды</h2>
+      <h2 style="font-size:18px;margin-right:6px">👥 Клиенты и заявки (CRM)</h2>
       <button class="chip ${STATE.crmView==='kanban'?'active':''}" onclick="STATE.crmView='kanban';refreshCurrentPage()">🧩 Канбан</button>
       <button class="chip ${STATE.crmView==='table'?'active':''}" onclick="STATE.crmView='table';refreshCurrentPage()">📊 Таблица</button>
-      <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новый лид</button>
+      <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
     </div>
     <div class="toolbar">
       <input class="inp" value="${esc(f.search)}" placeholder="Поиск..." style="width:150px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;refreshCurrentPage()}">
