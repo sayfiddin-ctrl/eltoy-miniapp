@@ -93,12 +93,14 @@ async function renderStock(main, appendJournal=false) {
     const canEdit = Boolean(r.canAdminEdit);
     main.innerHTML = tabsHtml + `
       <div class="toolbar">
-        <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
-        <select id="sf-br" class="inp"><option value="">Все точки</option>${(r.branches||[]).map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
-        <select id="sf-op" class="inp"><option value="">Все операции</option>${(r.opTypes||[]).map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
-        <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}">
-        <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}">
-        <button class="btn btn-primary" onclick="applyStockFilterErp()">Найти</button>
+        <div style="display:inline-flex;gap:4px;align-items:center">
+          <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
+          <button type="button" class="btn btn-primary" onclick="applyStockFilterErp()">🔍 Найти</button>
+        </div>
+        <select id="sf-br" class="inp" onchange="applyStockFilterErp()"><option value="">Все точки</option>${(r.branches||[]).map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <select id="sf-op" class="inp" onchange="applyStockFilterErp()"><option value="">Все операции</option>${(r.opTypes||[]).map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}" onchange="applyStockFilterErp()">
+        <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}" onchange="applyStockFilterErp()">
         <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.stockJournalItems.length} из ${r.total}</span>
       </div>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
@@ -140,7 +142,10 @@ async function renderStock(main, appendJournal=false) {
       <button class="chip ${br==='osh'?'active':''}" onclick="STATE.stockBranch='osh';localStorage.setItem('ERP_STOCK_BR','osh');refreshCurrentPage()">🏔 Ош</button>
       <button class="chip ${STATE.stockOnlyMinus?'active':''}" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;refreshCurrentPage()">📉 Минусы (${sm.minusCount})</button>
       <button class="chip ${STATE.stockOnlyLow?'active':''}" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;refreshCurrentPage()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
-      <input class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;refreshCurrentPage()}">
+      <div style="display:inline-flex;gap:4px;align-items:center">
+        <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;refreshCurrentPage()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;refreshCurrentPage()">🔍 Найти</button>
+      </div>
       <button class="btn" onclick="window._stockOvCache=null;refreshCurrentPage()">↻ Обновить</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Код / Штрихкод</th><th>Маг №1</th><th>Скл №1</th><th>Ош</th><th>Итого</th><th>Себест.</th><th>Мин / Макс</th><th>Статус</th><th>Печать</th></tr></thead><tbody>
@@ -455,7 +460,10 @@ async function renderInventory(main, forceReload=true) {
         <option${inv.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option>
         <option${inv.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option>
       </select>
-      <input class="inp" value="${esc(inv.q)}" placeholder="Поиск / код / EAN..." oninput="STATE.inv.q=this.value" onkeydown="if(event.key==='Enter')renderInventory(document.getElementById('main-content'),false)">
+      <div style="display:inline-flex;gap:4px;align-items:center">
+        <input id="inv-q" class="inp" value="${esc(inv.q)}" placeholder="Поиск / код / EAN..." oninput="STATE.inv.q=this.value" onkeydown="if(event.key==='Enter')renderInventory(document.getElementById('main-content'),false)">
+        <button type="button" class="btn btn-primary" onclick="STATE.inv.q=document.getElementById('inv-q').value;renderInventory(document.getElementById('main-content'),false)">🔍 Найти</button>
+      </div>
       <button class="chip ${inv.filter==='nz'?'active':''}" onclick="STATE.inv.filter='nz';renderInventory(document.getElementById('main-content'),false)">Остаток ≠ 0</button>
       <button class="chip ${inv.filter==='all'?'active':''}" onclick="STATE.inv.filter='all';renderInventory(document.getElementById('main-content'),false)">Все</button>
       <button class="chip ${inv.filter==='cnt'?'active':''}" onclick="STATE.inv.filter='cnt';renderInventory(document.getElementById('main-content'),false)">Введённые</button>
