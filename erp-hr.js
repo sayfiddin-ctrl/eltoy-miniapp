@@ -234,33 +234,37 @@ async function renderAnomaliesReview(main, forceReload = false) {
   }
   const r = window._anomaliesCacheV55;
   const c = r.counts || {};
-  const cats = [...new Set((r.items || []).map(x => x.category))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const allPool = (r.items || []).concat(r.resolvedItems || []);
+  const cats = [...new Set(allPool.map(x => x.category))].sort((a, b) => a.localeCompare(b, 'ru'));
   const curCat = STATE.anomaliesCat || 'ALL';
   const curSev = STATE.anomaliesSev || 'ALL';
   const curQ = STATE.anomaliesQ || '';
+  const showRes = Boolean(STATE.anomaliesShowResolved);
 
   main.innerHTML = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">⚠️ Требуют разбора</h2>
+      <h2 style="font-size:18px;margin-right:6px">⚠️ Пульт решений — Требуют разбора</h2>
       <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
       <button class="btn" onclick="renderAnomaliesReview(document.getElementById('main-content'), true)">↻ Перепроверить</button>
     </div>
     <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Всего найдено</div><div class="val">${c.total || 0}</div></div>
+      <div class="kpi"><div class="lbl">Всего к разбору</div><div class="val">${c.total || 0}</div></div>
       <div class="kpi"><div class="lbl">Критичные (🔴)</div><div class="val" style="color:var(--red)">${c.crit || 0}</div></div>
-      <div class="kpi"><div class="lbl">Предупреждения (🟡)</div><div class="val" style="color:var(--orange)">${c.warn || 0}</div></div>
+      <div class="kpi"><div class="lbl">Внимание (🟡)</div><div class="val" style="color:var(--orange)">${c.warn || 0}</div></div>
+      <div class="kpi"><div class="lbl">Разобрано (✅)</div><div class="val" style="color:var(--green)">${c.resolvedCount || 0}</div></div>
     </div>
     <div class="toolbar">
       <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:220px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
       <select class="inp" onchange="STATE.anomaliesSev=this.value;applyAnomaliesFilterLocal()">
         <option value="ALL"${curSev==='ALL'?' selected':''}>Любая важность</option>
         <option value="CRIT"${curSev==='CRIT'?' selected':''}>🔴 Критичные</option>
-        <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Предупреждения</option>
+        <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Внимание</option>
       </select>
       <select class="inp" onchange="STATE.anomaliesCat=this.value;applyAnomaliesFilterLocal()">
         <option value="ALL"${curCat==='ALL'?' selected':''}>Все категории</option>
         ${cats.map(cat => `<option value="${esc(cat)}"${curCat===cat?' selected':''}>${esc(cat)}</option>`).join('')}
       </select>
+      <button class="chip ${showRes?'active':''}" id="ano-show-res-btn" onclick="STATE.anomaliesShowResolved=!STATE.anomaliesShowResolved;this.classList.toggle('active',STATE.anomaliesShowResolved);applyAnomaliesFilterLocal()">✅ Показать разобранные (${c.resolvedCount || 0})</button>
     </div>
     <div id="ano-wrap"></div>`;
   applyAnomaliesFilterLocal();
@@ -273,35 +277,205 @@ function applyAnomaliesFilterLocal() {
   const q = String(STATE.anomaliesQ || '').trim().toLowerCase();
   const sev = STATE.anomaliesSev || 'ALL';
   const cat = STATE.anomaliesCat || 'ALL';
-  const filtered = (r.items || []).filter(it => {
+  const showRes = Boolean(STATE.anomaliesShowResolved);
+  const src = showRes ? (r.items || []).concat(r.resolvedItems || []) : (r.items || []);
+  const filtered = src.filter(it => {
     if (sev !== 'ALL' && it.severity !== sev) return false;
     if (cat !== 'ALL' && it.category !== cat) return false;
-    if (q && (String(it.title||'') + ' ' + String(it.detail||'') + ' ' + String(it.category||'') + ' ' + String(it.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
+    if (q && (String(it.title||'') + ' ' + String(it.detail||'') + ' ' + String(it.suggestion||'') + ' ' + String(it.category||'') + ' ' + String(it.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
     return true;
   });
 
-  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Уровень</th><th>Категория</th><th>Объект</th><th>Суть проблемы</th><th>Сумма</th><th>Дата</th><th>Действия</th></tr></thead><tbody>
-    ${filtered.map(it => `<tr style="${it.severity==='CRIT'?'background:#FEF2F2':''}">
-      <td>${it.severity === 'CRIT' ? '<span class="st-pill st-red">🔴 Крит</span>' : '<span class="st-pill st-prepay">🟡 Внимание</span>'}</td>
-      <td><b>${esc(it.category)}</b></td>
-      <td><b>${esc(it.title)}</b></td>
-      <td style="max-width:340px;font-size:12px">${esc(it.detail)}</td>
-      <td style="white-space:nowrap;font-weight:800">${it.amount ? fmt(it.amount) : '—'}</td>
-      <td style="white-space:nowrap">${esc(it.date || '')}</td>
-      <td style="white-space:nowrap">
-        ${it.orderId ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:11px" onclick="openOrderDrawer('${esc(it.orderId)}')">✏️ Открыть заказ</button>` : ''}
-        ${it.canReopenDeposit ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
-        ${it.code === 'LOGIST_COD_UNSETTLED' ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
-      </td>
-    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--green);padding:20px;font-weight:700">🟢 По выбранным фильтрам проблем нет!</td></tr>'}
+  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Уровень</th><th>Категория / Объект</th><th>Суть и рекомендация</th><th>Сумма</th><th>Дата</th><th>Решения</th></tr></thead><tbody>
+    ${filtered.map(it => {
+      const rowBg = it.resolved ? 'background:#F0FDF4;opacity:.88' : (it.severity==='CRIT'?'background:#FEF2F2':'');
+      const badge = it.resolved
+        ? '<span class="st-pill st-paid">✅ Разобрано</span>'
+        : (it.severity === 'CRIT' ? '<span class="st-pill st-red">🔴 Крит</span>' : '<span class="st-pill st-prepay">🟡 Внимание</span>');
+      return `<tr style="${rowBg}">
+        <td>${badge}</td>
+        <td><div style="font-size:11.5px;color:var(--muted)">${esc(it.category)}</div><b>${esc(it.title)}</b></td>
+        <td style="max-width:360px;font-size:12px">
+          <div>${esc(it.detail)}</div>
+          ${it.suggestion ? `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:#EFF6FF;color:#1E40AF;font-size:11px">💡 ${esc(it.suggestion)}</div>` : ''}
+          ${it.resolved ? `<div style="margin-top:4px;font-size:11px;color:#15803D"><b>Разобрано:</b> ${esc(it.resolvedBy || '')} (${esc(it.resolvedAt || '')})${it.resolvedReason ? ' — ' + esc(it.resolvedReason) : ''}</div>` : ''}
+        </td>
+        <td style="white-space:nowrap;font-weight:800">${it.amount ? fmt(it.amount) : '—'}</td>
+        <td style="white-space:nowrap">${esc(it.date || '')}</td>
+        <td style="min-width:190px">
+          <div style="display:flex;flex-wrap:wrap;gap:4px">
+            ${it.cashRow ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:11px" onclick="openCashEditDrawer(${Number(it.cashRow)})">✏️ Править Кассу</button>` : ''}
+            ${(it.canPayOrder && it.orderId) ? `<button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(it.orderId)}',amount:${Math.max(0,Math.round(it.debt||it.amount||0))},comment:'Оплата из Пульта решений'})">💵 Провести оплату</button>` : ''}
+            ${it.orderId ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="openOrderDrawer('${esc(it.orderId)}')">📦 Заказ</button>` : ''}
+            ${it.canReopenDeposit ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
+            ${(it.code === 'LOGIST_COD_UNSETTLED' || it.code === 'DELIVERED_UNPAID') ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
+            ${!it.resolved
+              ? `<button class="btn" style="padding:3px 8px;font-size:11px;border-color:#16A34A;color:#15803D;background:#F0FDF4" onclick="resolveAnomalyUi('${esc(it.id)}','resolve')">✅ Разобрано / Норма</button>`
+              : `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="resolveAnomalyUi('${esc(it.id)}','reopen')">↩️ Вернуть</button>`}
+          </div>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--green);padding:20px;font-weight:700">🟢 По выбранным фильтрам проблем нет!</td></tr>'}
   </tbody></table></div>`;
+}
+
+async function resolveAnomalyUi(anoId, action) {
+  const cache = window._anomaliesCacheV55;
+  if (!cache) return;
+  const it = (cache.items || []).concat(cache.resolvedItems || []).find(x => x.id === anoId);
+  if (!it) return;
+  let reason = '';
+  if (action === 'reopen') {
+    if (!confirm('Вернуть «' + it.title + '» обратно в список разбора?')) return;
+    reason = 'Возвращено в разбор';
+  } else {
+    const inp = prompt('Комментарий к решению (почему это норма / что сделано):', 'Проверено бухгалтером — норма');
+    if (inp === null) return;
+    reason = String(inp || '').trim() || 'Проверено — норма';
+  }
+  const r = await rpc('resolveAnomalyV55', STATE.uid, {
+    id: it.id,
+    code: it.code,
+    title: it.title,
+    amount: it.amount || 0,
+    reason,
+    action
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    invalidateErpCaches(['anomalies', 'journal']);
+    renderAnomaliesReview(document.getElementById('main-content'), true);
+  }
 }
 
 async function reopenDepFromAnoUi(reqIdVal) {
   if (!confirm('Вернуть отклонённую заявку ' + reqIdVal + ' в статус «Ждёт кассира»?')) return;
   const r = await rpc('reopenRejectedDepositRequest', STATE.uid, reqIdVal);
   alert((r && r.message) || 'Готово');
-  if (r && r.ok) { invalidateErpCaches(['anomalies']); renderAnomaliesReview(document.getElementById('main-content'), true); }
+  if (r && r.ok) { invalidateErpCaches(['anomalies', 'journal']); renderAnomaliesReview(document.getElementById('main-content'), true); }
+}
+
+// --- 📜 ОБЩИЙ ЖУРНАЛ (АУДИТ + ЛЕНТА ВСЕХ ОПЕРАЦИЙ) ---
+async function renderUnifiedJournal(main, forceReload=false) {
+  const days = Number(STATE.journalDays) || 7;
+  if (forceReload || !window._journalCacheV55 || (Number(window._journalCacheV55.days) || 0) < days) {
+    const r = await rpc('getUnifiedAuditJournalV55', STATE.uid, { days, maxEvents: 400, maxFeed: 200 });
+    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Нет доступа')}</div>`; return; }
+    window._journalCacheV55 = r;
+  }
+  const r = window._journalCacheV55;
+  const tab = STATE.journalTab || 'audit';
+  const curMod = STATE.journalMod || 'ALL';
+  const curActor = STATE.journalActor || 'ALL';
+  const curQ = STATE.journalQ || '';
+  const allActors = [...new Set((r.events || []).map(x => x.actor).concat((r.feed || []).map(x => x.actor)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+
+  main.innerHTML = `
+    <div class="toolbar">
+      <h2 style="font-size:18px;margin-right:6px">📜 Общий журнал</h2>
+      <button class="chip ${tab==='audit'?'active':''}" onclick="STATE.journalTab='audit';renderUnifiedJournal(document.getElementById('main-content'),false)">🛡️ Журнал действий и правок (${(r.events||[]).length})</button>
+      <button class="chip ${tab==='feed'?'active':''}" onclick="STATE.journalTab='feed';renderUnifiedJournal(document.getElementById('main-content'),false)">⚡ Лента всех операций (${(r.feed||[]).length})</button>
+      <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
+      <button class="btn" onclick="exportJournalCsvUi()">⬇️ CSV</button>
+      <button class="btn" onclick="renderUnifiedJournal(document.getElementById('main-content'),true)">↻ Обновить</button>
+    </div>
+    <div class="toolbar">
+      <input id="jrn-q" class="inp" value="${esc(curQ)}" placeholder="Поиск: ID, заказ, ФИО, текст..." style="width:230px" oninput="STATE.journalQ=this.value;applyJournalFilterLocal()">
+      <select class="inp" onchange="STATE.journalMod=this.value;applyJournalFilterLocal()">
+        <option value="ALL"${curMod==='ALL'?' selected':''}>Все модули</option>
+        <option value="ORDER"${curMod==='ORDER'?' selected':''}>📦 Заказы</option>
+        <option value="CASH"${curMod==='CASH'?' selected':''}>💰 Касса</option>
+        <option value="STOCK"${curMod==='STOCK'?' selected':''}>🏭 Склад</option>
+        <option value="LOGISTICS"${curMod==='LOGISTICS'?' selected':''}>🚚 Логистика</option>
+        <option value="CRM"${curMod==='CRM'?' selected':''}>👥 CRM</option>
+        <option value="ANOMALY"${curMod==='ANOMALY'?' selected':''}>⚠️ Аномалии</option>
+        <option value="AUDIT"${curMod==='AUDIT'?' selected':''}>🛡️ Аудит</option>
+        <option value="WEB_AUTH"${curMod==='WEB_AUTH'?' selected':''}>🔐 Входы</option>
+      </select>
+      <select class="inp" onchange="STATE.journalActor=this.value;applyJournalFilterLocal()">
+        <option value="ALL"${curActor==='ALL'?' selected':''}>Все сотрудники</option>
+        ${allActors.map(a => `<option value="${esc(a)}"${curActor===a?' selected':''}>${esc(a)}</option>`).join('')}
+      </select>
+      <select class="inp" onchange="STATE.journalDays=Number(this.value)||7;renderUnifiedJournal(document.getElementById('main-content'),false)">
+        ${[1,3,7,14,30].map(d => `<option value="${d}"${days===d?' selected':''}>За ${d} дн.</option>`).join('')}
+      </select>
+      <span id="jrn-count" style="font-size:11.5px;color:var(--muted)"></span>
+    </div>
+    <div id="jrn-wrap"></div>`;
+  applyJournalFilterLocal();
+}
+
+function applyJournalFilterLocal() {
+  const wrap = document.getElementById('jrn-wrap');
+  const cntEl = document.getElementById('jrn-count');
+  const r = window._journalCacheV55;
+  if (!wrap || !r) return;
+  const tab = STATE.journalTab || 'audit';
+  const mod = STATE.journalMod || 'ALL';
+  const actor = STATE.journalActor || 'ALL';
+  const q = String(STATE.journalQ || '').trim().toLowerCase();
+  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
+  const days = Number(STATE.journalDays) || 7;
+  const cutoffMs = Date.now() - days * 86400000;
+
+  if (tab === 'audit') {
+    const rows = (r.events || []).filter(e => {
+      if (e.ts && e.ts < cutoffMs) return false;
+      if (mod !== 'ALL' && e.module !== mod && !(mod === 'AUDIT' && e.module === 'SYSTEM')) return false;
+      if (actor !== 'ALL' && e.actor !== actor) return false;
+      if (q && (String(e.id||'')+' '+String(e.module||'')+' '+String(e.object||'')+' '+String(e.event||'')+' '+String(e.oldVal||'')+' '+String(e.newVal||'')+' '+String(e.actor||'')+' '+String(e.comment||'')).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    window._lastJournalExportRows = rows;
+    if (cntEl) cntEl.textContent = `Показано: ${rows.length}`;
+    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Модуль</th><th>Объект</th><th>Действие</th><th>Было → Стало</th><th>Автор</th><th>Комментарий</th><th>Переход</th></tr></thead><tbody>
+      ${rows.map(e => `<tr>
+        <td style="white-space:nowrap;font-size:11.5px">${esc(e.date)}</td>
+        <td><span class="st-pill st-ship">${esc(e.module)}</span></td>
+        <td><b>${esc(e.object)}</b></td>
+        <td style="font-size:11.5px"><b>${esc(e.event)}</b></td>
+        <td style="max-width:280px;font-size:11.5px">${(e.oldVal||e.newVal) ? `${esc(e.oldVal || '—')} → <b>${esc(e.newVal || '—')}</b>` : '—'}</td>
+        <td style="white-space:nowrap;font-size:11.5px">${esc(e.actor)}${e.role ? `<br><span style="color:var(--muted)">${esc(e.role)}</span>` : ''}</td>
+        <td style="max-width:220px;font-size:11.5px">${esc(e.comment || '—')}</td>
+        <td style="white-space:nowrap">${e.orderId ? `<button class="btn" style="padding:3px 7px;font-size:11px" onclick="openOrderDrawer('${esc(e.orderId)}')">📦 Заказ</button>` : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">Событий по фильтрам нет</td></tr>'}
+    </tbody></table></div>`;
+  } else {
+    const rows = (r.feed || []).filter(f => {
+      if (f.ts && f.ts < cutoffMs) return false;
+      if (mod !== 'ALL' && f.module !== mod) return false;
+      if (actor !== 'ALL' && f.actor !== actor) return false;
+      if (q && (String(f.moduleLabel||'')+' '+String(f.docId||'')+' '+String(f.actor||'')+' '+String(f.detail||'')+' '+String(f.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    window._lastJournalExportRows = rows;
+    if (cntEl) cntEl.textContent = `Показано: ${rows.length}`;
+    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Раздел</th><th>Документ</th><th>Автор</th><th>Операция и детали</th><th>Сумма</th><th>Переход</th></tr></thead><tbody>
+      ${rows.map(f => `<tr>
+        <td style="white-space:nowrap;font-size:11.5px">${esc(f.date)}</td>
+        <td style="white-space:nowrap">${esc(f.moduleLabel)}</td>
+        <td><b>${esc(f.docId)}</b></td>
+        <td style="white-space:nowrap;font-size:11.5px">${esc(f.actor || '—')}</td>
+        <td style="max-width:380px;font-size:12px">${esc(f.detail)}</td>
+        <td style="white-space:nowrap;font-weight:800">${f.amount ? fmt(f.amount) : '—'}</td>
+        <td style="white-space:nowrap">
+          ${f.orderId ? `<button class="btn" style="padding:3px 7px;font-size:11px" onclick="openOrderDrawer('${esc(f.orderId)}')">📦 Заказ</button>` : ''}
+          ${(canEditCash && f.cashRow) ? `<button class="btn btn-primary" style="padding:3px 7px;font-size:11px" onclick="openCashEditDrawer(${Number(f.cashRow)})">✏️ Касса</button>` : ''}
+        </td>
+      </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">Операций по фильтрам нет</td></tr>'}
+    </tbody></table></div>`;
+  }
+}
+
+function exportJournalCsvUi() {
+  const rows = window._lastJournalExportRows || [];
+  if ((STATE.journalTab || 'audit') === 'audit') {
+    exportCsv('audit_journal.csv', ['Дата', 'Модуль', 'Объект', 'Действие', 'Было', 'Стало', 'Автор', 'Роль', 'Комментарий'],
+      rows.map(e => [e.date, e.module, e.object, e.event, e.oldVal, e.newVal, e.actor, e.role, e.comment]));
+  } else {
+    exportCsv('operations_feed.csv', ['Дата', 'Раздел', 'Документ', 'Автор', 'Детали', 'Сумма', 'Заказ'],
+      rows.map(f => [f.date, f.moduleLabel, f.docId, f.actor, f.detail, f.amount, f.orderId]));
+  }
 }
 
 async function diagnoseLoginPromptUi() {
