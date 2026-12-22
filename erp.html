@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <title>Элтой Строй — Рабочий кабинет v5.5.0</title>
+  <title>Элтой Строй — Рабочий кабинет v5.5.2</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -66,6 +66,21 @@
     .chip.active { background: var(--ms-topbar); border-color: var(--ms-topbar); color: #fff; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; background: #fff; }
     th { background: #F1F4F9; text-align: left; padding: 8px 9px; border-bottom: 2px solid var(--border); font-weight: 700; color: #334155; position: sticky; top: 0; white-space: nowrap; }
+    .table-wrap table:not(.tabel-matrix) thead { position: sticky; top: 0; z-index: 3; }
+    .table-wrap table:not(.tabel-matrix) th { position: relative; }
+    .table-wrap table.has-custom-widths { table-layout: fixed; }
+    .table-wrap table.has-custom-widths th, .table-wrap table.has-custom-widths td { overflow: hidden; overflow-wrap: anywhere; word-break: break-word; }
+    .col-resizer { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 5; user-select: none; }
+    .col-resizer::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 3px; width: 2px; background: transparent; border-radius: 2px; transition: background .12s; }
+    .col-resizer:hover::after, .col-resizer.active::after { background: var(--blue); }
+    body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+    tr.col-filter-row th { background: #F8FAFC; padding: 3px 4px; border-bottom: 1px solid var(--border); font-weight: 400; }
+    .col-flt-inp { width: 100%; min-width: 36px; padding: 3px 5px; font-size: 11px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; color: var(--text); outline: none; }
+    .col-flt-inp:focus { border-color: var(--blue); background: #EFF6FF; }
+    .col-flt-inp.active { border-color: var(--blue); background: #DBEAFE; font-weight: 700; }
+    .col-flt-tools { display: flex; gap: 3px; justify-content: center; align-items: center; }
+    .col-flt-btn { padding: 2px 5px; font-size: 10.5px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; color: #334155; cursor: pointer; font-weight: 700; white-space: nowrap; }
+    .col-flt-btn:hover { background: #E2E8F0; }
     td { padding: 7px 9px; border-bottom: 1px solid #ECEFF4; vertical-align: top; }
     tr:hover td { background: var(--ms-row-hover); }
     .table-wrap { overflow-x: auto; max-height: 68vh; border: 1px solid var(--border); border-radius: 8px; }
@@ -114,7 +129,7 @@
 
 <div id="auth-screen" class="auth-box hidden">
   <div style="font-size:38px;margin-bottom:8px">⚡</div>
-  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.3.4</h2>
+  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.5.2</h2>
   <p id="auth-msg" style="color:#5F6D79;margin-bottom:14px;line-height:1.45;font-size:13px">
     Введите свой <b>телефон</b> (0555...) или <b>Telegram ID</b> — мы отправим одноразовый код в <b>@eltoy_uchet_bot</b>. После входа браузер запомнит вас на <b>30 дней</b>.
   </p>
@@ -185,12 +200,12 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=551"></script>
-<script src="erp-dash.js?v=551"></script>
-<script src="erp-orders-crm.js?v=551"></script>
-<script src="erp-cash-debts.js?v=551"></script>
-<script src="erp-stock.js?v=551"></script>
-<script src="erp-ops.js?v=551"></script>
-<script src="erp-hr.js?v=551"></script>
+<script src="erp-core.js?v=552"></script>
+<script src="erp-dash.js?v=552"></script>
+<script src="erp-orders-crm.js?v=552"></script>
+<script src="erp-cash-debts.js?v=552"></script>
+<script src="erp-stock.js?v=552"></script>
+<script src="erp-ops.js?v=552"></script>
+<script src="erp-hr.js?v=552"></script>
 </body>
 </html>
