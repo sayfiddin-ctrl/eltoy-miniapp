@@ -8,15 +8,16 @@ async function renderTabel(main) {
   const mIso = STATE.tabelMonth || new Date().toISOString().slice(0, 7);
   const r = await rpc('getTabelMonthlyMatrixV53', STATE.uid, mIso, STATE.tabelRegion);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  window._tabelData = r;
   const isAdm = Boolean(STATE.perms && STATE.perms.isAdmin);
   const days = r.dayHeaders || [];
   const headDays = days.map(d => `<th style="${d.isSun?'background:#FEE2E2;color:#991B1B':''}">${d.day}<br><span style="font-size:9px">${d.dow}</span></th>`).join('');
-  const bodyRows = (r.employees || []).map(e => {
+  const bodyRows = (r.employees || []).map((e, empIdx) => {
     const tds = days.map(d => {
       const c = e.cells[d.day];
       if (!c) return `<td></td>`;
       const cls = c.code === 'О' ? 'tm-late' : c.code === 'Н' ? 'tm-abs' : c.code === 'В' ? 'tm-off' : c.code === 'С' ? 'tm-exc' : 'tm-ok';
-      return `<td class="${cls}" title="${esc(c.status + ' ' + c.time + (c.fine>0?' штрафы:'+c.fine:'') + ' ' + c.comment)}" onclick="alert('${esc(e.fio)} (${d.day}.${r.month}): ${esc(c.status)} ${esc(c.time)}\\nШтраф: ${c.fine} сом\\n${esc((c.comment||'').replace(/'/g,''))}')">${c.code}</td>`;
+      return `<td class="${cls}" title="${esc(c.status + ' ' + c.time + (c.fine>0?' штрафы:'+c.fine:'') + ' ' + c.comment)}" onclick="showTabelCellInfo(${empIdx},${d.day})">${c.code}</td>`;
     }).join('');
     return `<tr><td class="tm-fio">${esc(e.fio)}<div style="font-size:9.5px;color:var(--muted);font-weight:400">${esc(e.role)} ${e.daysOff?'• вых:'+esc(e.daysOff):''}</div></td>${tds}
       <td style="font-weight:700">${e.workDays}</td><td style="color:var(--orange);font-weight:700">${e.lateDays}</td><td style="color:${e.totalFines>0?'var(--red)':'var(--green)'};font-weight:800">${fmt(e.totalFines)}</td></tr>`;
@@ -41,20 +42,31 @@ async function renderTabel(main) {
     </div>`;
 }
 
+function showTabelCellInfo(empIdx, day) {
+  const r = window._tabelData;
+  const e = r && r.employees && r.employees[empIdx];
+  const c = e && e.cells && e.cells[day];
+  if (!e || !c) return;
+  alert(`${e.fio} (${day}.${r.month}): ${c.status} ${c.time || ''}\nШтраф: ${c.fine || 0} сом\n${c.comment || ''}`);
+}
+
 async function quickSelfCheckinUi() {
   const status = confirm('Вы на рабочем месте вовремя?\nОК = «Вовремя (<09:00)» | Отмена = выбрать вручную через форму отметки.') ? 'Вовремя (<09:00)' : '';
   if (!status) { openTabelEntryDrawer(); return; }
-  const r = await rpc('saveTabelEntry', STATE.uid, { fio: STATE.user.fio, branch: STATE.user.branch, status, comment: 'Самоотметка через Web ERP' });
+  const r = await rpc('saveTabelEntry', STATE.uid, { employeeFio: STATE.user.fio, branch: STATE.user.branch, status, comment: 'Самоотметка через Web ERP' });
   alert(r.message || 'Готово'); if (r.ok) refreshCurrentPage();
 }
 
 function openTabelEntryDrawer() {
+  const emps = (window._tabelData && window._tabelData.employees) || [];
+  const dlHtml = emps.map(e => `<option value="${esc(e.fio)}">`).join('');
   openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Отметка в Табеле</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
-    <input id="tb-fio" class="inp" style="width:100%;margin-bottom:6px" value="${esc(STATE.user.fio)}" placeholder="* ФИО сотрудника">
+    <datalist id="tb-emps-dl">${dlHtml}</datalist>
+    <input id="tb-fio" class="inp" list="tb-emps-dl" style="width:100%;margin-bottom:6px" value="${esc(STATE.user.fio)}" placeholder="* ФИО сотрудника">
     <select id="tb-st" class="inp" style="width:100%;margin-bottom:6px"><option>Вовремя (<09:00)</option><option>Опоздание 09:00-09:29</option><option>Опоздание 09:30-10:29</option><option>Опоздание ≥10:30</option><option>Эс алуу (выходной)</option><option>Суранды (отпросился)</option><option>Отсутствовал</option></select>
     <input id="tb-dt" class="inp" type="date" style="width:100%;margin-bottom:6px" value="${new Date().toISOString().slice(0,10)}">
     <input id="tb-cmt" class="inp" style="width:100%;margin-bottom:10px" placeholder="Комментарий">
-    <button class="btn btn-green" style="width:100%" onclick="rpc('saveTabelEntry',STATE.uid,{fio:document.getElementById('tb-fio').value,status:document.getElementById('tb-st').value,dateIso:document.getElementById('tb-dt').value,comment:document.getElementById('tb-cmt').value}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Сохранить отметку</button>`);
+    <button class="btn btn-green" style="width:100%" onclick="rpc('saveTabelEntry',STATE.uid,{employeeFio:document.getElementById('tb-fio').value.trim(),status:document.getElementById('tb-st').value,dateIso:document.getElementById('tb-dt').value,comment:document.getElementById('tb-cmt').value.trim()}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Сохранить отметку</button>`);
 }
 
 function openHireEmployeeDrawer() {
@@ -115,23 +127,34 @@ async function renderSalary(main, fio='') {
     <div class="card">
       <div class="toolbar" style="margin-bottom:8px">
         <h3 style="margin-right:8px">📋 Все мои продажи за ${esc(r.month)} (${(r.orders||[]).length} шт.)</h3>
-        <button class="chip ${flt==='all'?'active':''}" onclick="STATE.salaryFilter='all';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Все (${(r.orders||[]).length})</button>
-        <button class="chip ${flt==='paid'?'active':''}" onclick="STATE.salaryFilter='paid';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Оплачены / в ЗП (${mr.paidInPayrollCount})</button>
-        <button class="chip ${flt==='debt'?'active':''}" onclick="STATE.salaryFilter='debt';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">В долгу (${mr.awaitingCount})</button>
-        <button class="chip ${flt==='cancel'?'active':''}" onclick="STATE.salaryFilter='cancel';renderSalary(document.getElementById('main-content'),'${esc(s.fio).replace(/'/g,"\\'")}')">Отмена (${mr.cancelledCount})</button>
+        <button class="chip ${flt==='all'?'active':''}" data-sflt="all" onclick="applySalaryOrdersFilterLocal('all')">Все (${(r.orders||[]).length})</button>
+        <button class="chip ${flt==='paid'?'active':''}" data-sflt="paid" onclick="applySalaryOrdersFilterLocal('paid')">Оплачены / в ЗП (${mr.paidInPayrollCount})</button>
+        <button class="chip ${flt==='debt'?'active':''}" data-sflt="debt" onclick="applySalaryOrdersFilterLocal('debt')">В долгу (${mr.awaitingCount})</button>
+        <button class="chip ${flt==='cancel'?'active':''}" data-sflt="cancel" onclick="applySalaryOrdersFilterLocal('cancel')">Отмена (${mr.cancelledCount})</button>
       </div>
-      <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
-        ${filteredOrders.map(o => `<tr style="cursor:pointer" onclick="openOrderDrawer('${esc(o.id)}')">
-          <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td style="max-width:220px">${esc(o.product)}</td>
-          <td>${fmt(o.sum)}</td><td style="color:${o.paid>0?'var(--green)':'var(--muted)'};font-weight:700">${fmt(o.paid)}</td>
-          <td style="font-weight:800;color:${o.commissionSom>0?'var(--blue)':'var(--muted)'}">${fmt(o.commissionSom)}</td><td>${statusPill(o.status)}</td></tr>`).join('') || '<tr><td colspan="8">Заказов нет</td></tr>'}
-      </tbody></table></div>
+      <div id="sal-orders-wrap"></div>
     </div>
     ${(r.prevMonthReceipts||[]).length ? `<div class="card"><b>Поступления в этом месяце по заказам прошлых месяцев (${r.prevMonthReceipts.length}):</b><br>${r.prevMonthReceipts.map(x=>`• ${esc(x.date)} — <b>${esc(x.orderId)}</b>: +${fmt(x.amount)} сом (${esc(x.wallet)})`).join('<br>')}</div>` : ''}
     <div class="grid-2">
       <div class="card"><b>Личные авансы / удержания (${(r.advances||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.advances||[]).map(a=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(a.date)} — <b>${fmt(a.amount)} сом</b> (${esc(a.article)}) ${esc(a.comment)}</div>`).join('') || 'Нет записей'}</div></div>
       <div class="card"><b>Штрафы табеля (${(r.tabelFines||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.tabelFines||[]).map(f=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(f.date)} ${esc(f.time)} — <b style="color:var(--red)">${fmt(f.fine)} сом</b> (${esc(f.status)})</div>`).join('') || 'Штрафов нет ✅'}</div></div>
     </div>`;
+  applySalaryOrdersFilterLocal(flt);
+}
+
+function applySalaryOrdersFilterLocal(flt) {
+  STATE.salaryFilter = flt;
+  document.querySelectorAll('[data-sflt]').forEach(el => el.classList.toggle('active', el.dataset.sflt === flt));
+  const wrap = document.getElementById('sal-orders-wrap');
+  const r = window._lastPayroll;
+  if (!wrap || !r) return;
+  const filteredOrders = (r.orders || []).filter(o => flt === 'all' ? true : o.bucket === flt);
+  wrap.innerHTML = `<div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
+    ${filteredOrders.map(o => `<tr style="cursor:pointer" onclick="openOrderDrawer('${esc(o.id)}')">
+      <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td style="max-width:220px">${esc(o.product)}</td>
+      <td>${fmt(o.sum)}</td><td style="color:${o.paid>0?'var(--green)':'var(--muted)'};font-weight:700">${fmt(o.paid)}</td>
+      <td style="font-weight:800;color:${o.commissionSom>0?'var(--blue)':'var(--muted)'}">${fmt(o.commissionSom)}</td><td>${statusPill(o.status)}</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:14px">Заказов нет</td></tr>'}
+  </tbody></table></div>`;
 }
 
 // 3. ЕДИНЫЙ ЭКРАН СВЕРКИ МОЙСКЛАД ↔ НАША СИСТЕМА
