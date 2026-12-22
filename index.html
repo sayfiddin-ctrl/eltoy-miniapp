@@ -287,7 +287,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.4</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.5</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -1058,9 +1058,12 @@
             <div style="display:flex;gap:6px;align-items:flex-end;margin-bottom:10px">
               <div class="field" style="flex:1;margin-bottom:0">
                 <label>Выберите заказ для изменения <span class="req">*</span></label>
-                <div class="search-wrap" style="margin-bottom:6px">
-                  <input id="ord-edit-search" type="text" placeholder="🔍 Поиск: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC">
-                  <div id="ord-edit-search-dd" class="search-dropdown"></div>
+                <div style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+                  <div class="search-wrap" style="flex:1;min-width:0">
+                    <input id="ord-edit-search" type="text" placeholder="🔍 Поиск: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC" onkeydown="if(event.key==='Enter'){event.preventDefault();triggerQuickSearchField('ord-edit-search');}">
+                    <div id="ord-edit-search-dd" class="search-dropdown"></div>
+                  </div>
+                  <button type="button" class="btn btn-primary" style="width:auto;min-height:38px;padding:0 11px;font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap" onmousedown="event.preventDefault()" onclick="triggerQuickSearchField('ord-edit-search')">🔍 Найти</button>
                 </div>
                 <select id="ord-edit-select" required onchange="onEditOrderSelect()"></select>
               </div>
@@ -1159,9 +1162,12 @@
 
               <div class="field">
                 <label>Привязка к заказу (необязательно)</label>
-                <div class="search-wrap" style="margin-bottom:6px">
-                  <input id="b2b-order-search" type="text" placeholder="🔍 Поиск заказа: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC">
-                  <div id="b2b-order-search-dd" class="search-dropdown"></div>
+                <div style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+                  <div class="search-wrap" style="flex:1;min-width:0">
+                    <input id="b2b-order-search" type="text" placeholder="🔍 Поиск заказа: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC" onkeydown="if(event.key==='Enter'){event.preventDefault();triggerQuickSearchField('b2b-order-search');}">
+                    <div id="b2b-order-search-dd" class="search-dropdown"></div>
+                  </div>
+                  <button type="button" class="btn btn-primary" style="width:auto;min-height:38px;padding:0 11px;font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap" onmousedown="event.preventDefault()" onclick="triggerQuickSearchField('b2b-order-search')">🔍 Найти</button>
                 </div>
                 <select id="b2b-order-link" onchange="onB2BOrderLinkChange()">
                   <option value="">— Без привязки к заказу —</option>
@@ -1323,7 +1329,10 @@
           <!-- Режим 1: Просмотр остатков и цен (Нал / 3м / 6-12м) -->
           <div id="stock-view-wrap">
             <div class="field">
-              <input id="stock-search" type="text" placeholder="🔍 Умный поиск: товар, фирма, мощность, цена (можно несколько слов)..." oninput="renderStockList()">
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="stock-search" type="text" style="flex:1;min-width:0" placeholder="🔍 Умный поиск: товар, фирма, мощность, цена..." oninput="runMiniAppStockSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();runMiniAppStockSearch();this.blur();}">
+                <button type="button" class="btn btn-primary" style="width:auto;min-height:42px;padding:0 13px;font-size:13px;font-weight:700;flex-shrink:0;white-space:nowrap" onclick="runMiniAppStockSearch();document.getElementById('stock-search').blur()">🔍 Найти</button>
+              </div>
             </div>
 
             <div class="seg" id="stock-filter-seg" style="margin-bottom:10px">
@@ -1739,9 +1748,12 @@
           <form id="form-log-ship" onsubmit="handleShipSubmit(event)">
             <div class="field">
               <label>Заказ к отгрузке (Новый / Ожидает) <span class="req">*</span></label>
-              <div class="search-wrap" style="margin-bottom:6px">
-                <input id="log-ship-search" type="text" placeholder="🔍 Поиск: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC">
-                <div id="log-ship-search-dd" class="search-dropdown"></div>
+              <div style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+                <div class="search-wrap" style="flex:1;min-width:0">
+                  <input id="log-ship-search" type="text" placeholder="🔍 Поиск: №, имя, телефон, регион, товар, сумма..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC" onkeydown="if(event.key==='Enter'){event.preventDefault();triggerQuickSearchField('log-ship-search');}">
+                  <div id="log-ship-search-dd" class="search-dropdown"></div>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:auto;min-height:38px;padding:0 11px;font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap" onmousedown="event.preventDefault()" onclick="triggerQuickSearchField('log-ship-search')">🔍 Найти</button>
               </div>
               <select id="log-ship-order" required onchange="onShipOrderSelect()"></select>
             </div>
@@ -1817,9 +1829,12 @@
           <form id="form-log-upd" class="hidden" onsubmit="handleLogUpdateSubmit(event)">
             <div class="field">
               <label>Активный рейс / заказ <span class="req">*</span></label>
-              <div class="search-wrap" style="margin-bottom:6px">
-                <input id="log-upd-search" type="text" placeholder="🔍 Поиск: №, имя, тел., регион, водитель, товар, выкуп..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC">
-                <div id="log-upd-search-dd" class="search-dropdown"></div>
+              <div style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+                <div class="search-wrap" style="flex:1;min-width:0">
+                  <input id="log-upd-search" type="text" placeholder="🔍 Поиск: №, имя, тел., регион, водитель, товар, выкуп..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC" onkeydown="if(event.key==='Enter'){event.preventDefault();triggerQuickSearchField('log-upd-search');}">
+                  <div id="log-upd-search-dd" class="search-dropdown"></div>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:auto;min-height:38px;padding:0 11px;font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap" onmousedown="event.preventDefault()" onclick="triggerQuickSearchField('log-upd-search')">🔍 Найти</button>
               </div>
               <select id="log-upd-order" required onchange="onLogUpdateSelect()"></select>
             </div>
@@ -1974,9 +1989,12 @@
           <form id="form-srv-upd" class="hidden" onsubmit="handleSrvUpdSubmit(event)">
             <div class="field">
               <label>Активная заявка Сервиса <span class="req">*</span></label>
-              <div class="search-wrap" style="margin-bottom:6px">
-                <input id="srv-upd-search" type="text" placeholder="🔍 Поиск: № СР-..., клиент, телефон, инструмент, мастер..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC">
-                <div id="srv-upd-search-dd" class="search-dropdown"></div>
+              <div style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+                <div class="search-wrap" style="flex:1;min-width:0">
+                  <input id="srv-upd-search" type="text" placeholder="🔍 Поиск: № СР-..., клиент, телефон, инструмент, мастер..." autocomplete="off" style="min-height:38px;font-size:13.5px;background:#F8FAFC" onkeydown="if(event.key==='Enter'){event.preventDefault();triggerQuickSearchField('srv-upd-search');}">
+                  <div id="srv-upd-search-dd" class="search-dropdown"></div>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:auto;min-height:38px;padding:0 11px;font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap" onmousedown="event.preventDefault()" onclick="triggerQuickSearchField('srv-upd-search')">🔍 Найти</button>
               </div>
               <select id="srv-upd-select" required onchange="onSrvTicketSelect()"></select>
             </div>
@@ -2043,7 +2061,10 @@
           </div>
 
           <div class="field" style="margin-bottom:10px">
-            <input id="help-search" type="text" placeholder="🔍 Поиск: например «Z-отчёт», «штраф», «возврат», «рассрочка»..." oninput="renderHelpGuides()">
+            <div style="display:flex;gap:6px;align-items:center">
+              <input id="help-search" type="text" style="flex:1;min-width:0" placeholder="🔍 Поиск: например «Z-отчёт», «штраф», «возврат», «рассрочка»..." oninput="renderHelpGuides()" onkeydown="if(event.key==='Enter'){event.preventDefault();renderHelpGuides();this.blur();}">
+              <button type="button" class="btn btn-primary" style="width:auto;min-height:42px;padding:0 13px;font-size:13px;font-weight:700;flex-shrink:0;white-space:nowrap" onclick="renderHelpGuides();document.getElementById('help-search').blur()">🔍 Найти</button>
+            </div>
           </div>
 
           <div id="help-role-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
@@ -2469,6 +2490,21 @@
           inp.value = '';
         }
       });
+    }
+
+    function triggerQuickSearchField(inputId) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      inp.focus();
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function runMiniAppStockSearch() {
+      if (window.V51_STOCK_BR && window.V51_STOCK_BR !== 'ALL' && typeof window.v51SetStockBranch === 'function') {
+        window.v51SetStockBranch(window.V51_STOCK_BR);
+      } else {
+        renderStockList();
+      }
     }
 
     async function handleAddNewSupplierFromDropdown(rawQuery, inputEl, onPickFn) {
@@ -11148,13 +11184,13 @@
     window.openV52CashJournalModal = function(){
       V52_CJ.offset = 0; V52_CJ.items = [];
       openV51Modal('v52-cj-modal','📋 Журнал Кассы',
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px">' +
-          '<input id="v52cj-q" placeholder="Поиск: заказ, ФИО, сумма..." style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
-          '<select id="v52cj-type" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все типы</option><option value="Приход">Приход</option><option value="Расход">Расход</option><option value="СТОП">СТОП</option></select>' +
+        '<div style="display:flex;gap:5px;margin-bottom:6px">' +
+          '<input id="v52cj-q" onkeydown="if(event.key===\'Enter\'){event.preventDefault();v52LoadCashJournal(true);}" placeholder="Поиск: заказ, ФИО, сумма..." style="flex:1;min-width:0;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px;flex-shrink:0" onclick="v52LoadCashJournal(true)">🔍 Найти</button>' +
         '</div>' +
-        '<div style="display:flex;gap:5px;margin-bottom:8px">' +
-          '<select id="v52cj-wal" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все кошельки</option></select>' +
-          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px" onclick="v52LoadCashJournal(true)">Найти</button>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px">' +
+          '<select id="v52cj-type" onchange="v52LoadCashJournal(true)" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все типы</option><option value="Приход">Приход</option><option value="Расход">Расход</option><option value="СТОП">СТОП</option></select>' +
+          '<select id="v52cj-wal" onchange="v52LoadCashJournal(true)" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все кошельки</option></select>' +
         '</div>' +
         '<div id="v52cj-list" style="font-size:12px;color:#64748B">⏳ Загрузка...</div>' +
         '<button type="button" id="v52cj-more" class="btn btn-outline hidden" style="margin-top:8px;min-height:34px;font-size:12px" onclick="v52LoadCashJournal(false)">Показать ещё</button>');
@@ -11230,13 +11266,13 @@
     window.openV52StockJournalModal = function(){
       V52_SJ.offset = 0; V52_SJ.items = [];
       openV51Modal('v52-sj-modal','📋 Журнал документов Склада',
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px">' +
-          '<input id="v52sj-q" placeholder="Поиск: СК-, товар, поставщик..." style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
-          '<select id="v52sj-br" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все точки</option></select>' +
+        '<div style="display:flex;gap:5px;margin-bottom:6px">' +
+          '<input id="v52sj-q" onkeydown="if(event.key===\'Enter\'){event.preventDefault();v52LoadStockJournal(true);}" placeholder="Поиск: СК-, товар, поставщик..." style="flex:1;min-width:0;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px;flex-shrink:0" onclick="v52LoadStockJournal(true)">🔍 Найти</button>' +
         '</div>' +
-        '<div style="display:flex;gap:5px;margin-bottom:8px">' +
-          '<select id="v52sj-op" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все операции</option></select>' +
-          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 12px;font-size:12px" onclick="v52LoadStockJournal(true)">Найти</button>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px">' +
+          '<select id="v52sj-br" onchange="v52LoadStockJournal(true)" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все точки</option></select>' +
+          '<select id="v52sj-op" onchange="v52LoadStockJournal(true)" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px"><option value="">Все операции</option></select>' +
         '</div>' +
         '<div id="v52sj-list" style="font-size:12px;color:#64748B">⏳ Загрузка...</div>' +
         '<button type="button" id="v52sj-more" class="btn btn-outline hidden" style="margin-top:8px;min-height:34px;font-size:12px" onclick="v52LoadStockJournal(false)">Показать ещё</button>');
@@ -11326,8 +11362,9 @@
           '<button type="button" class="v51-chip" onclick="v52ShowInvHistory()">📜 История</button>' +
         '</div>' +
         '<div style="display:flex;gap:5px;margin-bottom:6px">' +
-          '<input id="v52inv-q" oninput="v52RenderInventoryList()" placeholder="Поиск товара / кода / EAN..." style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
-          '<button type="button" class="v51-cbtn" style="padding:0 10px" onclick="v52ScanBarcodeInv()">📷</button>' +
+          '<input id="v52inv-q" oninput="v52RenderInventoryList()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();v52RenderInventoryList();}" placeholder="Поиск товара / кода / EAN..." style="flex:1;min-width:0;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px">' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 10px;font-size:12px;flex-shrink:0" onclick="v52RenderInventoryList()">🔍 Найти</button>' +
+          '<button type="button" class="v51-cbtn" style="padding:0 10px;flex-shrink:0" onclick="v52ScanBarcodeInv()">📷</button>' +
         '</div>' +
         '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' +
           '<button type="button" class="v51-chip active" data-if="nz" onclick="v52SetInvFilter(\'nz\',this)">Остаток≠0</button>' +
