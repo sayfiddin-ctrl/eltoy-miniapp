@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <title>Элтой Строй — Рабочий кабинет v5.4.0</title>
+  <title>Элтой Строй — Рабочий кабинет v5.5.0</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -69,7 +69,9 @@
     td { padding: 7px 9px; border-bottom: 1px solid #ECEFF4; vertical-align: top; }
     tr:hover td { background: var(--ms-row-hover); }
     .table-wrap { overflow-x: auto; max-height: 68vh; border: 1px solid var(--border); border-radius: 8px; }
-    .kanban-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 14px; align-items: flex-start; min-height: 60vh; }
+    .kanban-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 14px; align-items: flex-start; min-height: 60vh; cursor: grab; }
+    .kanban-board.panning { cursor: grabbing !important; user-select: none; }
+    .kanban-board.panning * { cursor: grabbing !important; user-select: none; }
     .kb-col { min-width: 252px; max-width: 252px; background: #E9EEF5; border-radius: 9px; padding: 8px; border: 2px solid transparent; transition: border-color .12s, background .12s; }
     .kb-col.kb-gate { background: #EEF2F7; }
     .kb-col.drag-over { border-color: var(--blue); background: #DBEAFE; }
@@ -169,6 +171,7 @@
     <div class="nav-item" data-sec="tabel" onclick="goSec('tabel')">⏰ Табель</div>
     <div class="nav-item" data-sec="salary" onclick="goSec('salary')">💵 Зарплата (Ведомость)</div>
     <div class="nav-item" data-sec="ms_reconcile" onclick="goSec('ms_reconcile')">🔄 Сверка с МойСклад</div>
+    <div class="nav-item" data-sec="anomalies" onclick="goSec('anomalies')">⚠️ Требуют разбора</div>
     <div class="nav-item" data-sec="audit" onclick="goSec('audit')">⚙️ Настройки и проверки</div>
   </nav>
 
@@ -181,12 +184,12 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=540"></script>
-<script src="erp-dash.js?v=540"></script>
-<script src="erp-orders-crm.js?v=540"></script>
-<script src="erp-cash-debts.js?v=540"></script>
-<script src="erp-stock.js?v=540"></script>
-<script src="erp-ops.js?v=540"></script>
-<script src="erp-hr.js?v=540"></script>
+<script src="erp-core.js?v=550"></script>
+<script src="erp-dash.js?v=550"></script>
+<script src="erp-orders-crm.js?v=550"></script>
+<script src="erp-cash-debts.js?v=550"></script>
+<script src="erp-stock.js?v=550"></script>
+<script src="erp-ops.js?v=550"></script>
+<script src="erp-hr.js?v=550"></script>
 </body>
 </html>
