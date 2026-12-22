@@ -362,7 +362,26 @@ async function openOrderDrawer(orderId) {
   const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #F1F4F9">
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
-  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:3px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8">Оплат в кассе нет</div>';
+  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:3px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Фото чека</a>` : ''} ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8">Оплат в кассе нет</div>';
+  const depReqs = o.depositRequests || [];
+  const depReqHtml = depReqs.length ? `<div class="card" style="background:#FFFBEB;border-color:#F59E0B"><b>💳 Заявки на задаток / оплату (ПД-*)</b>${depReqs.map(d => {
+    const stTxt = d.status === 'PENDING' ? '⏳ Ждёт кассира' : d.status === 'APPROVED' ? `✅ Подтверждена (${esc(d.resolvedBy || '')})` : `❌ Отклонена (${esc(d.resolvedBy || '')})`;
+    const stCol = d.status === 'PENDING' ? '#B45309' : d.status === 'APPROVED' ? '#047857' : '#DC2626';
+    const recLink = d.receiptUrl
+      ? `<a href="${esc(d.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:6px">🧾 Фото чека</a>`
+      : '<span style="color:#B45309;margin-left:6px;font-size:11px">(без фото чека)</span>';
+    const btns = (d.status === 'PENDING' && d.canApprove)
+      ? `<div style="display:flex;gap:6px;margin-top:6px">
+          <button type="button" class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','approve','${esc(o.orderId)}')">✅ Подтвердить → в Кассу</button>
+          <button type="button" class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','reject','${esc(o.orderId)}')">❌ Не поступило</button>
+        </div>`
+      : '';
+    return `<div style="padding:6px 0;border-bottom:1px solid #FDE68A;font-size:12px">
+      <div><b>${esc(d.id)}</b> • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)} • <span style="font-weight:700;color:${stCol}">${stTxt}</span></div>
+      <div style="font-size:11px;color:#5F6D79;margin-top:2px">Оформил: ${esc(d.requesterFio || '—')} (${esc(d.createdAt || '')})${recLink}</div>
+      ${btns}
+    </div>`;
+  }).join('')}</div>` : '';
   const statuses = (STATE.dicts && STATE.dicts.orderStatuses && STATE.dicts.orderStatuses.length)
     ? STATE.dicts.orderStatuses
     : ['Новый','Предоплата','Оплачено','Зеро','Мадал','Отгружен','Доставлен','Отмена','Возврат / Брак'];
@@ -400,6 +419,7 @@ async function openOrderDrawer(orderId) {
     </div>
     <div class="card"><b>📦 Товары</b>${(o.items || []).map(i => `<div style="padding:3px 0">${esc(i.product)} × <b>${i.qty}</b> = ${fmt(i.lineSum)} сом</div>`).join('')}</div>
     <div class="card"><b>💰 Оплаты в кассе</b>${pays}</div>
+    ${depReqHtml}
     <div class="card"><b>Быстрые действия:</b>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         <button class="btn" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
@@ -412,6 +432,15 @@ async function openOrderDrawer(orderId) {
     ${admHtml}
     <div class="card"><b>👥 Участники заказа (связь в 1 клик)</b>${parts || '<div>—</div>'}</div>
   `);
+}
+
+async function respondDepositFromOrderDrawer(reqId, act, orderId) {
+  const r = await rpc('respondDepositConfirmRequest', STATE.uid, reqId, act);
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    openOrderDrawer(orderId);
+    refreshCurrentPage();
+  }
 }
 
 function openPartialReturnDrawer() {
