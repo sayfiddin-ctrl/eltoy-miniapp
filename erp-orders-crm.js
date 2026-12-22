@@ -141,8 +141,12 @@ function applyOrdersViewLocal() {
     (r.stagesMeta || []).forEach(m => { metaByName[m.name] = m; });
 
     body.innerHTML = `
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">
-        💡 Перетаскивайте карточки мышкой: <b>рабочие и свои стадии</b> меняются сразу; <b>денежные/отгрузочные колонки</b> открывают окно подтверждения (не рисуют деньги из воздуха).
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap">
+        <span>💡 Перетаскивайте карточки мышкой (<b>денежные/отгрузочные колонки</b> открывают подтверждение). 🖐 Тяните за <b>пустое место</b> между карточками, чтобы двигать доску влево/вправо.</span>
+        <span style="display:inline-flex;gap:4px">
+          <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
+          <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
+        </span>
       </div>
       <div class="kanban-board">${r.stages.map(st => {
         const rawCards = r.columns[st] || [];
@@ -346,45 +350,84 @@ function openOrderShipDrawer(card) {
   const brs = ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
   const defBr = (card.branch && brs.includes(card.branch)) ? card.branch : (STATE.user && brs.includes(STATE.user.branch) ? STATE.user.branch : brs[0]);
   const debt = Number(card.debt || 0);
-  const cashOpts = debt > 0
-    ? ['Курьер / Таксист (Выкуп)', 'Логист', 'Касса', 'Оплачено (предоплата/рассрочка)']
-    : ['Оплачено (предоплата/рассрочка)', 'Курьер / Таксист (Выкуп)', 'Касса'];
+  const codHtml = debt > 0
+    ? `<div class="card" style="background:#FFFBEB;border-color:#FCD34D;padding:10px;margin-bottom:8px">
+        <b style="display:block;margin-bottom:6px">💵 Блок 2: Выкуп за товар (долг: ${fmt(debt)} сом)</b>
+        <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Кто забирает выкуп?
+          <select id="sh-cod-mode" class="inp" style="width:100%;margin-top:3px" onchange="const w=document.getElementById('sh-cod-amt-wrap');if(w)w.style.display=this.value==='LOGIST_HAND'?'block':'none'">
+            <option value="COURIER">Таксист / курьер привезёт выкуп</option>
+            <option value="LOGIST_HAND">Забрал логист (на руках → в «Выкупы у логиста»)</option>
+            <option value="BANK_OR_CASH">Оплачено на банк / в кассу</option>
+            <option value="CREDIT">Без оплаты (рассрочка / долг)</option>
+          </select>
+        </label>
+        <div id="sh-cod-amt-wrap" style="display:none">
+          <label style="display:block;font-size:11.5px;font-weight:700">Сумма выкупа на руках у логиста (сом)
+            <input id="sh-cod-amt" class="inp" type="number" min="0" value="${Math.round(debt)}" style="width:100%;margin-top:3px">
+          </label>
+        </div>
+      </div>`
+    : `<div class="card" style="background:#ECFDF5;border-color:#6EE7B7;color:#065F46;padding:9px 11px;margin-bottom:8px;font-weight:700">
+        ✅ Блок 2: Заказ оплачен (долг 0 сом) — выкуп за товар не требуется.
+      </div>`;
+
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>🚚 Отгрузка ${esc(card.id)}</h2><button class="btn" onclick="closeDrawer()">✕</button>
     </div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Клиент: <b>${esc(card.client || '')}</b> • Долг: <b>${fmt(debt)} сом</b></div>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Склад отгрузки *
-      <select id="sh-br" class="inp" style="width:100%;margin-top:3px">${brs.map(b => `<option${b === defBr ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
-    </label>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Водитель / Служба / Такси *<input id="sh-drv" class="inp" style="width:100%;margin-top:3px" value="${esc(defTax)}"></label>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label style="font-weight:700">Стоимость дороги (сом)<input id="sh-cost" class="inp" type="number" min="0" value="0" style="width:100%;margin-top:3px"></label>
-      <label style="font-weight:700">Телефон водителя<input id="sh-ph" class="inp" style="width:100%;margin-top:3px" placeholder="0555..."></label>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Клиент: <b>${esc(card.client || '')}</b> • Долг: <b>${fmt(debt)} сом</b></div>
+    <div class="card" style="background:#F8FAFC;padding:10px;margin-bottom:8px">
+      <b style="display:block;margin-bottom:6px">🛣 Блок 1: Отправка и оплата дороги</b>
+      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Склад отгрузки *
+        <select id="sh-br" class="inp" style="width:100%;margin-top:3px">${brs.map(b => `<option${b === defBr ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
+      </label>
+      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Водитель / Служба / Такси *<input id="sh-drv" class="inp" style="width:100%;margin-top:3px" value="${esc(defTax)}"></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+        <label style="font-size:11.5px;font-weight:700">Стоимость дороги (сом)<input id="sh-cost" class="inp" type="number" min="0" value="0" style="width:100%;margin-top:3px"></label>
+        <label style="font-size:11.5px;font-weight:700">Телефон водителя<input id="sh-ph" class="inp" style="width:100%;margin-top:3px" placeholder="0555..."></label>
+      </div>
+      <label style="display:block;font-size:11.5px;font-weight:700">Кто оплатил дорогу?
+        <select id="sh-deliv-payer" class="inp" style="width:100%;margin-top:3px">
+          <option value="Клиент оплатит при получении">Клиент оплатит при получении</option>
+          <option value="Оплатил логист из выкупа">Оплатил логист из выкупа (защита от дубля)</option>
+          <option value="Взаимозачёт с таксистом">Взаимозачёт с таксистом (защита от дубля)</option>
+          <option value="Оплачено компанией">Оплачено компанией (из кассы)</option>
+        </select>
+      </label>
     </div>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Кто забрал деньги / выкуп
-      <select id="sh-cash" class="inp" style="width:100%;margin-top:3px">${cashOpts.map(c => `<option>${esc(c)}</option>`).join('')}</select>
-    </label>
-    <label style="display:block;margin-bottom:12px">Комментарий<input id="sh-cmt" class="inp" style="width:100%;margin-top:3px"></label>
-    <button class="btn btn-primary" style="width:100%" onclick="submitOrderShipFromErp('${esc(card.id)}')">🚚 Оформить отгрузку</button>
+    ${codHtml}
+    <label style="display:block;margin-bottom:12px;font-size:11.5px;font-weight:700">Комментарий<input id="sh-cmt" class="inp" style="width:100%;margin-top:3px"></label>
+    <button class="btn btn-primary" style="width:100%" onclick="submitOrderShipFromErp('${esc(card.id)}', ${Math.round(debt)})">🚚 Оформить отгрузку</button>
   `);
 }
 
-async function submitOrderShipFromErp(oid) {
+async function submitOrderShipFromErp(oid, debtVal) {
   const carrier = (document.getElementById('sh-drv').value || '').trim();
   if (!carrier) { alert('Укажите службу доставки / водителя.'); return; }
+  const codSel = document.getElementById('sh-cod-mode');
+  const codMode = codSel ? codSel.value : 'PAID_ZERO';
+  const cashHolderMap = {
+    PAID_ZERO: 'Оплачено (предоплата/рассрочка)',
+    COURIER: 'Курьер (сдаст в кассу)',
+    LOGIST_HAND: 'Логист (на руках)',
+    BANK_OR_CASH: 'Сдано в кассу',
+    CREDIT: 'Без оплаты (рассрочка/долг)'
+  };
   const r = await rpc('shipOrder', STATE.uid, {
     orderId: oid,
     dispatchBranch: document.getElementById('sh-br').value,
     carrier,
     deliveryCost: Math.max(0, Number(document.getElementById('sh-cost').value) || 0),
+    deliveryPayer: document.getElementById('sh-deliv-payer').value,
     driverPhone: (document.getElementById('sh-ph').value || '').trim(),
-    cashHolder: (document.getElementById('sh-cash') && document.getElementById('sh-cash').value) || '',
+    codMode,
+    codCollectedAmount: codMode === 'LOGIST_HAND' ? Math.max(0, Number(document.getElementById('sh-cod-amt')?.value || debtVal || 0)) : 0,
+    cashHolder: cashHolderMap[codMode] || '',
     comment: (document.getElementById('sh-cmt').value || '').trim(),
     inputMethod: 'Web ERP'
   });
   alert(r.message || (r.ok ? '✅ Отгружено' : 'Ошибка'));
-  if (r.ok) { invalidateErpCaches(['orders', 'stock']); closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) { invalidateErpCaches(['orders', 'stock', 'logistCod', 'anomalies']); closeDrawer(); refreshCurrentPage(); }
 }
 
 // ============================================================================
@@ -826,7 +869,14 @@ function applyCrmViewLocal() {
     filtered.forEach(l => {
       if (columns[l.stage] && columns[l.stage].length < 80) columns[l.stage].push(l);
     });
-    bodyEl.innerHTML = `<div class="kanban-board">${(r.stages || []).map(st => {
+    bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap">
+      <span>🖐 Тяните мышкой за <b>пустое место</b> между карточками, чтобы двигать доску влево и вправо.</span>
+      <span style="display:inline-flex;gap:4px">
+        <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
+        <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
+      </span>
+    </div>
+    <div class="kanban-board">${(r.stages || []).map(st => {
       const cards = columns[st] || [];
       return `<div class="kb-col" data-stage="${esc(st)}"
           ondragover="event.preventDefault();this.classList.add('drag-over')"
