@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=540'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=550'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -105,7 +105,43 @@ async function verifyOtpErp() {
     saveSession(r.uid, r.wsig, r.expTs);
     STATE.uid = r.uid; STATE.wsig = r.wsig; STATE.sig = '';
     document.getElementById('auth-screen').classList.add('hidden');
-    await boot();
+    await function scrollKanbanBy(deltaX) {
+  const b = document.querySelector('.kanban-board');
+  if (b) b.scrollBy({ left: deltaX, behavior: 'smooth' });
+}
+
+(function initKanbanDragToScroll() {
+  let activeBoard = null;
+  let startX = 0;
+  let startScroll = 0;
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const board = e.target.closest('.kanban-board');
+    if (!board) return;
+    if (e.target.closest('.kb-card, button, a, input, select, textarea, label')) return;
+    activeBoard = board;
+    startX = e.clientX;
+    startScroll = board.scrollLeft;
+    board.classList.add('panning');
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!activeBoard) return;
+    activeBoard.scrollLeft = startScroll - (e.clientX - startX);
+  });
+
+  const endPan = () => {
+    if (!activeBoard) return;
+    activeBoard.classList.remove('panning');
+    activeBoard = null;
+  };
+  window.addEventListener('mouseup', endPan);
+  window.addEventListener('blur', endPan);
+})();
+
+boot();
   } finally {
     btn.disabled = false; btn.textContent = '🔓 Войти на 30 дней';
   }
@@ -235,6 +271,8 @@ function invalidateErpCaches(keys) {
     else if (k === 'debts') { window._oldDebtsCache = null; window._orderDebtsCache = null; }
     else if (k === 'suppliers') window._suppliersCache = null;
     else if (k === 'inv') { if (STATE.inv) { STATE.inv.items = []; STATE.inv.history = null; } }
+    else if (k === 'anomalies') window._anomaliesCacheV55 = null;
+    else if (k === 'logistCod') window._logistCodCacheV55 = null;
   });
 }
 
@@ -276,6 +314,7 @@ function applyRbacMenu() {
     tabel: true,    // свой чекин/табель доступен всем (управляющие/админ видят команду)
     salary: true,   // «Моя ЗП» доступна всем сотрудникам
     ms_reconcile: isAdmOrOwn || isAcc || isMgr,
+    anomalies: isAdmOrOwn || isAcc || isMgr,
     audit: isAdmOrOwn || isAcc
   };
 
@@ -315,6 +354,7 @@ async function refreshCurrentPage() {
     else if (STATE.sec === 'tabel') await renderTabel(main);
     else if (STATE.sec === 'salary') await renderSalary(main);
     else if (STATE.sec === 'ms_reconcile') await renderMsReconcile(main);
+    else if (STATE.sec === 'anomalies') await renderAnomaliesReview(main);
     else if (STATE.sec === 'audit') await renderAudit(main);
   } catch (e) {
     main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
@@ -352,5 +392,41 @@ async function boot() {
     document.getElementById('auth-screen').classList.remove('hidden');
   }
 }
+
+function scrollKanbanBy(deltaX) {
+  const b = document.querySelector('.kanban-board');
+  if (b) b.scrollBy({ left: deltaX, behavior: 'smooth' });
+}
+
+(function initKanbanDragToScroll() {
+  let activeBoard = null;
+  let startX = 0;
+  let startScroll = 0;
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const board = e.target.closest('.kanban-board');
+    if (!board) return;
+    if (e.target.closest('.kb-card, button, a, input, select, textarea, label')) return;
+    activeBoard = board;
+    startX = e.clientX;
+    startScroll = board.scrollLeft;
+    board.classList.add('panning');
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!activeBoard) return;
+    activeBoard.scrollLeft = startScroll - (e.clientX - startX);
+  });
+
+  const endPan = () => {
+    if (!activeBoard) return;
+    activeBoard.classList.remove('panning');
+    activeBoard = null;
+  };
+  window.addEventListener('mouseup', endPan);
+  window.addEventListener('blur', endPan);
+})();
 
 boot();
