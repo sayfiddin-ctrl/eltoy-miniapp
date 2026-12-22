@@ -51,8 +51,8 @@ async function renderDashboard(main) {
   if ((rf.crmOverdue || 0) > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('crm')">📞 Просроч. перезвоны: ${rf.crmOverdue}</span>`);
   if ((rf.opMissing || []).length > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('tabel')">📝 Не сдали ОП: ${rf.opMissing.length}</span>`);
   const flagsHtml = flags.length
-    ? `<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:4px">🚩 Красные флаги:</b>${flags.join('')}</div>`
-    : `<div class="card"><span class="flag-chip ok">✅ Критических флагов нет</span></div>`;
+    ? `<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:4px">🚩 Красные флаги:</b>${flags.join('')}<button class="btn" style="margin-left:auto;padding:4px 10px;font-size:11.5px;border-color:#F59E0B;color:#92400E;background:#FFFBEB" onclick="goSec('anomalies')">⚠️ Требуют разбора →</button></div>`
+    : `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="flag-chip ok">✅ Критических флагов нет</span><button class="btn" style="padding:4px 10px;font-size:11.5px" onclick="goSec('anomalies')">⚠️ Открыть «Требуют разбора»</button></div>`;
 
   // 3) Юнит-экономика и цели месяца
   const unitHtml = `
