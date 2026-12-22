@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=551'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=552'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -394,6 +394,319 @@ function scrollKanbanBy(deltaX) {
   };
   window.addEventListener('mouseup', endPan);
   window.addEventListener('blur', endPan);
+})();
+
+// --- Универсальный движок таблиц: управляемая ширина столбцов + поколоночные фильтры ---
+const ERP_COL_WIDTHS_KEY = 'ELTOY_COL_WIDTHS_V1';
+window._erpColFilters = window._erpColFilters || {};
+
+function loadSavedColWidths() {
+  try {
+    const raw = localStorage.getItem(ERP_COL_WIDTHS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) { return {}; }
+}
+
+function saveColWidths(map) {
+  try { localStorage.setItem(ERP_COL_WIDTHS_KEY, JSON.stringify(map || {})); } catch (e) {}
+}
+
+function getCleanThLabel(th) {
+  if (!th) return '';
+  return String(th.textContent || '').replace(/[▲▼↕]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function getTableEnhKey(table) {
+  const ths = Array.from(table.querySelectorAll('thead tr:first-child th'));
+  return (STATE.sec || 'erp') + '::' + ths.map(getCleanThLabel).join('|');
+}
+
+function isActionColHeader(label) {
+  const s = String(label || '').trim().toLowerCase();
+  if (!s) return true;
+  return /^(действ|решен|переход|оплат|кнопк)/.test(s);
+}
+
+function matchColFilterValue(cellText, rawQuery) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return true;
+  const cmp = q.match(/^(>=|<=|>|<|=)\s*(-?\d[\d\s.,]*)$/);
+  if (cmp) {
+    const op = cmp[1];
+    const target = parseMoneyNum(cmp[2]);
+    const actual = parseMoneyNum(cellText);
+    if (isNaN(target) || isNaN(actual)) return false;
+    if (op === '>=') return actual >= target;
+    if (op === '<=') return actual <= target;
+    if (op === '>') return actual > target;
+    if (op === '<') return actual < target;
+    return Math.abs(actual - target) < 0.01;
+  }
+  const hay = String(cellText || '').toLowerCase();
+  const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    if (hay.indexOf(tokens[i]) === -1) return false;
+  }
+  return true;
+}
+
+function applyTableColFilters(table, tableKey) {
+  const flts = window._erpColFilters[tableKey] || {};
+  const activeEntries = Object.entries(flts).filter(([, v]) => String(v || '').trim() !== '');
+  const tbody = table.querySelector('tbody');
+  if (tbody) {
+    const rows = Array.from(tbody.children);
+    rows.forEach(tr => {
+      if (tr.tagName !== 'TR') return;
+      const cells = tr.children;
+      if (cells.length === 1 && cells[0].colSpan > 1) return;
+      let visible = true;
+      for (let i = 0; i < activeEntries.length; i++) {
+        const colIdx = Number(activeEntries[i][0]);
+        const query = activeEntries[i][1];
+        const td = cells[colIdx];
+        const txt = td ? (td.innerText || td.textContent || '') : '';
+        if (!matchColFilterValue(txt, query)) { visible = false; break; }
+      }
+      tr.style.display = visible ? '' : 'none';
+    });
+  }
+  const resetBtn = table.querySelector('.col-flt-reset-btn');
+  if (resetBtn) {
+    if (activeEntries.length > 0) {
+      resetBtn.textContent = '✕ ' + activeEntries.length;
+      resetBtn.style.background = '#FEE2E2';
+      resetBtn.style.borderColor = '#FCA5A5';
+      resetBtn.style.color = '#991B1B';
+      resetBtn.title = 'Сбросить фильтры столбцов (' + activeEntries.length + ')';
+    } else {
+      resetBtn.textContent = '✕';
+      resetBtn.style.background = '#fff';
+      resetBtn.style.borderColor = '#CBD5E1';
+      resetBtn.style.color = '#94A3B8';
+      resetBtn.title = 'Сбросить фильтры столбцов';
+    }
+  }
+}
+
+function applySavedColWidths(table, tableKey) {
+  const all = loadSavedColWidths();
+  const widths = all[tableKey];
+  const headerRow = table.querySelector('thead tr:first-child');
+  if (!headerRow) return;
+  const ths = Array.from(headerRow.querySelectorAll('th'));
+  if (!Array.isArray(widths) || widths.length !== ths.length) return;
+  let total = 0;
+  ths.forEach((th, i) => {
+    const w = Math.max(48, Math.min(900, Number(widths[i]) || 100));
+    th.style.width = w + 'px';
+    th.style.minWidth = w + 'px';
+    total += w;
+  });
+  table.style.width = total + 'px';
+  table.classList.add('has-custom-widths');
+}
+
+function resetTableColWidths(table, tableKey) {
+  const all = loadSavedColWidths();
+  if (all[tableKey]) {
+    delete all[tableKey];
+    saveColWidths(all);
+  }
+  const headerRow = table.querySelector('thead tr:first-child');
+  if (headerRow) {
+    headerRow.querySelectorAll('th').forEach(th => {
+      th.style.width = '';
+      th.style.minWidth = '';
+    });
+  }
+  table.style.width = '';
+  table.classList.remove('has-custom-widths');
+}
+
+function enhanceSingleTable(table) {
+  if (!table || table.dataset.colEnhanced === '1' || table.classList.contains('tabel-matrix')) return;
+  const thead = table.querySelector('thead');
+  const headerRow = thead ? thead.querySelector('tr') : null;
+  if (!headerRow) return;
+  const ths = Array.from(headerRow.querySelectorAll('th'));
+  if (ths.length < 2) return;
+
+  table.dataset.colEnhanced = '1';
+  const tableKey = getTableEnhKey(table);
+
+  // 1) Управляемая ширина столбцов (drag на правой границе заголовка)
+  ths.forEach((th, idx) => {
+    const resizer = document.createElement('span');
+    resizer.className = 'col-resizer';
+    resizer.title = 'Тяните для изменения ширины • Двойной клик — сброс';
+    resizer.addEventListener('click', (e) => { e.stopPropagation(); });
+    resizer.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resetTableColWidths(table, tableKey);
+    });
+    resizer.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (!table.classList.contains('has-custom-widths')) {
+        let sumW = 0;
+        const measured = ths.map(h => Math.max(48, Math.round(h.getBoundingClientRect().width)));
+        ths.forEach((h, i) => {
+          h.style.width = measured[i] + 'px';
+          h.style.minWidth = measured[i] + 'px';
+          sumW += measured[i];
+        });
+        table.style.width = sumW + 'px';
+        table.classList.add('has-custom-widths');
+      }
+
+      const startX = e.clientX;
+      const startW = Math.max(48, Math.round(th.getBoundingClientRect().width));
+      const startTableW = Math.max(startW, Math.round(table.getBoundingClientRect().width));
+      resizer.classList.add('active');
+      document.body.classList.add('col-resizing');
+
+      const onMove = (mv) => {
+        const nextW = Math.max(48, Math.min(900, startW + (mv.clientX - startX)));
+        th.style.width = nextW + 'px';
+        th.style.minWidth = nextW + 'px';
+        table.style.width = (startTableW + (nextW - startW)) + 'px';
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        resizer.classList.remove('active');
+        document.body.classList.remove('col-resizing');
+        const widths = ths.map(h => Math.max(48, Math.min(900, Math.round(h.getBoundingClientRect().width))));
+        const all = loadSavedColWidths();
+        all[tableKey] = widths;
+        saveColWidths(all);
+        window._suppressNextThClickUntil = Date.now() + 260;
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    th.appendChild(resizer);
+  });
+
+  applySavedColWidths(table, tableKey);
+
+  // 2) Строка фильтров по каждому столбцу
+  const filterTr = document.createElement('tr');
+  filterTr.className = 'col-filter-row';
+  const savedFlt = window._erpColFilters[tableKey] || {};
+  let hasToolsCell = false;
+
+  const makeToolsHtml = () => {
+    hasToolsCell = true;
+    const box = document.createElement('div');
+    box.className = 'col-flt-tools';
+    const resetFltBtn = document.createElement('button');
+    resetFltBtn.type = 'button';
+    resetFltBtn.className = 'col-flt-btn col-flt-reset-btn';
+    resetFltBtn.textContent = '✕';
+    resetFltBtn.title = 'Сбросить фильтры столбцов';
+    resetFltBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window._erpColFilters[tableKey] = {};
+      filterTr.querySelectorAll('.col-flt-inp').forEach(inp => { inp.value = ''; inp.classList.remove('active'); });
+      applyTableColFilters(table, tableKey);
+    });
+    const resetWBtn = document.createElement('button');
+    resetWBtn.type = 'button';
+    resetWBtn.className = 'col-flt-btn';
+    resetWBtn.textContent = '↔';
+    resetWBtn.title = 'Сбросить ширину столбцов';
+    resetWBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetTableColWidths(table, tableKey);
+    });
+    box.appendChild(resetFltBtn);
+    box.appendChild(resetWBtn);
+    return box;
+  };
+
+  ths.forEach((th, idx) => {
+    const fth = document.createElement('th');
+    const label = getCleanThLabel(th);
+    const isLast = idx === ths.length - 1;
+    if ((isActionColHeader(label) || isLast) && !hasToolsCell && (isActionColHeader(label) || isLast)) {
+      fth.appendChild(makeToolsHtml());
+    } else if (isActionColHeader(label)) {
+      fth.innerHTML = '';
+    } else {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'col-flt-inp';
+      inp.placeholder = 'Фильтр...';
+      inp.title = 'Текст (несколько слов) или >число / <число / =число';
+      inp.value = savedFlt[idx] || '';
+      if (inp.value) inp.classList.add('active');
+      inp.addEventListener('click', (e) => e.stopPropagation());
+      inp.addEventListener('mousedown', (e) => e.stopPropagation());
+      inp.addEventListener('input', () => {
+        window._erpColFilters[tableKey] = window._erpColFilters[tableKey] || {};
+        window._erpColFilters[tableKey][idx] = inp.value;
+        inp.classList.toggle('active', String(inp.value || '').trim() !== '');
+        applyTableColFilters(table, tableKey);
+      });
+      fth.appendChild(inp);
+    }
+    filterTr.appendChild(fth);
+  });
+
+  thead.appendChild(filterTr);
+  applyTableColFilters(table, tableKey);
+}
+
+(function initSmartErpTables() {
+  let isEnhancing = false;
+  let rafPending = false;
+
+  const enhanceAllErpTables = () => {
+    if (isEnhancing) return;
+    isEnhancing = true;
+    try {
+      document.querySelectorAll('.table-wrap table:not([data-col-enhanced]):not(.tabel-matrix)').forEach(enhanceSingleTable);
+    } finally {
+      isEnhancing = false;
+    }
+  };
+
+  document.addEventListener('click', (e) => {
+    if (Date.now() < (window._suppressNextThClickUntil || 0) && e.target.closest('th')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  const scheduleEnhance = () => {
+    if (rafPending || isEnhancing) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      enhanceAllErpTables();
+    });
+  };
+
+  const attachObservers = () => {
+    ['main-content', 'drawer-body'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.tblObs) {
+        el.dataset.tblObs = '1';
+        new MutationObserver(scheduleEnhance).observe(el, { childList: true, subtree: true });
+      }
+    });
+    enhanceAllErpTables();
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachObservers);
+  else attachObservers();
 })();
 
 boot();
