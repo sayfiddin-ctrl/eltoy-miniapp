@@ -214,6 +214,7 @@ async function submitCashInputUi(mode) {
     const r = await rpc('saveCashOperation', STATE.uid, payload);
     alert(r.message || (r.ok ? '✅ Проведено!' : 'Ошибка'));
     if (r.ok) {
+      invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal']);
       const retOid = window._cashReturnOrderId;
       window._cashReturnOrderId = '';
       if (retOid && typeof openOrderDrawer === 'function') { openOrderDrawer(retOid); refreshCurrentPage(); }
@@ -291,9 +292,19 @@ async function submitZReportUi() {
   if (r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
-function openCashEditDrawer(row) {
-  const it = STATE.cashItems.find(x => x.row === row); if (!it) return;
-  const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+async function openCashEditDrawer(row, rowDataOpt) {
+  let it = rowDataOpt || (STATE.cashItems || []).find(x => x.row === row);
+  if (!it) {
+    openDrawer(`<div style="padding:20px">⏳ Загружаем проводку Кассы стр. ${row}...</div>`);
+    const resp = await rpc('getCashEntryByRowV55', STATE.uid, row);
+    if (!resp || !resp.ok || !resp.item) {
+      openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>⚠️ Ошибка</h2><button class="btn" onclick="closeDrawer()">✕</button></div><div class="card">${esc((resp && resp.message) || ('Не удалось загрузить строку Кассы ' + row))}</div>`);
+      return;
+    }
+    it = resp.item;
+  }
+  const baseWallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+  const wallets = (it.wallet && !baseWallets.includes(it.wallet)) ? [it.wallet, ...baseWallets] : baseWallets;
   openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка проводки Кассы (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
@@ -317,7 +328,8 @@ async function saveCashEditErp(row) {
     comment: document.getElementById('ce-cmt').value, reason: document.getElementById('ce-reason').value,
     receiptBase64
   });
-  alert(r.message || 'Готово'); if (r.ok) { closeDrawer(); renderCash(document.getElementById('main-content'), false); }
+  alert(r.message || 'Готово');
+  if (r.ok) { invalidateErpCaches(['cash', 'anomalies', 'orders', 'journal']); closeDrawer(); refreshCurrentPage(); }
 }
 async function stornoCashErp(row) {
   const reason = prompt('Укажите причину сторно проводки стр. ' + row + ':');
