@@ -15,13 +15,13 @@ async function ensureStockOverview() {
 }
 
 async function renderStock(main, appendJournal=false) {
-  const tabsHtml = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📦 Складской учёт</h2>
+  const tabsHtml = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📦 Склад и остатки</h2>
     <button class="chip ${STATE.stockTab==='balances'?'active':''}" onclick="STATE.stockTab='balances';refreshCurrentPage()">📊 Остатки по точкам</button>
     <button class="chip ${STATE.stockTab==='journal'?'active':''}" onclick="STATE.stockTab='journal';refreshCurrentPage()">📋 Журнал документов</button>
     <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
     <button class="btn btn-primary" onclick="openBatchReceiptDrawer()">📥 Приёмка</button>
     <button class="btn" onclick="openStockDocDrawer()">📝 Новый документ</button>
-    <button class="btn" onclick="goSec('inventory')">📋 Инвентаризация</button>
+    <button class="btn" onclick="goSec('inventory')">📋 Ревизия (Инвентаризация)</button>
   </div>`;
 
   if (STATE.stockTab === 'journal') {
@@ -65,7 +65,7 @@ async function renderStock(main, appendJournal=false) {
 
   main.innerHTML = tabsHtml + `
     <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Позиций (SKU) / С остатком</div><div class="val">${sm.totalSkus} <span style="font-size:13px;color:var(--muted)">/ ${sm.nonZeroSkus}</span></div></div>
+      <div class="kpi"><div class="lbl">Товаров в каталоге / С остатком</div><div class="val">${sm.totalSkus} <span style="font-size:13px;color:var(--muted)">/ ${sm.nonZeroSkus}</span></div></div>
       <div class="kpi"><div class="lbl">Всего штук на складах</div><div class="val">${fmt(sm.qtyTotal)}</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Маг: ${sm.qtyMag} • Скл1: ${sm.qtyRear} • Ош: ${sm.qtyOsh}</div></div>
       <div class="kpi"><div class="lbl">Себестоимость запасов</div><div class="val" style="color:var(--blue)">${fmt(sm.costTotal)} сом</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Курс USD: <b>${ov.usdRate}</b></div></div>
       <div class="kpi"><div class="lbl">Розничная оценка</div><div class="val" style="color:var(--green)">${fmt(sm.retailTotal)} сом</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Минусов: <b style="color:var(--red)">${sm.minusCount}</b> • Ниже мин: <b>${sm.lowStockCount}</b></div></div>
@@ -77,10 +77,10 @@ async function renderStock(main, appendJournal=false) {
       <button class="chip ${br==='osh'?'active':''}" onclick="STATE.stockBranch='osh';localStorage.setItem('ERP_STOCK_BR','osh');refreshCurrentPage()">🏔 Ош</button>
       <button class="chip ${STATE.stockOnlyMinus?'active':''}" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;refreshCurrentPage()">📉 Минусы (${sm.minusCount})</button>
       <button class="chip ${STATE.stockOnlyLow?'active':''}" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;refreshCurrentPage()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
-      <input class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск / код / EAN..." style="width:190px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;refreshCurrentPage()}">
+      <input class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;refreshCurrentPage()}">
       <button class="btn" onclick="window._stockOvCache=null;refreshCurrentPage()">↻ Обновить</button>
     </div>
-    <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Код / EAN</th><th>Маг №1</th><th>Скл №1</th><th>Ош</th><th>Итого</th><th>Себест.</th><th>Мин / Макс</th><th>Статус</th><th>Печать</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Код / Штрихкод</th><th>Маг №1</th><th>Скл №1</th><th>Ош</th><th>Итого</th><th>Себест.</th><th>Мин / Макс</th><th>Статус</th><th>Печать</th></tr></thead><tbody>
     ${filtered.slice(0, 350).map(it => `<tr style="${it.isMinus?'background:#FEF2F2':''}">
       <td><b>${esc(it.name)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(it.category || '')} ${it.supplier ? '• '+esc(it.supplier) : ''}</div></td>
       <td style="font-size:11px">${esc(it.code)}<br>${esc(it.ean)}</td>
