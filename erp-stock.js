@@ -84,29 +84,23 @@ async function renderStock(main, appendJournal=false) {
   }
 
   if (STATE.stockTab === 'journal') {
-    if (!appendJournal) { STATE.stockFilter.offset = 0; STATE.stockJournalItems = []; }
     const sf = STATE.stockFilter;
-    const r = await rpc('getStockJournalPage', STATE.uid, { offset: sf.offset, limit: 60, q: sf.q, branch: sf.branch, opType: sf.opType, dateFrom: sf.dateFrom, dateTo: sf.dateTo });
-    if (!r || !r.ok) { main.innerHTML = tabsHtml + `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
-    STATE.stockJournalItems = appendJournal ? STATE.stockJournalItems.concat(r.items || []) : (r.items || []);
-    STATE.stockFilter.offset = STATE.stockJournalItems.length;
-    const canEdit = Boolean(r.canAdminEdit);
+    const brs = (window._stockBranchesCache && window._stockBranchesCache.length) ? window._stockBranchesCache : ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
+    const ops = (window._stockOpsCache && window._stockOpsCache.length) ? window._stockOpsCache : ['Приход от поставщика', 'Выдача по заказу', 'Перемещение между точками', 'Списание / Брак', 'Возврат от клиента'];
     main.innerHTML = tabsHtml + `
       <div class="toolbar">
         <div style="display:inline-flex;gap:4px;align-items:center">
           <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
           <button type="button" class="btn btn-primary" onclick="applyStockFilterErp()">🔍 Найти</button>
         </div>
-        <select id="sf-br" class="inp" onchange="applyStockFilterErp()"><option value="">Все точки</option>${(r.branches||[]).map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
-        <select id="sf-op" class="inp" onchange="applyStockFilterErp()"><option value="">Все операции</option>${(r.opTypes||[]).map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <select id="sf-br" class="inp" onchange="applyStockFilterErp()"><option value="">Все точки</option>${brs.map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
+        <select id="sf-op" class="inp" onchange="applyStockFilterErp()"><option value="">Все операции</option>${ops.map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
         <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}" onchange="applyStockFilterErp()">
         <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}" onchange="applyStockFilterErp()">
-        <span style="font-size:11.5px;color:var(--muted)">Показано ${STATE.stockJournalItems.length} из ${r.total}</span>
+        <span id="stk-j-count" style="font-size:11.5px;color:var(--muted)">⏳ Загрузка...</span>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
-      ${STATE.stockJournalItems.map(x=>`<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${esc(x.product)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('')}
-      </tbody></table></div>
-      ${r.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="renderStock(document.getElementById('main-content'),true)">Показать ещё 60</button></div>`:''}`;
+      <div id="stk-j-wrap"><div style="padding:20px;text-align:center;color:var(--muted)">⏳ Загрузка журнала документов...</div></div>`;
+    await loadStockJournalOnly(false);
     return;
   }
 
@@ -114,15 +108,6 @@ async function renderStock(main, appendJournal=false) {
   if (!ov || !ov.ok) { main.innerHTML = tabsHtml + `<div class="card">${esc((ov&&ov.message)||'Ошибка')}</div>`; return; }
   const sm = ov.summary || {};
   const br = STATE.stockBranch;
-  const q = (STATE.stockSearch || '').toLowerCase();
-  const filtered = (ov.items || []).filter(it => {
-    const qty = br === 'mag' ? it.mag : br === 'rear' ? it.rear : br === 'osh' ? it.osh : it.total;
-    if (br !== 'ALL' && qty === 0) return false;
-    if (STATE.stockOnlyMinus && !it.isMinus) return false;
-    if (STATE.stockOnlyLow && !it.isLow) return false;
-    if (q && (it.name + ' ' + it.code + ' ' + it.ean + ' ' + it.firm + ' ' + it.supplier).toLowerCase().indexOf(q) === -1) return false;
-    return true;
-  });
 
   main.innerHTML = tabsHtml +
     (trfData.canReceiveCount > 0 ? `<div class="day-banner" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;margin-bottom:10px;padding:10px 14px">
@@ -136,27 +121,107 @@ async function renderStock(main, appendJournal=false) {
       <div class="kpi"><div class="lbl">Розничная оценка</div><div class="val" style="color:var(--green)">${fmt(sm.retailTotal)} сом</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Минусов: <b style="color:var(--red)">${sm.minusCount}</b> • Ниже мин: <b>${sm.lowStockCount}</b></div></div>
     </div>
     <div class="toolbar">
-      <button class="chip ${br==='ALL'?'active':''}" onclick="STATE.stockBranch='ALL';localStorage.setItem('ERP_STOCK_BR','ALL');refreshCurrentPage()">🏢 Все точки</button>
-      <button class="chip ${br==='rear'?'active':''}" onclick="STATE.stockBranch='rear';localStorage.setItem('ERP_STOCK_BR','rear');refreshCurrentPage()">📦 Склад №1</button>
-      <button class="chip ${br==='mag'?'active':''}" onclick="STATE.stockBranch='mag';localStorage.setItem('ERP_STOCK_BR','mag');refreshCurrentPage()">🏪 Магазин №1</button>
-      <button class="chip ${br==='osh'?'active':''}" onclick="STATE.stockBranch='osh';localStorage.setItem('ERP_STOCK_BR','osh');refreshCurrentPage()">🏔 Ош</button>
-      <button class="chip ${STATE.stockOnlyMinus?'active':''}" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;refreshCurrentPage()">📉 Минусы (${sm.minusCount})</button>
-      <button class="chip ${STATE.stockOnlyLow?'active':''}" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;refreshCurrentPage()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
+      <button class="chip ${br==='ALL'?'active':''}" data-sbr="ALL" onclick="setStockBranchLocal('ALL')">🏢 Все точки</button>
+      <button class="chip ${br==='rear'?'active':''}" data-sbr="rear" onclick="setStockBranchLocal('rear')">📦 Склад №1</button>
+      <button class="chip ${br==='mag'?'active':''}" data-sbr="mag" onclick="setStockBranchLocal('mag')">🏪 Магазин №1</button>
+      <button class="chip ${br==='osh'?'active':''}" data-sbr="osh" onclick="setStockBranchLocal('osh')">🏔 Ош</button>
+      <button class="chip ${STATE.stockOnlyMinus?'active':''}" id="stk-chip-minus" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;this.classList.toggle('active',STATE.stockOnlyMinus);applyStockBalancesLocal()">📉 Минусы (${sm.minusCount})</button>
+      <button class="chip ${STATE.stockOnlyLow?'active':''}" id="stk-chip-low" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;this.classList.toggle('active',STATE.stockOnlyLow);applyStockBalancesLocal()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
       <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;refreshCurrentPage()}">
-        <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;refreshCurrentPage()">🔍 Найти</button>
+        <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;applyStockBalancesLocal()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;applyStockBalancesLocal()">🔍 Найти</button>
       </div>
-      <button class="btn" onclick="window._stockOvCache=null;refreshCurrentPage()">↻ Обновить</button>
+      <button class="btn" onclick="invalidateErpCaches(['stock','transfers']);refreshCurrentPage()">↻ Обновить</button>
     </div>
-    <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Код / Штрихкод</th><th>Маг №1</th><th>Скл №1</th><th>Ош</th><th>Итого</th><th>Себест.</th><th>Мин / Макс</th><th>Статус</th><th>Печать</th></tr></thead><tbody>
-    ${filtered.slice(0, 350).map(it => `<tr style="${it.isMinus?'background:#FEF2F2':''}">
+    <div id="stk-bal-wrap"></div>`;
+  applyStockBalancesLocal();
+}
+
+function setStockBranchLocal(b) {
+  STATE.stockBranch = b;
+  localStorage.setItem('ERP_STOCK_BR', b);
+  document.querySelectorAll('[data-sbr]').forEach(el => el.classList.toggle('active', el.dataset.sbr === b));
+  applyStockBalancesLocal();
+}
+
+function toggleStockSort(key) {
+  const st = STATE.stockSort || { key: '', dir: 1 };
+  if (st.key === key) st.dir = -st.dir;
+  else { st.key = key; st.dir = (key === 'name') ? 1 : -1; }
+  STATE.stockSort = st;
+  applyStockBalancesLocal();
+}
+
+function applyStockBalancesLocal() {
+  const wrap = document.getElementById('stk-bal-wrap');
+  const ov = window._stockOvCache;
+  if (!wrap || !ov || !ov.ok) return;
+  const br = STATE.stockBranch;
+  const q = String(STATE.stockSearch || '').trim().toLowerCase();
+  const filtered = (ov.items || []).filter(it => {
+    const qty = br === 'mag' ? it.mag : br === 'rear' ? it.rear : br === 'osh' ? it.osh : it.total;
+    if (br !== 'ALL' && qty === 0) return false;
+    if (STATE.stockOnlyMinus && !it.isMinus) return false;
+    if (STATE.stockOnlyLow && !it.isLow) return false;
+    if (q && (String(it.name || '') + ' ' + String(it.code || '') + ' ' + String(it.ean || '') + ' ' + String(it.firm || '') + ' ' + String(it.supplier || '')).toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+  const sorted = sortList(filtered, STATE.stockSort, {
+    name: x => x.name || '',
+    mag: x => Number(x.mag) || 0,
+    rear: x => Number(x.rear) || 0,
+    osh: x => Number(x.osh) || 0,
+    total: x => Number(x.total) || 0,
+    avgCost: x => Number(x.avgCost) || 0
+  });
+  const st = STATE.stockSort || { key: '', dir: 1 };
+  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr>
+    ${thSort('Товар', 'name', st, 'toggleStockSort')}
+    <th>Код / Штрихкод</th>
+    ${thSort('Маг №1', 'mag', st, 'toggleStockSort')}
+    ${thSort('Скл №1', 'rear', st, 'toggleStockSort')}
+    ${thSort('Ош', 'osh', st, 'toggleStockSort')}
+    ${thSort('Итого', 'total', st, 'toggleStockSort')}
+    ${thSort('Себест.', 'avgCost', st, 'toggleStockSort')}
+    <th>Мин / Макс</th><th>Статус</th><th>Печать</th>
+  </tr></thead><tbody>
+    ${sorted.slice(0, 350).map(it => `<tr style="${it.isMinus?'background:#FEF2F2':''}">
       <td><b>${esc(it.name)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(it.category || '')} ${it.supplier ? '• '+esc(it.supplier) : ''}</div></td>
       <td style="font-size:11px">${esc(it.code)}<br>${esc(it.ean)}</td>
       <td>${it.mag}</td><td>${it.rear}</td><td>${it.osh}</td><td><b>${it.total}</b></td>
       <td>${fmt(it.avgCost)}</td><td style="white-space:nowrap">${fmt(it.min)} / ${fmt(it.max)}</td>
       <td><span style="font-size:11px">${esc(it.status)}</span></td>
       <td><button class="cbtn" onclick="printLabel('${esc(it.name).replace(/'/g,'')}')">🖨 QR</button></td>
-    </tr>`).join('')}</tbody></table></div>`;
+    </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено</td></tr>'}</tbody></table></div>`;
+}
+
+async function loadStockJournalOnly(append = false) {
+  const wrap = document.getElementById('stk-j-wrap');
+  const cntEl = document.getElementById('stk-j-count');
+  if (!wrap) return;
+  if (!append) { STATE.stockFilter.offset = 0; STATE.stockJournalItems = []; wrap.style.opacity = '0.6'; }
+  const sf = STATE.stockFilter;
+  const r = await rpc('getStockJournalPage', STATE.uid, { offset: sf.offset, limit: 60, q: sf.q, branch: sf.branch, opType: sf.opType, dateFrom: sf.dateFrom, dateTo: sf.dateTo });
+  wrap.style.opacity = '1';
+  if (!r || !r.ok) { wrap.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  if (Array.isArray(r.branches) && r.branches.length) {
+    window._stockBranchesCache = r.branches;
+    const brSel = document.getElementById('sf-br');
+    if (brSel) brSel.innerHTML = `<option value="">Все точки</option>` + r.branches.map(b => `<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('');
+  }
+  if (Array.isArray(r.opTypes) && r.opTypes.length) {
+    window._stockOpsCache = r.opTypes;
+    const opSel = document.getElementById('sf-op');
+    if (opSel) opSel.innerHTML = `<option value="">Все операции</option>` + r.opTypes.map(b => `<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('');
+  }
+  STATE.stockJournalItems = append ? STATE.stockJournalItems.concat(r.items || []) : (r.items || []);
+  STATE.stockFilter.offset = STATE.stockJournalItems.length;
+  const canEdit = Boolean(r.canAdminEdit);
+  if (cntEl) cntEl.textContent = `Показано ${STATE.stockJournalItems.length} из ${r.total}`;
+  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
+    ${STATE.stockJournalItems.map(x=>`<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${esc(x.product)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
+    </tbody></table></div>
+    ${r.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadStockJournalOnly(true)">Показать ещё 60</button></div>`:''}`;
 }
 
 function applyStockFilterErp() {
@@ -165,7 +230,7 @@ function applyStockFilterErp() {
   STATE.stockFilter.opType = document.getElementById('sf-op').value;
   STATE.stockFilter.dateFrom = document.getElementById('sf-from').value;
   STATE.stockFilter.dateTo = document.getElementById('sf-to').value;
-  renderStock(document.getElementById('main-content'), false);
+  loadStockJournalOnly(false);
 }
 
 async function openStockDocDrawer() {
@@ -176,9 +241,10 @@ async function openStockDocDrawer() {
     <div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>📝 Складской документ</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
     <datalist id="stk-prod-dl">${listOpts}</datalist>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label style="font-size:11.5px;font-weight:700">Тип операции<select id="sd-op" class="inp" style="width:100%" onchange="document.getElementById('sd-to-wrap').classList.toggle('hidden',this.value!=='Перемещение между точками')"><option>Перемещение между точками</option><option>Списание / Брак</option><option>Возврат от клиента</option><option>Приход от поставщика</option></select></label>
+      <label style="font-size:11.5px;font-weight:700">Тип операции<select id="sd-op" class="inp" style="width:100%" onchange="document.getElementById('sd-to-wrap').classList.toggle('hidden',this.value!=='Перемещение между точками')"><option>Перемещение между точками</option><option>Списание / Брак</option><option>Возврат от клиента</option></select></label>
       <label style="font-size:11.5px;font-weight:700">Точка / откуда<select id="sd-br" class="inp" style="width:100%">${brs.map(b=>`<option>${b}</option>`).join('')}</select></label>
     </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">💡 Для прихода от поставщика используйте кнопку <b>📥 Приёмка</b> (с закупочной ценой и курсом USD).</div>
     <label id="sd-to-wrap" style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Точка назначения (куда)<select id="sd-to" class="inp" style="width:100%">${brs.map((b,i)=>`<option${i===2?' selected':''}>${b}</option>`).join('')}</select></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Товар *<input id="sd-prod" class="inp" list="stk-prod-dl" style="width:100%"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
@@ -341,18 +407,26 @@ function renderReceiptDrawer() {
       <button class="btn" onclick="inlineAddSupplier('rc-sup')">➕ Новый</button>
     </div>
     <input id="rc-date" class="inp" type="date" style="width:100%;margin-bottom:8px" title="Можно задним числом">
-    <div id="rc-rows">${STATE.receiptItems.map((it, i) => `<div style="display:grid;grid-template-columns:2fr 58px 85px 85px;gap:4px;margin-bottom:5px">
-      <input class="inp" list="rc-prod-dl" value="${esc(it.product)}" onchange="pickReceiptSku(${i},this.value)" placeholder="Товар / штрихкод">
-      <input class="inp" type="number" value="${it.qty}" onchange="STATE.receiptItems[${i}].qty=+this.value" placeholder="Кол">
-      <input class="inp" type="number" value="${it.price}" onchange="STATE.receiptItems[${i}].price=+this.value" placeholder="Закуп">
-      <input class="inp" type="number" value="${it.salePrice}" onchange="STATE.receiptItems[${i}].salePrice=+this.value" placeholder="Прод.">
-    </div>`).join('')}</div>
+    <div id="rc-rows"></div>
     <div style="display:flex;gap:6px;margin-bottom:10px">
-      <button class="btn" style="flex:1" onclick="STATE.receiptItems.push({product:'',qty:1,price:0,salePrice:0});renderReceiptDrawer()">➕ Добавить позицию</button>
+      <button class="btn" style="flex:1" onclick="STATE.receiptItems.push({product:'',qty:1,price:0,salePrice:0});renderReceiptRowsOnly()">➕ Добавить позицию</button>
       <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
     </div>
     <input id="rc-comm" class="inp" style="width:100%;margin-bottom:10px" placeholder="Комментарий">
     <button class="btn btn-primary" style="width:100%" onclick="submitBatchReceipt()">✅ Провести приёмку</button>`);
+  renderReceiptRowsOnly();
+}
+
+function renderReceiptRowsOnly() {
+  const box = document.getElementById('rc-rows');
+  if (!box) return;
+  box.innerHTML = STATE.receiptItems.map((it, i) => `<div style="display:grid;grid-template-columns:2fr 58px 85px 85px 28px;gap:4px;margin-bottom:5px;align-items:center">
+    <input class="inp" list="rc-prod-dl" value="${esc(it.product)}" onchange="pickReceiptSku(${i},this.value)" placeholder="Товар / штрихкод">
+    <input class="inp" type="number" value="${it.qty}" onchange="STATE.receiptItems[${i}].qty=+this.value" placeholder="Кол">
+    <input class="inp" type="number" value="${it.price}" onchange="STATE.receiptItems[${i}].price=+this.value" placeholder="Закуп">
+    <input class="inp" type="number" value="${it.salePrice}" onchange="STATE.receiptItems[${i}].salePrice=+this.value" placeholder="Прод.">
+    <button class="cbtn" onclick="STATE.receiptItems.splice(${i},1);if(!STATE.receiptItems.length)STATE.receiptItems.push({product:'',qty:1,price:0,salePrice:0});renderReceiptRowsOnly()">×</button>
+  </div>`).join('');
 }
 
 function pickReceiptSku(i, val) {
@@ -362,7 +436,7 @@ function pickReceiptSku(i, val) {
     if (!STATE.receiptItems[i].price && f.avgCost) STATE.receiptItems[i].price = f.avgCost;
     if (!STATE.receiptItems[i].salePrice && f.max) STATE.receiptItems[i].salePrice = f.max;
   }
-  renderReceiptDrawer();
+  renderReceiptRowsOnly();
 }
 
 async function submitBatchReceipt() {
@@ -422,36 +496,25 @@ function printLabel(name) {
   </div>`);
 }
 
-// --- ИНВЕНТАРИЗАЦИЯ + ВСТРОЕННЫЙ ИНСТРУКТАЖ ---
-async function renderInventory(main, forceReload=true) {
-  if (forceReload || !STATE.inv.items.length) {
-    const r = await rpc('getInventoryCatalogForBranch', STATE.uid, STATE.inv.branch);
-    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
-    STATE.inv.items = r.items || [];
-    STATE.inv.canApprove = Boolean(r.canApprove);
-    STATE.inv.draftId = r.draft ? r.draft.invId : '';
-    STATE.inv.counts = r.draft ? Object.assign({}, r.draft.countsMap || {}) : {};
-    STATE.inv.zeroUncounted = r.draft ? Boolean(r.draft.zeroUncounted) : false;
-  }
-  const hist = await rpc('getInventoryAuditsList', STATE.uid, 15);
+// --- ИНВЕНТАРИЗАЦИЯ + ВСТРОЕННЫЙ ИНСТРУКТАЖ (0-МС ФИЛЬТРЫ И ВВОД БЕЗ ПЕРЕРИСОВКИ) ---
+async function renderInventory(main, forceReload=false) {
   const inv = STATE.inv;
-  let cnt=0, surp=0, shor=0, surpS=0, shorS=0;
-  inv.items.forEach(it=>{
-    if(inv.counts[it.name]!==undefined){
-      cnt++; const d = inv.counts[it.name] - it.bookQty;
-      if(d>0){ surp+=d; surpS+=d*it.avgCost; } else if(d<0){ shor+=Math.abs(d); shorS+=Math.abs(d)*it.avgCost; }
-    }
-  });
-  const q = (inv.q || '').toLowerCase();
-  const list = inv.items.filter(it=>{
-    const has = inv.counts[it.name] !== undefined;
-    const diff = has ? (inv.counts[it.name] - it.bookQty) : 0;
-    if (q && (it.name+' '+it.code+' '+it.ean).toLowerCase().indexOf(q)===-1) return false;
-    if (inv.filter==='nz' && it.bookQty===0 && !has) return false;
-    if (inv.filter==='cnt' && !has) return false;
-    if (inv.filter==='diff' && (!has || diff===0)) return false;
-    return true;
-  }).slice(0, 250);
+  if (forceReload || !inv.items.length) {
+    const [r, hist] = await Promise.all([
+      rpc('getInventoryCatalogForBranch', STATE.uid, inv.branch),
+      rpc('getInventoryAuditsList', STATE.uid, 15).catch(() => ({ items: [] }))
+    ]);
+    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+    inv.items = r.items || [];
+    inv.canApprove = Boolean(r.canApprove);
+    inv.draftId = r.draft ? r.draft.invId : '';
+    inv.counts = r.draft ? Object.assign({}, r.draft.countsMap || {}) : {};
+    inv.zeroUncounted = r.draft ? Boolean(r.draft.zeroUncounted) : false;
+    inv.history = (hist && hist.items) || [];
+  } else if (!inv.history) {
+    const hist = await rpc('getInventoryAuditsList', STATE.uid, 15).catch(() => ({ items: [] }));
+    inv.history = (hist && hist.items) || [];
+  }
 
   main.innerHTML = `
     <div class="toolbar"><h2 style="font-size:18px">📋 Инвентаризация (Ревизия точки)</h2>
@@ -461,13 +524,14 @@ async function renderInventory(main, forceReload=true) {
         <option${inv.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option>
       </select>
       <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="inv-q" class="inp" value="${esc(inv.q)}" placeholder="Поиск / код / EAN..." oninput="STATE.inv.q=this.value" onkeydown="if(event.key==='Enter')renderInventory(document.getElementById('main-content'),false)">
-        <button type="button" class="btn btn-primary" onclick="STATE.inv.q=document.getElementById('inv-q').value;renderInventory(document.getElementById('main-content'),false)">🔍 Найти</button>
+        <input id="inv-q" class="inp" value="${esc(inv.q)}" placeholder="Поиск / код / EAN..." oninput="STATE.inv.q=this.value" onkeydown="if(event.key==='Enter')applyInvFilterLocal()">
+        <button type="button" class="btn btn-primary" onclick="STATE.inv.q=document.getElementById('inv-q').value;applyInvFilterLocal()">🔍 Найти</button>
       </div>
-      <button class="chip ${inv.filter==='nz'?'active':''}" onclick="STATE.inv.filter='nz';renderInventory(document.getElementById('main-content'),false)">Остаток ≠ 0</button>
-      <button class="chip ${inv.filter==='all'?'active':''}" onclick="STATE.inv.filter='all';renderInventory(document.getElementById('main-content'),false)">Все</button>
-      <button class="chip ${inv.filter==='cnt'?'active':''}" onclick="STATE.inv.filter='cnt';renderInventory(document.getElementById('main-content'),false)">Введённые</button>
-      <button class="chip ${inv.filter==='diff'?'active':''}" onclick="STATE.inv.filter='diff';renderInventory(document.getElementById('main-content'),false)">Расхождения</button>
+      <button class="chip ${inv.filter==='nz'?'active':''}" data-iflt="nz" onclick="setInvFilterLocal('nz')">Остаток ≠ 0</button>
+      <button class="chip ${inv.filter==='all'?'active':''}" data-iflt="all" onclick="setInvFilterLocal('all')">Все</button>
+      <button class="chip ${inv.filter==='cnt'?'active':''}" data-iflt="cnt" onclick="setInvFilterLocal('cnt')">Введённые</button>
+      <button class="chip ${inv.filter==='diff'?'active':''}" data-iflt="diff" onclick="setInvFilterLocal('diff')">Расхождения</button>
+      <button class="btn" onclick="renderInventory(document.getElementById('main-content'),true)">↻ Обновить</button>
     </div>
     <details class="card" style="background:#EFF6FF;border-color:#93C5FD;padding:10px 14px">
       <summary style="font-weight:800;cursor:pointer;color:#1E40AF">📖 Инструктаж: как правильно провести ревизию</summary>
@@ -479,7 +543,7 @@ async function renderInventory(main, forceReload=true) {
       </ol>
     </details>
     <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-      <div>${inv.draftId?`<b>Черновик ${esc(inv.draftId)}</b> • `:''}Введено: <b>${cnt}</b> • Излишки: <b style="color:var(--green)">+${surp} шт (${fmt(Math.round(surpS))} с)</b> • Недостачи: <b style="color:var(--red)">−${shor} шт (${fmt(Math.round(shorS))} с)</b></div>
+      <div id="inv-summary"></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <label style="font-size:12px;font-weight:700"><input type="checkbox" ${inv.zeroUncounted?'checked':''} onchange="STATE.inv.zeroUncounted=this.checked"> Обнулить ненайденные</label>
         <button class="btn" onclick="saveInvDraftErp()">💾 Черновик</button>
@@ -487,26 +551,85 @@ async function renderInventory(main, forceReload=true) {
         ${inv.canApprove?`<button class="btn btn-green" onclick="approveInvErp()">✅ Утвердить ревизию (ИНВ)</button>`:''}
       </div>
     </div>
-    <div class="table-wrap" style="max-height:50vh"><table><thead><tr><th>Товар</th><th>Код</th><th>Учёт</th><th>Факт</th><th>Разница (шт)</th><th>Разница (сом)</th></tr></thead><tbody>
-      ${list.map(it=>{
-        const fv = inv.counts[it.name]!==undefined ? inv.counts[it.name] : '';
-        const diff = fv!=='' ? (Number(fv)-it.bookQty) : null;
-        const nmE = esc(it.name).replace(/'/g,"\\'");
-        return `<tr><td><b>${esc(it.name)}</b></td><td>${esc(it.code)}</td><td><b>${it.bookQty}</b></td>
-          <td><input class="inp" type="number" min="0" step="1" style="width:82px;text-align:center;font-weight:800" value="${fv}" onchange="if(this.value===''){delete STATE.inv.counts['${nmE}'];}else{STATE.inv.counts['${nmE}']=+this.value;}renderInventory(document.getElementById('main-content'),false)"></td>
-          <td style="font-weight:800;color:${diff>0?'var(--green)':diff<0?'var(--red)':'var(--muted)'}">${diff===null?'—':(diff>0?'+':'')+diff}</td>
-          <td style="font-weight:700;color:${diff>0?'var(--green)':diff<0?'var(--red)':'var(--muted)'}">${diff===null?'—':fmt(Math.round(diff*it.avgCost))}</td></tr>`;
-      }).join('')}
-    </tbody></table></div>
-    <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">История инвентаризаций</h3>
+    <div id="inv-table-wrap"></div>
+    <div id="inv-hist-wrap" class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">История инвентаризаций</h3>
       <div class="table-wrap" style="max-height:24vh"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Статус</th><th>Автор</th><th>Поз.</th><th>Излишки</th><th>Недостачи</th></tr></thead><tbody>
-      ${(hist.items||[]).map(x=>`<tr><td><b>${esc(x.invId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${statusPill(x.status)}</td><td>${esc(x.author)}</td><td>${x.countedItems}</td><td style="color:var(--green)">+${x.surplusQty} (${fmt(x.surplusSom)} с)</td><td style="color:var(--red)">−${x.shortageQty} (${fmt(x.shortageSom)} с)</td></tr>`).join('')}
+      ${(inv.history||[]).map(x=>`<tr><td><b>${esc(x.invId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${statusPill(x.status)}</td><td>${esc(x.author)}</td><td>${x.countedItems}</td><td style="color:var(--green)">+${x.surplusQty} (${fmt(x.surplusSom)} с)</td><td style="color:var(--red)">−${x.shortageQty} (${fmt(x.shortageSom)} с)</td></tr>`).join('')}
       </tbody></table></div></div>`;
+  updateInvSummaryOnly();
+  applyInvFilterLocal();
 }
+
+function setInvFilterLocal(flt) {
+  STATE.inv.filter = flt;
+  document.querySelectorAll('[data-iflt]').forEach(el => el.classList.toggle('active', el.dataset.iflt === flt));
+  applyInvFilterLocal();
+}
+
+function updateInvSummaryOnly() {
+  const el = document.getElementById('inv-summary');
+  if (!el) return;
+  const inv = STATE.inv;
+  let cnt=0, surp=0, shor=0, surpS=0, shorS=0;
+  inv.items.forEach(it=>{
+    if(inv.counts[it.name]!==undefined){
+      cnt++; const d = inv.counts[it.name] - it.bookQty;
+      if(d>0){ surp+=d; surpS+=d*it.avgCost; } else if(d<0){ shor+=Math.abs(d); shorS+=Math.abs(d)*it.avgCost; }
+    }
+  });
+  el.innerHTML = `${inv.draftId?`<b>Черновик ${esc(inv.draftId)}</b> • `:''}Введено: <b>${cnt}</b> • Излишки: <b style="color:var(--green)">+${surp} шт (${fmt(Math.round(surpS))} с)</b> • Недостачи: <b style="color:var(--red)">−${shor} шт (${fmt(Math.round(shorS))} с)</b>`;
+}
+
+function onInvQtyChange(visIdx, inputEl) {
+  const it = (window._invVisibleItems || [])[visIdx];
+  if (!it) return;
+  const raw = String(inputEl.value || '').trim();
+  if (raw === '') delete STATE.inv.counts[it.name];
+  else STATE.inv.counts[it.name] = Number(raw);
+  const diff = raw === '' ? null : (Number(raw) - it.bookQty);
+  const col = diff === null ? 'var(--muted)' : (diff > 0 ? 'var(--green)' : (diff < 0 ? 'var(--red)' : 'var(--muted)'));
+  const tr = inputEl.closest('tr');
+  if (tr && tr.children.length >= 6) {
+    tr.children[4].style.color = col;
+    tr.children[4].textContent = diff === null ? '—' : ((diff > 0 ? '+' : '') + diff);
+    tr.children[5].style.color = col;
+    tr.children[5].textContent = diff === null ? '—' : fmt(Math.round(diff * it.avgCost));
+  }
+  updateInvSummaryOnly();
+}
+
+function applyInvFilterLocal() {
+  const wrap = document.getElementById('inv-table-wrap');
+  if (!wrap) return;
+  const inv = STATE.inv;
+  const q = String(inv.q || '').trim().toLowerCase();
+  const list = inv.items.filter(it=>{
+    const has = inv.counts[it.name] !== undefined;
+    const diff = has ? (inv.counts[it.name] - it.bookQty) : 0;
+    if (q && (String(it.name||'')+' '+String(it.code||'')+' '+String(it.ean||'')).toLowerCase().indexOf(q)===-1) return false;
+    if (inv.filter==='nz' && it.bookQty===0 && !has) return false;
+    if (inv.filter==='cnt' && !has) return false;
+    if (inv.filter==='diff' && (!has || diff===0)) return false;
+    return true;
+  }).slice(0, 250);
+  window._invVisibleItems = list;
+  wrap.innerHTML = `<div class="table-wrap" style="max-height:50vh"><table><thead><tr><th>Товар</th><th>Код</th><th>Учёт</th><th>Факт</th><th>Разница (шт)</th><th>Разница (сом)</th></tr></thead><tbody>
+    ${list.map((it, idx)=>{
+      const fv = inv.counts[it.name]!==undefined ? inv.counts[it.name] : '';
+      const diff = fv!=='' ? (Number(fv)-it.bookQty) : null;
+      const col = diff===null?'var(--muted)':(diff>0?'var(--green)':diff<0?'var(--red)':'var(--muted)');
+      return `<tr><td><b>${esc(it.name)}</b></td><td>${esc(it.code)}</td><td><b>${it.bookQty}</b></td>
+        <td><input class="inp" type="number" min="0" step="1" style="width:82px;text-align:center;font-weight:800" value="${fv}" oninput="onInvQtyChange(${idx}, this)"></td>
+        <td style="font-weight:800;color:${col}">${diff===null?'—':(diff>0?'+':'')+diff}</td>
+        <td style="font-weight:700;color:${col}">${diff===null?'—':fmt(Math.round(diff*it.avgCost))}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px">Позиций нет</td></tr>'}
+  </tbody></table></div>`;
+}
+
 async function saveInvDraftErp() {
   const counts = Object.keys(STATE.inv.counts).map(k=>({ product: k, factQty: STATE.inv.counts[k] }));
   const r = await rpc('saveInventoryDraft', STATE.uid, { invId: STATE.inv.draftId, branch: STATE.inv.branch, zeroUncounted: STATE.inv.zeroUncounted, counts, comment: 'Ревизия через Web ERP' });
-  alert(r.message || 'Готово'); if (r.ok) { STATE.inv.draftId = r.invId; renderInventory(document.getElementById('main-content'), false); }
+  alert(r.message || 'Готово'); if (r.ok) { STATE.inv.draftId = r.invId; updateInvSummaryOnly(); }
 }
 async function approveInvErp() {
   if (!confirm('УТВЕРДИТЬ инвентаризацию по «'+STATE.inv.branch+'»?')) return;
