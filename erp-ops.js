@@ -11,11 +11,11 @@ async function renderLogistics(main) {
   const active = r.activeShipments || [];
   const codTotal = active.reduce((s, x) => s + (Number(x.debt) || 0), 0);
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">🚚 Логистика и контроль выкупов</h2></div>
+    <div class="toolbar"><h2 style="font-size:18px">🚚 Доставка и выкупы</h2></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">К отгрузке</div><div class="val" style="color:var(--orange)">${toShip.length}</div></div>
       <div class="kpi"><div class="lbl">Активные рейсы</div><div class="val" style="color:var(--blue)">${active.length}</div></div>
-      <div class="kpi"><div class="lbl">Выкуп в пути / на руках (COD)</div><div class="val" style="color:var(--red)">${fmt(codTotal)} сом</div></div>
+      <div class="kpi"><div class="lbl">Выкуп в пути / на руках</div><div class="val" style="color:var(--red)">${fmt(codTotal)} сом</div></div>
     </div>
     <div class="card"><h3 style="margin-bottom:8px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
       <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действие</th></tr></thead><tbody>
@@ -49,7 +49,7 @@ async function renderShop(main) {
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const k = r.kpi || r.stats || {};
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">🏪 Магазин (офлайн-касса)</h2>
+    <div class="toolbar"><h2 style="font-size:18px">🏪 Магазин (касса)</h2>
       <button class="btn btn-green" onclick="openShopSaleDrawer()">➕ Быстрая продажа</button>
       <button class="btn" onclick="openZReportDrawer()">🧾 Z-отчёт</button>
     </div>
@@ -100,7 +100,7 @@ async function renderService(main) {
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const items = r.tickets || r.items || [];
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">🔧 Сервисный центр</h2><button class="btn btn-primary" onclick="openNewServiceDrawer()">➕ Новая заявка</button></div>
+    <div class="toolbar"><h2 style="font-size:18px">🔧 Сервис (ремонт)</h2><button class="btn btn-primary" onclick="openNewServiceDrawer()">➕ Новая заявка</button></div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Клиент / Тел</th><th>Инструмент и проблема</th><th>Мастер</th><th>Итого</th><th>Оплачено</th><th>Статус</th><th>Обновить</th></tr></thead><tbody>
       ${items.map(t => `<tr><td><b>${esc(t.serviceId || t.id)}</b></td><td><b>${esc(t.client)}</b><br>${contactHtml(t.phone)}</td><td>${esc(t.issue)}</td><td>${esc(t.master)}</td><td>${fmt(t.total || ((t.partsCost||0)+(t.workCost||0)))}</td><td>${fmt(t.paid||0)}</td><td>${statusPill(t.status)}</td>
         <td><select class="inp" style="padding:3px;font-size:11px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select></td></tr>`).join('') || '<tr><td colspan="8">Заявок нет</td></tr>'}
@@ -137,7 +137,7 @@ async function renderB2B(main) {
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const docs = r.recentDocs || r.docs || [];
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">📄 Документы B2B (Счёт / Накладная / Договор)</h2>
+    <div class="toolbar"><h2 style="font-size:18px">📄 Счета юрлицам (B2B)</h2>
       <button class="btn" onclick="openB2BCounterpartyDrawer()">➕ Юрлицо</button>
       <button class="btn btn-primary" onclick="openB2BDocDrawer()">➕ Новый документ</button>
     </div>
