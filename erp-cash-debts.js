@@ -97,6 +97,7 @@ function applyCashFilterErp() {
 
 async function openCashInputDrawer(mode, prefill) {
   const pf = prefill || {};
+  window._cashReturnOrderId = pf.returnOrderId || '';
   let lookup = window._cashLookupCache;
   if (!lookup) {
     openDrawer('<div style="padding:20px">⏳ Загружаем справочники Кассы...</div>');
@@ -193,7 +194,12 @@ async function submitCashInputUi(mode) {
     }
     const r = await rpc('saveCashOperation', STATE.uid, payload);
     alert(r.message || (r.ok ? '✅ Проведено!' : 'Ошибка'));
-    if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+    if (r.ok) {
+      const retOid = window._cashReturnOrderId;
+      window._cashReturnOrderId = '';
+      if (retOid && typeof openOrderDrawer === 'function') { openOrderDrawer(retOid); refreshCurrentPage(); }
+      else { closeDrawer(); refreshCurrentPage(); }
+    }
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '✅ Провести ' + mode; }
   }
@@ -274,15 +280,18 @@ function openCashEditDrawer(row) {
     <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}"></label>
     <label style="display:block;margin-bottom:8px">Контрагент / Заказ<input id="ce-cp" class="inp" style="width:100%" value="${esc(it.target)}"></label>
     <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
-    <label style="display:block;margin-bottom:10px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
+    <label style="display:block;margin-bottom:8px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
+    <label style="display:block;margin-bottom:10px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
     <button class="btn btn-primary" style="width:100%" onclick="saveCashEditErp(${row})">💾 Сохранить</button>`);
 }
 async function saveCashEditErp(row) {
+  const receiptBase64 = await fileToBase64('ce-file');
   const r = await rpc('adminEditCashEntry', STATE.uid, {
     row, type: document.getElementById('ce-type').value, wallet: document.getElementById('ce-wal').value,
     amount: document.getElementById('ce-amt').value, bankFee: document.getElementById('ce-fee').value,
     article: document.getElementById('ce-art').value, counterparty: document.getElementById('ce-cp').value,
-    comment: document.getElementById('ce-cmt').value, reason: document.getElementById('ce-reason').value
+    comment: document.getElementById('ce-cmt').value, reason: document.getElementById('ce-reason').value,
+    receiptBase64
   });
   alert(r.message || 'Готово'); if (r.ok) { closeDrawer(); renderCash(document.getElementById('main-content'), false); }
 }
