@@ -225,6 +225,85 @@ async function runAudit4BooksUi() {
   alert(`Формулы (4 книги): ошибок = ${fRes.totalErrors ?? '?'}\nСверка показателей: проверено ${cRes.checkedMetrics ?? '?'}, расхождений = ${cRes.mismatchCount ?? '?'}`);
 }
 
+// 5. ЭКРАН «⚠️ ТРЕБУЮТ РАЗБОРА» (УСИЛЕННЫЙ КОНТРОЛЬ АНОМАЛИЙ v5.5, 0-МС ФИЛЬТРЫ)
+async function renderAnomaliesReview(main, forceReload = false) {
+  if (forceReload || !window._anomaliesCacheV55) {
+    const r = await rpc('getAnomaliesReviewV55', STATE.uid);
+    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Нет доступа')}</div>`; return; }
+    window._anomaliesCacheV55 = r;
+  }
+  const r = window._anomaliesCacheV55;
+  const c = r.counts || {};
+  const cats = [...new Set((r.items || []).map(x => x.category))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const curCat = STATE.anomaliesCat || 'ALL';
+  const curSev = STATE.anomaliesSev || 'ALL';
+  const curQ = STATE.anomaliesQ || '';
+
+  main.innerHTML = `
+    <div class="toolbar">
+      <h2 style="font-size:18px;margin-right:6px">⚠️ Требуют разбора</h2>
+      <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
+      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('main-content'), true)">↻ Перепроверить</button>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="lbl">Всего найдено</div><div class="val">${c.total || 0}</div></div>
+      <div class="kpi"><div class="lbl">Критичные (🔴)</div><div class="val" style="color:var(--red)">${c.crit || 0}</div></div>
+      <div class="kpi"><div class="lbl">Предупреждения (🟡)</div><div class="val" style="color:var(--orange)">${c.warn || 0}</div></div>
+    </div>
+    <div class="toolbar">
+      <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:220px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
+      <select class="inp" onchange="STATE.anomaliesSev=this.value;applyAnomaliesFilterLocal()">
+        <option value="ALL"${curSev==='ALL'?' selected':''}>Любая важность</option>
+        <option value="CRIT"${curSev==='CRIT'?' selected':''}>🔴 Критичные</option>
+        <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Предупреждения</option>
+      </select>
+      <select class="inp" onchange="STATE.anomaliesCat=this.value;applyAnomaliesFilterLocal()">
+        <option value="ALL"${curCat==='ALL'?' selected':''}>Все категории</option>
+        ${cats.map(cat => `<option value="${esc(cat)}"${curCat===cat?' selected':''}>${esc(cat)}</option>`).join('')}
+      </select>
+    </div>
+    <div id="ano-wrap"></div>`;
+  applyAnomaliesFilterLocal();
+}
+
+function applyAnomaliesFilterLocal() {
+  const wrap = document.getElementById('ano-wrap');
+  const r = window._anomaliesCacheV55;
+  if (!wrap || !r) return;
+  const q = String(STATE.anomaliesQ || '').trim().toLowerCase();
+  const sev = STATE.anomaliesSev || 'ALL';
+  const cat = STATE.anomaliesCat || 'ALL';
+  const filtered = (r.items || []).filter(it => {
+    if (sev !== 'ALL' && it.severity !== sev) return false;
+    if (cat !== 'ALL' && it.category !== cat) return false;
+    if (q && (String(it.title||'') + ' ' + String(it.detail||'') + ' ' + String(it.category||'') + ' ' + String(it.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+
+  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Уровень</th><th>Категория</th><th>Объект</th><th>Суть проблемы</th><th>Сумма</th><th>Дата</th><th>Действия</th></tr></thead><tbody>
+    ${filtered.map(it => `<tr style="${it.severity==='CRIT'?'background:#FEF2F2':''}">
+      <td>${it.severity === 'CRIT' ? '<span class="st-pill st-red">🔴 Крит</span>' : '<span class="st-pill st-prepay">🟡 Внимание</span>'}</td>
+      <td><b>${esc(it.category)}</b></td>
+      <td><b>${esc(it.title)}</b></td>
+      <td style="max-width:340px;font-size:12px">${esc(it.detail)}</td>
+      <td style="white-space:nowrap;font-weight:800">${it.amount ? fmt(it.amount) : '—'}</td>
+      <td style="white-space:nowrap">${esc(it.date || '')}</td>
+      <td style="white-space:nowrap">
+        ${it.orderId ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:11px" onclick="openOrderDrawer('${esc(it.orderId)}')">✏️ Открыть заказ</button>` : ''}
+        ${it.canReopenDeposit ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
+        ${it.code === 'LOGIST_COD_UNSETTLED' ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
+      </td>
+    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--green);padding:20px;font-weight:700">🟢 По выбранным фильтрам проблем нет!</td></tr>'}
+  </tbody></table></div>`;
+}
+
+async function reopenDepFromAnoUi(reqIdVal) {
+  if (!confirm('Вернуть отклонённую заявку ' + reqIdVal + ' в статус «Ждёт кассира»?')) return;
+  const r = await rpc('reopenRejectedDepositRequest', STATE.uid, reqIdVal);
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { invalidateErpCaches(['anomalies']); renderAnomaliesReview(document.getElementById('main-content'), true); }
+}
+
 async function diagnoseLoginPromptUi() {
   const id = prompt('Введите Telegram ID или телефон для проверки входа по коду:', '607834503');
   if (!id) return;
