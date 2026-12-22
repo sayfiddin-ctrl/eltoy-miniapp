@@ -15,14 +15,73 @@ async function ensureStockOverview() {
 }
 
 async function renderStock(main, appendJournal=false) {
+  let trfData = window._trfCacheV534 || { pending: [], recent: [], canReceiveCount: 0, totalInTransitQty: 0 };
+  if (!appendJournal) {
+    try {
+      const tr = await rpc('getPendingTransfersV534', STATE.uid);
+      if (tr && tr.ok) { trfData = tr; window._trfCacheV534 = tr; }
+    } catch (_) {}
+  }
+  const trfCnt = (trfData.pending || []).length;
   const tabsHtml = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📦 Склад и остатки</h2>
     <button class="chip ${STATE.stockTab==='balances'?'active':''}" onclick="STATE.stockTab='balances';refreshCurrentPage()">📊 Остатки по точкам</button>
+    <button class="chip ${STATE.stockTab==='transfers'?'active':''}" style="${trfCnt>0&&STATE.stockTab!=='transfers'?'border-color:#D97706;color:#92400E;background:#FFFBEB':''}" onclick="STATE.stockTab='transfers';refreshCurrentPage()">🚚 В пути (${trfCnt})</button>
     <button class="chip ${STATE.stockTab==='journal'?'active':''}" onclick="STATE.stockTab='journal';refreshCurrentPage()">📋 Журнал документов</button>
     <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
     <button class="btn btn-primary" onclick="openBatchReceiptDrawer()">📥 Приёмка</button>
     <button class="btn" onclick="openStockDocDrawer()">📝 Новый документ</button>
     <button class="btn" onclick="goSec('inventory')">📋 Ревизия (Инвентаризация)</button>
   </div>`;
+
+  if (STATE.stockTab === 'transfers') {
+    const pend = trfData.pending || [];
+    const rec = trfData.recent || [];
+    const stLbl = s => s === 'RECEIVED' ? '<span class="st-pill st-paid">✅ Принято</span>'
+      : s === 'RECEIVED_WITH_DIFF' ? '<span class="st-pill st-red">⚠️ С расхождением</span>'
+      : s === 'CANCELLED' ? '<span class="st-pill" style="background:#E2E8F0;color:#475569">❌ Отменено</span>'
+      : '<span class="st-pill st-prepay">🚚 В пути</span>';
+    main.innerHTML = tabsHtml + `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+          <b>🚚 Активные перемещения в пути (${pend.length} док., ${trfData.totalInTransitQty || 0} шт.)</b>
+          <button class="btn" onclick="window._trfCacheV534=null;refreshCurrentPage()">↻ Обновить</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
+          Двухшаговый контроль: при отправке товар списывается со склада «Откуда» в статус «В пути». На склад «Куда» он попадает только после подтверждения фактического количества. При расхождении обязателен комментарий — собственникам уходит красный алерт.
+        </div>
+        ${pend.length ? `<div class="table-wrap"><table><thead><tr><th>№</th><th>Отправлено</th><th>Маршрут</th><th>Товар</th><th>План</th><th>Отправил</th><th>Факт и приёмка</th></tr></thead><tbody>
+        ${pend.map(t => `<tr>
+          <td><b>${esc(t.id)}</b></td>
+          <td style="white-space:nowrap">${esc(t.createdAt)}</td>
+          <td>${esc(t.fromBranch)} →<br><b>${esc(t.toBranch)}</b></td>
+          <td><b>${esc(t.product)}</b>${t.comment?`<div style="font-size:11px;color:var(--muted)">${esc(t.comment)}</div>`:''}${t.photoUrl?`<div><a href="${esc(t.photoUrl)}" target="_blank" style="font-size:11px">📷 Фото</a></div>`:''}</td>
+          <td><b>${t.sentQty} шт.</b></td>
+          <td>${esc(t.senderFio)}</td>
+          <td style="min-width:230px">
+            ${t.canReceive ? `<div style="display:flex;gap:5px;align-items:center;margin-bottom:5px">
+              <input id="trf-qty-${esc(t.id)}" class="inp" type="number" min="0" step="1" value="${t.sentQty}" style="width:74px" title="Факт шт.">
+              <button class="btn btn-green" style="padding:5px 9px;font-size:11.5px" onclick="confirmTransferErp('${esc(t.id)}', ${t.sentQty})">✅ Принять</button>
+            </div>
+            <input id="trf-cmt-${esc(t.id)}" class="inp" placeholder="Комментарий (обяз. при расхождении)" style="width:100%;font-size:11.5px;margin-bottom:4px">` : `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Ожидает приёмки на «${esc(t.toBranch)}»</div>`}
+            ${t.canCancel ? `<button class="btn btn-danger" style="padding:4px 8px;font-size:11px" onclick="cancelTransferErp('${esc(t.id)}')">❌ Отменить / Вернуть</button>` : ''}
+          </td>
+        </tr>`).join('')}</tbody></table></div>` : '<div style="padding:18px;text-align:center;color:var(--muted)">Сейчас нет товаров в пути между складами.</div>'}
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">📜 История последних перемещений (${rec.length})</b>
+        ${rec.length ? `<div class="table-wrap"><table><thead><tr><th>№</th><th>Маршрут</th><th>Товар</th><th>План / Факт</th><th>Статус</th><th>Отправил / Принял</th><th>Комментарий</th></tr></thead><tbody>
+        ${rec.map(t => `<tr>
+          <td><b>${esc(t.id)}</b></td>
+          <td>${esc(t.fromBranch)} → ${esc(t.toBranch)}</td>
+          <td>${esc(t.product)}</td>
+          <td>${t.sentQty} / <b>${t.receivedQty === null || t.receivedQty === undefined ? '—' : t.receivedQty}</b> шт.</td>
+          <td>${stLbl(t.status)}</td>
+          <td style="font-size:11px">${esc(t.senderFio)} → ${esc(t.receiverFio || '—')}<br>${esc(t.receivedAt || '')}</td>
+          <td style="font-size:11px">${esc(t.receiveComment || t.comment || '')}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--muted)">История пока пуста.</div>'}
+      </div>`;
+    return;
+  }
 
   if (STATE.stockTab === 'journal') {
     if (!appendJournal) { STATE.stockFilter.offset = 0; STATE.stockJournalItems = []; }
@@ -63,7 +122,11 @@ async function renderStock(main, appendJournal=false) {
     return true;
   });
 
-  main.innerHTML = tabsHtml + `
+  main.innerHTML = tabsHtml +
+    (trfData.canReceiveCount > 0 ? `<div class="day-banner" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;margin-bottom:10px;padding:10px 14px">
+      <div><b>🚚 К вам в пути ${trfData.canReceiveCount} перемещений</b> — проверьте товар по факту и подтвердите приёмку.</div>
+      <button class="btn btn-primary" onclick="STATE.stockTab='transfers';refreshCurrentPage()">Открыть «В пути» →</button>
+    </div>` : '') + `
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">Товаров в каталоге / С остатком</div><div class="val">${sm.totalSkus} <span style="font-size:13px;color:var(--muted)">/ ${sm.nonZeroSkus}</span></div></div>
       <div class="kpi"><div class="lbl">Всего штук на складах</div><div class="val">${fmt(sm.qtyTotal)}</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Маг: ${sm.qtyMag} • Скл1: ${sm.qtyRear} • Ош: ${sm.qtyOsh}</div></div>
@@ -118,6 +181,7 @@ async function openStockDocDrawer() {
       <label style="font-size:11.5px;font-weight:700">Дата (необяз.)<input id="sd-dt" class="inp" type="date" style="width:100%"></label>
     </div>
     <label style="display:block;font-size:11.5px;margin-bottom:12px">Комментарий<input id="sd-cmt" class="inp" style="width:100%"></label>
+    <div style="font-size:11.5px;color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;border-radius:7px;padding:7px 9px;margin-bottom:10px">🚚 При <b>Перемещении между точками</b> товар сначала спишется в статус <b>«В пути»</b>. На склад получателя он попадёт только после подтверждения фактической приёмки.</div>
     <button class="btn btn-primary" style="width:100%" onclick="submitStockDocUi()">✅ Провести документ</button>
   `);
 }
@@ -135,7 +199,34 @@ async function submitStockDocUi() {
     inputMethod: 'Web ERP'
   });
   alert(r.message || 'Готово');
-  if (r.ok) { window._stockOvCache = null; closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) { window._stockOvCache = null; window._trfCacheV534 = null; closeDrawer(); refreshCurrentPage(); }
+}
+
+async function confirmTransferErp(trId, sentQty) {
+  const qtyEl = document.getElementById('trf-qty-' + trId);
+  const cmtEl = document.getElementById('trf-cmt-' + trId);
+  const recQty = qtyEl ? Number(qtyEl.value) : sentQty;
+  const cmt = cmtEl ? cmtEl.value.trim() : '';
+  if (recQty !== sentQty && !cmt) {
+    alert('При расхождении (отправлено ' + sentQty + ', факт ' + recQty + ') обязательно укажите комментарий!');
+    if (cmtEl) cmtEl.focus();
+    return;
+  }
+  const msg = recQty === sentQty
+    ? ('Подтвердить приёмку ' + trId + ' (' + recQty + ' шт.)?')
+    : ('Подтвердить приёмку ' + trId + ' с расхождением: ' + recQty + ' из ' + sentQty + ' шт.? Собственникам уйдёт алерт!');
+  if (!confirm(msg)) return;
+  const r = await rpc('confirmStockTransferV534', STATE.uid, { transferId: trId, receivedQty: recQty, comment: cmt, inputMethod: 'Web ERP' });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { window._stockOvCache = null; window._trfCacheV534 = null; refreshCurrentPage(); }
+}
+
+async function cancelTransferErp(trId) {
+  const reason = prompt('Причина отмены перемещения ' + trId + ' (товар вернётся на склад отправления):');
+  if (reason === null) return;
+  const r = await rpc('cancelStockTransferV534', STATE.uid, { transferId: trId, reason: reason.trim(), inputMethod: 'Web ERP' });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { window._stockOvCache = null; window._trfCacheV534 = null; refreshCurrentPage(); }
 }
 
 function genLocalEan13() {
