@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Элтой Строй ERP v5.3 — Рабочее место</title>
+  <title>Элтой Строй — Рабочий кабинет v5.3.3</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -110,7 +110,7 @@
 
 <div id="auth-screen" class="auth-box hidden">
   <div style="font-size:38px;margin-bottom:8px">⚡</div>
-  <h2 style="margin-bottom:6px">Элтой Строй ERP v5.3</h2>
+  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.3.3</h2>
   <p id="auth-msg" style="color:#5F6D79;margin-bottom:14px;line-height:1.45;font-size:13px">
     Введите свой <b>телефон</b> (0555...) или <b>Telegram ID</b> — мы отправим одноразовый код в <b>@eltoy_uchet_bot</b>. После входа браузер запомнит вас на <b>30 дней</b>.
   </p>
@@ -131,7 +131,7 @@
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ ERP v5.3</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.3.3</div>
     <div class="search-box"><input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара... (Enter)" onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)"></div>
     <div class="user-info">
       <span id="ui-scope" class="badge" style="background:rgba(255,255,255,0.18)">—</span>
@@ -142,29 +142,29 @@
   </header>
 
   <nav class="sidebar" id="sidebar">
-    <div class="nav-group">Аналитика и продажи</div>
-    <div class="nav-item active" data-sec="dashboard" onclick="goSec('dashboard')">⚡ Показатели и ОПиУ</div>
-    <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы покупателей</div>
-    <div class="nav-item" data-sec="crm" onclick="goSec('crm')">👥 CRM и лиды</div>
-    <div class="nav-item" data-sec="shop" onclick="goSec('shop')">🏪 Магазин (офлайн-касса)</div>
+    <div class="nav-group">Главное и продажи</div>
+    <div class="nav-item active" data-sec="dashboard" onclick="goSec('dashboard')">⚡ Главная (ОПиУ)</div>
+    <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы</div>
+    <div class="nav-item" data-sec="crm" onclick="goSec('crm')">👥 Клиенты и заявки (CRM)</div>
+    <div class="nav-item" data-sec="shop" onclick="goSec('shop')">🏪 Магазин (касса)</div>
     <div class="nav-item" data-sec="opreport" onclick="goSec('opreport')">📝 Отчёты ОП</div>
-    <div class="nav-group">Логистика, сервис и B2B</div>
-    <div class="nav-item" data-sec="logistics" onclick="goSec('logistics')">🚚 Логистика и выкупы</div>
-    <div class="nav-item" data-sec="service" onclick="goSec('service')">🔧 Сервисный центр</div>
-    <div class="nav-item" data-sec="b2b" onclick="goSec('b2b')">📄 Документы B2B</div>
-    <div class="nav-group">Деньги и расчёты</div>
-    <div class="nav-item" data-sec="cash" onclick="goSec('cash')">💰 Касса и банк (ДДС)</div>
-    <div class="nav-item" data-sec="old_debts" onclick="goSec('old_debts')">📜 Дебиторская задолженность</div>
-    <div class="nav-item" data-sec="suppliers" onclick="goSec('suppliers')">📒 Кредиторская («Аласа бересе»)</div>
-    <div class="nav-group">Склад и снабжение</div>
-    <div class="nav-item" data-sec="stock" onclick="goSec('stock')">📦 Складской учёт</div>
-    <div class="nav-item" data-sec="inventory" onclick="goSec('inventory')">📋 Инвентаризация</div>
-    <div class="nav-item" data-sec="purchase" onclick="goSec('purchase')">🛒 Заявки на закуп</div>
-    <div class="nav-group">Персонал и система</div>
-    <div class="nav-item" data-sec="tabel" onclick="goSec('tabel')">⏰ Табель учёта рабочего времени</div>
-    <div class="nav-item" data-sec="salary" onclick="goSec('salary')">💵 Заработная плата (Ведомость)</div>
+    <div class="nav-group">Доставка, сервис, счета</div>
+    <div class="nav-item" data-sec="logistics" onclick="goSec('logistics')">🚚 Доставка и выкупы</div>
+    <div class="nav-item" data-sec="service" onclick="goSec('service')">🔧 Сервис (ремонт)</div>
+    <div class="nav-item" data-sec="b2b" onclick="goSec('b2b')">📄 Счета юрлицам (B2B)</div>
+    <div class="nav-group">Деньги и долги</div>
+    <div class="nav-item" data-sec="cash" onclick="goSec('cash')">💰 Касса и банки (ДДС)</div>
+    <div class="nav-item" data-sec="old_debts" onclick="goSec('old_debts')">📜 Долги клиентов (Дебиторка)</div>
+    <div class="nav-item" data-sec="suppliers" onclick="goSec('suppliers')">📒 Аласа бересе (Кредиторка)</div>
+    <div class="nav-group">Склад и закуп</div>
+    <div class="nav-item" data-sec="stock" onclick="goSec('stock')">📦 Склад и остатки</div>
+    <div class="nav-item" data-sec="inventory" onclick="goSec('inventory')">📋 Ревизия (Инвентаризация)</div>
+    <div class="nav-item" data-sec="purchase" onclick="goSec('purchase')">🛒 Закуп</div>
+    <div class="nav-group">Команда и система</div>
+    <div class="nav-item" data-sec="tabel" onclick="goSec('tabel')">⏰ Табель</div>
+    <div class="nav-item" data-sec="salary" onclick="goSec('salary')">💵 Зарплата (Ведомость)</div>
     <div class="nav-item" data-sec="ms_reconcile" onclick="goSec('ms_reconcile')">🔄 Сверка с МойСклад</div>
-    <div class="nav-item" data-sec="audit" onclick="goSec('audit')">⚙️ Администрирование и аудит</div>
+    <div class="nav-item" data-sec="audit" onclick="goSec('audit')">⚙️ Настройки и проверки</div>
   </nav>
 
   <main class="main" id="main-content">
@@ -176,12 +176,12 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=532"></script>
-<script src="erp-dash.js?v=532"></script>
-<script src="erp-orders-crm.js?v=532"></script>
-<script src="erp-cash-debts.js?v=532"></script>
-<script src="erp-stock.js?v=532"></script>
-<script src="erp-ops.js?v=532"></script>
-<script src="erp-hr.js?v=532"></script>
+<script src="erp-core.js?v=533"></script>
+<script src="erp-dash.js?v=533"></script>
+<script src="erp-orders-crm.js?v=533"></script>
+<script src="erp-cash-debts.js?v=533"></script>
+<script src="erp-stock.js?v=533"></script>
+<script src="erp-ops.js?v=533"></script>
+<script src="erp-hr.js?v=533"></script>
 </body>
 </html>
