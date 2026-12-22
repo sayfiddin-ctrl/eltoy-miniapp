@@ -287,7 +287,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.3.8</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.5.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -1739,6 +1739,20 @@
 
           <div id="log-success-box" class="banner banner-success hidden"></div>
 
+          <!-- v5.5: Компактный контур «Выкупы у логиста» -->
+          <div id="log-cod-card" class="hidden" style="background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:12px;padding:10px 11px;margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+              <span style="font-size:13px;font-weight:800;color:#78350F">💼 Выкупы на руках: <span id="log-cod-bal">0 сом</span></span>
+              <span id="log-cod-pend" style="font-size:11px;color:#92400E"></span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-success" style="flex:1;min-width:110px;min-height:34px;font-size:12px;padding:4px 8px" onclick="v55MiniHandover()">💵 Сдать кассиру</button>
+              <button type="button" class="btn btn-outline" style="flex:1;min-width:120px;min-height:34px;font-size:12px;padding:4px 8px" onclick="v55MiniDeduction()">🛣 Дорога / Зачёт</button>
+              <button type="button" class="btn btn-outline" style="flex:1;min-width:100px;min-height:34px;font-size:12px;padding:4px 8px" onclick="v55MiniExplain()">📝 Объяснение</button>
+            </div>
+            <div id="log-cod-pend-list" style="margin-top:6px"></div>
+          </div>
+
           <div class="seg" id="log-mode-seg">
             <button type="button" class="seg-btn active" data-mode="ship" onclick="setLogMode('ship')">📦 Отгрузить заказ</button>
             <button type="button" class="seg-btn" data-mode="update" onclick="setLogMode('update')">✅ Статус / Выкуп</button>
@@ -1796,19 +1810,40 @@
               </div>
             </div>
 
-            <div class="grid-2">
-              <div class="field" id="log-ship-cost-wrap">
-                <label>Стоимость дороги (сом)</label>
-                <input id="log-ship-cost" type="number" min="0" step="any" value="0">
+            <!-- Блок 1: Оплата дороги (v5.5) -->
+            <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:9px;margin-bottom:8px">
+              <div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:6px">🛣 Блок 1: Оплата дороги</div>
+              <div class="grid-2">
+                <div class="field" id="log-ship-cost-wrap" style="margin-bottom:0">
+                  <label>Стоимость дороги (сом)</label>
+                  <input id="log-ship-cost" type="number" min="0" step="any" value="0">
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label>Кто оплатил дорогу?</label>
+                  <select id="log-ship-deliv-payer">
+                    <option value="Клиент оплатит при получении">Клиент оплатит при получении</option>
+                    <option value="Оплатил логист из выкупа">Оплатил логист из выкупа</option>
+                    <option value="Взаимозачёт с таксистом">Взаимозачёт с таксистом</option>
+                    <option value="Оплачено компанией">Оплачено компанией</option>
+                  </select>
+                </div>
               </div>
-              <div class="field">
-                <label>Кто забрал деньги</label>
+            </div>
+
+            <!-- Блок 2: Выкуп за товар (v5.5 — скрывается при долге 0) -->
+            <div id="log-ship-cod-paid-badge" class="hidden" style="background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;font-weight:700">
+              ✅ Блок 2: Заказ оплачен (долг 0 сом) — выкуп за товар не требуется.
+            </div>
+            <div id="log-ship-cod-wrap" style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:9px;margin-bottom:10px">
+              <div style="font-size:12px;font-weight:800;color:#78350F;margin-bottom:6px">💵 Блок 2: Выкуп за товар <span id="log-ship-cod-debt-lbl" style="font-weight:600;color:#92400E"></span></div>
+              <div class="field" style="margin-bottom:0">
+                <label>Кто забрал деньги за товар?</label>
                 <select id="log-ship-holder">
-                  <option value="-">— Пока не получены —</option>
-                  <option value="Курьер (сдаст в кассу)">Курьер (сдаст в кассу)</option>
+                  <option value="Курьер (сдаст в кассу)">Таксист / курьер (привезёт выкуп)</option>
+                  <option value="Логист (на руках)">Логист (на руках → в «Выкупы у логиста»)</option>
                   <option value="Сдано в кассу">Сдано в кассу</option>
                   <option value="Оплачено на МБанк">Оплачено на МБанк</option>
-                  <option value="Оплачено на АБанк">Оплачено на АБанк</option>
+                  <option value="Оплачено на AB Business">Оплачено на AB Business</option>
                   <option value="Оплачено на О! Банк">Оплачено на О! Банк</option>
                   <option value="Без оплаты (рассрочка/долг)">Без оплаты (рассрочка/долг)</option>
                 </select>
@@ -4718,6 +4753,7 @@
         }
         document.getElementById('log-ship-info').classList.add('hidden');
         document.getElementById('log-upd-info').classList.add('hidden');
+        if (typeof v55RefreshLogistCodCard === 'function') v55RefreshLogistCodCard();
       } catch (e) {}
     }
 
@@ -4725,12 +4761,31 @@
       const oid = document.getElementById('log-ship-order').value;
       const ord = LOG_STATE.toShip.find(x => x.orderId === oid);
       const info = document.getElementById('log-ship-info');
-      if (!ord) { info.classList.add('hidden'); return; }
+      const codWrap = document.getElementById('log-ship-cod-wrap');
+      const codPaidBadge = document.getElementById('log-ship-cod-paid-badge');
+      const codDebtLbl = document.getElementById('log-ship-cod-debt-lbl');
+      if (!ord) {
+        info.classList.add('hidden');
+        if (codWrap) codWrap.classList.remove('hidden');
+        if (codPaidBadge) codPaidBadge.classList.add('hidden');
+        if (codDebtLbl) codDebtLbl.textContent = '';
+        return;
+      }
       info.classList.remove('hidden');
       info.textContent = 'Клиент: ' + ord.client + ' (' + ord.phone + ') • Товар: ' + ord.product +
         ' (' + ord.qty + ' шт) • Сумма: ' + ord.amount.toLocaleString('ru-RU') + ' сом • Выкуп: ' + ord.debt.toLocaleString('ru-RU') + ' сом';
       document.getElementById('log-ship-dest').value = ord.address || ord.region;
       if (ord.region) document.getElementById('log-ship-region').value = ord.region;
+      if (codWrap && codPaidBadge) {
+        if ((Number(ord.debt) || 0) <= 0) {
+          codWrap.classList.add('hidden');
+          codPaidBadge.classList.remove('hidden');
+        } else {
+          codWrap.classList.remove('hidden');
+          codPaidBadge.classList.add('hidden');
+          if (codDebtLbl) codDebtLbl.textContent = '(долг: ' + Math.round(ord.debt).toLocaleString('ru-RU') + ' сом)';
+        }
+      }
       const cSel = document.getElementById('log-ship-carrier');
       if (cSel) {
         const matched = matchTaxiCarrierByRegion_((ord.region || '') + ' ' + (ord.address || ''), APP.dicts.couriers || []);
@@ -4757,8 +4812,15 @@
     async function handleShipSubmit(ev) {
       ev.preventDefault();
       const btn = document.getElementById('log-ship-btn');
+      const oid = document.getElementById('log-ship-order').value;
+      const ord = LOG_STATE.toShip.find(x => x.orderId === oid);
+      const debtNow = ord ? (Number(ord.debt) || 0) : 0;
+      const rawHolder = document.getElementById('log-ship-holder').value;
+      const delivPayer = (document.getElementById('log-ship-deliv-payer') && document.getElementById('log-ship-deliv-payer').value) || 'Клиент оплатит при получении';
+      const effHolder = debtNow <= 0 ? 'Оплачено (предоплата/рассрочка)' : rawHolder;
+      const codMode = debtNow <= 0 ? 'PAID_ZERO' : (rawHolder === 'Логист (на руках)' ? 'LOGIST_HAND' : 'COURIER');
       const payload = {
-        orderId: document.getElementById('log-ship-order').value,
+        orderId: oid,
         dispatchBranch: document.getElementById('log-ship-branch').value,
         carrier: document.getElementById('log-ship-carrier').value,
         region: document.getElementById('log-ship-region').value,
@@ -4766,7 +4828,10 @@
         carTrack: document.getElementById('log-ship-track').value,
         driverPhone: document.getElementById('log-ship-driver-phone').value,
         deliveryCost: Number(document.getElementById('log-ship-cost').value) || 0,
-        cashHolder: document.getElementById('log-ship-holder').value,
+        deliveryPayer: delivPayer,
+        codMode: codMode,
+        codCollectedAmount: codMode === 'LOGIST_HAND' ? Math.round(debtNow) : 0,
+        cashHolder: effHolder,
         comment: document.getElementById('log-ship-comment').value
       };
 
@@ -11634,6 +11699,86 @@
       }
     }, 350);
   })();
+  </script>
+  <script>
+    // v5.5: Контур «Выкупы у логиста» в Mini App
+    window._v55CodData = null;
+    async function v55RefreshLogistCodCard() {
+      const card = document.getElementById('log-cod-card');
+      if (!card || typeof APP === 'undefined' || !APP || !APP.uid) return;
+      try {
+        const res = await runGas('getLogistCodOverviewV55', APP.uid);
+        if (!res || !res.ok) { card.classList.add('hidden'); return; }
+        window._v55CodData = res;
+        card.classList.remove('hidden');
+        const bal = res.canSeeAll ? Number(res.totalOnHand || 0) : Number((res.myBalance && res.myBalance.balanceOnHand) || 0);
+        const pend = res.canSeeAll ? Number(res.totalPending || 0) : Number((res.myBalance && res.myBalance.pendingHandover) || 0);
+        const balEl = document.getElementById('log-cod-bal');
+        const pendEl = document.getElementById('log-cod-pend');
+        if (balEl) {
+          balEl.textContent = bal.toLocaleString('ru-RU') + ' сом';
+          balEl.style.color = bal > 0 ? '#DC2626' : '#059669';
+        }
+        if (pendEl) pendEl.textContent = pend > 0 ? ('⏳ ждёт кассира: ' + pend.toLocaleString('ru-RU') + ' сом') : '';
+        const listEl = document.getElementById('log-cod-pend-list');
+        if (listEl) {
+          const pArr = res.pendingHandovers || [];
+          listEl.innerHTML = pArr.slice(0, 5).map(function(p) {
+            return '<div style="background:#fff;border:1px solid #FDE68A;border-radius:8px;padding:6px 8px;margin-top:5px;font-size:11.5px">' +
+              '<b>' + escapeClientHtml(p.id) + '</b> • ' + escapeClientHtml(p.logistFio) + ': <b>' + Number(p.amount || 0).toLocaleString('ru-RU') + ' сом</b> → ' + escapeClientHtml(p.wallet) +
+              (p.canApprove
+                ? '<div style="display:flex;gap:5px;margin-top:4px">' +
+                    '<button type="button" class="btn btn-success" style="flex:1;min-height:28px;font-size:11px;padding:2px 6px" onclick="v55RespondCod(\'' + escapeClientHtml(p.id) + '\',\'approve\')">✅ Принять в Кассу</button>' +
+                    '<button type="button" class="btn btn-outline" style="flex:1;min-height:28px;font-size:11px;padding:2px 6px;color:#DC2626;border-color:#FCA5A5" onclick="v55RespondCod(\'' + escapeClientHtml(p.id) + '\',\'reject\')">❌ Нет</button>' +
+                  '</div>'
+                : ' <span style="color:#92400E">(ждёт кассира)</span>') +
+            '</div>';
+          }).join('');
+        }
+      } catch (e) {}
+    }
+    async function v55MiniHandover() {
+      const d = window._v55CodData || {};
+      const avail = (d.myBalance && d.myBalance.availableForHandover) || '';
+      const amt = Number(prompt('Сумма сдачи выкупа кассиру (сом):', avail || '') || 0);
+      if (!(amt > 0)) return;
+      const wallets = d.wallets || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош'];
+      const wal = prompt('В какой кошелёк/кассу сдаёте?\n(' + wallets.slice(0, 6).join(' / ') + ')', wallets[0]);
+      if (!wal) return;
+      const oid = prompt('№ заказа (необязательно, можно оставить пустым):', '') || '';
+      const res = await runGas('submitLogistCodHandoverV55', APP.uid, {
+        clientReqId: 'mcodho_' + Date.now(),
+        amount: amt, wallet: wal.trim(), orderId: oid.trim(), comment: 'Через Mini App'
+      });
+      showToast((res && res.message) || 'Готово', res && res.ok ? 'ok' : 'err');
+      if (res && res.ok) v55RefreshLogistCodCard();
+    }
+    async function v55MiniDeduction() {
+      const isTaxi = confirm('Нажмите ОК для «Взаимозачёт с таксистом» или Отмена для «Оплата доставки из выкупа».');
+      const oid = prompt('№ заказа (для защиты от двойного удержания):', '') || '';
+      const amt = Number(prompt('Сумма доставки / взаимозачёта (сом):', '') || 0);
+      if (!(amt > 0)) return;
+      const cmt = prompt('Комментарий (кто вёз, маршрут):', '') || '';
+      const res = await runGas('recordLogistCodDeliveryDeductionV55', APP.uid, {
+        clientReqId: 'mcoddd_' + Date.now(),
+        mode: isTaxi ? 'TAXI_OFFSET' : 'DELIVERY',
+        orderId: oid.trim(), amount: amt, comment: cmt.trim()
+      });
+      showToast((res && res.message) || 'Готово', res && res.ok ? 'ok' : 'err');
+      if (res && res.ok) v55RefreshLogistCodCard();
+    }
+    async function v55MiniExplain() {
+      const txt = prompt('Причина, почему выкуп ещё не сдан в кассу (уйдёт собственникам):', '');
+      if (!txt) return;
+      const res = await runGas('submitLogistCodExplanationV55', APP.uid, { comment: txt });
+      showToast((res && res.message) || 'Готово', res && res.ok ? 'ok' : 'err');
+      if (res && res.ok) v55RefreshLogistCodCard();
+    }
+    async function v55RespondCod(docId, action) {
+      const res = await runGas('respondLogistCodHandoverV55', APP.uid, docId, action, '');
+      showToast((res && res.message) || 'Готово', res && res.ok ? 'ok' : 'err');
+      if (res && res.ok) v55RefreshLogistCodCard();
+    }
   </script>
 </body>
 </html>
