@@ -82,7 +82,8 @@ async function renderOrders(main) {
         </div>`;
       }).join('')}</div>`;
   } else {
-    const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 180 });
+    const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 200, search: STATE.ordersFilter.search });
+    if (!r || !r.ok) { main.innerHTML = modeBar + `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка загрузки таблицы заказов:</b> ${esc((r && r.message) || 'нет ответа')}</div>`; return; }
     const q = (STATE.ordersFilter.search || '').toLowerCase();
     const rows = (r.rows || []).filter(o => !q || (o.id + ' ' + o.client + ' ' + o.phone + ' ' + o.product + ' ' + o.manager).toLowerCase().includes(q));
     window._lastOrdersRows = rows;
