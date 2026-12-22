@@ -405,6 +405,115 @@ async function renderUnifiedJournal(main, forceReload=false) {
   applyJournalFilterLocal();
 }
 
+function ruJournalModule(mod) {
+  const m = String(mod || '').trim().toUpperCase();
+  const map = {
+    ORDER: '📦 Заказ',
+    CASH: '💰 Касса',
+    STOCK: '🏭 Склад',
+    LOGISTICS: '🚚 Логистика',
+    CRM: '👥 CRM (клиенты)',
+    ANOMALY: '⚠️ Разбор',
+    WEB_AUTH: '🔐 Вход',
+    SYSTEM: '⚙️ Система',
+    TRANSFER: '🔁 Перемещение',
+    INVENTORY: '📋 Ревизия',
+    MONTH_CLOSE: '🔒 Закрытие месяца',
+    AUDIT: '🛡️ Аудит'
+  };
+  return map[m] || m || '—';
+}
+
+function ruJournalEvent(ev) {
+  const e = String(ev || '').trim().toUpperCase();
+  const map = {
+    ADMIN_EDIT: '✏️ Правка',
+    KANBAN_MOVE: '📋 Смена стадии',
+    STORNO: '🚫 Сторно',
+    WEB_OTP_LOGIN: '🔓 Вход по коду',
+    ANOMALY_RESOLVED: '✅ Разобрано',
+    ANOMALY_REOPEN: '↩️ Возврат в разбор',
+    CREATE: '➕ Создание',
+    APPROVE: '✅ Подтверждение',
+    REJECT: '❌ Отклонение',
+    TRANSFER_CREATE: '🚚 Отправка',
+    TRANSFER_RECEIVE: '📥 Приёмка',
+    TRANSFER_CANCEL: '🚫 Отмена перемещения',
+    INV_APPROVE: '📋 Утверждение ревизии',
+    MONTH_CLOSE: '🔒 Закрытие месяца'
+  };
+  return map[e] || String(ev || '—');
+}
+
+function parseLooseJsonEntries(raw) {
+  const s = String(raw || '').trim();
+  const keyMap = {
+    branch: 'Точка',
+    client: 'Клиент',
+    phone: 'Телефон',
+    address: 'Адрес',
+    sum: 'Сумма',
+    paid: 'Оплачено',
+    status: 'Статус',
+    hasComm: 'Комиссия',
+    payType: 'Тип оплаты',
+    bankFee: 'Комиссия банка',
+    closeStatus: 'Закрытие',
+    externalId: 'Заметка / МС',
+    type: 'Тип',
+    wallet: 'Кошелёк',
+    article: 'Статья',
+    amount: 'Сумма',
+    counterparty: 'Контрагент',
+    comment: 'Комментарий',
+    product: 'Товар',
+    qty: 'Кол-во',
+    price: 'Цена',
+    currency: 'Валюта'
+  };
+  const out = [];
+  let obj = null;
+  try { obj = JSON.parse(s); } catch (e) { obj = null; }
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    Object.keys(obj).forEach(k => {
+      const v = obj[k];
+      if (v === '' || v === null || v === undefined) return;
+      out.push((keyMap[k] || k) + ': ' + String(v));
+    });
+    return out;
+  }
+  const rx = /"([a-zA-Z0-9_]+)"\s*:\s*("([^"\\]*(?:\\.[^"\\]*)*)"|-?\d+(?:\.\d+)?|true|false)/g;
+  let m;
+  while ((m = rx.exec(s)) !== null) {
+    const k = m[1];
+    const v = m[3] !== undefined ? m[3].replace(/\\"/g, '"') : m[2];
+    if (v === '' || v === 'null') continue;
+    out.push((keyMap[k] || k) + ': ' + v);
+  }
+  return out;
+}
+
+function formatJournalDiffHtml(oldVal, newVal) {
+  const oldStr = String(oldVal || '').trim();
+  const newStr = String(newVal || '').trim();
+  if (!oldStr && !newStr) return '—';
+
+  if (oldStr.startsWith('{')) {
+    const newLines = newStr
+      ? newStr.split(/\s*;\s*/).filter(Boolean).map(line => `<div>• <b>${esc(line)}</b></div>`).join('')
+      : '<div style="color:var(--muted)">Изменён комментарий</div>';
+    const beforeLines = parseLooseJsonEntries(oldStr);
+    const detailsHtml = beforeLines.length
+      ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-size:10.5px;color:#64748B;font-weight:700">📄 Данные до правки</summary><div style="margin-top:3px;padding:4px 6px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:5px;font-size:11px;color:#334155">${beforeLines.map(x => `<div>${esc(x)}</div>`).join('')}</div></details>`
+      : '';
+    return `${newLines}${detailsHtml}`;
+  }
+
+  if (oldStr && newStr) return `${esc(oldStr)} → <b>${esc(newStr)}</b>`;
+  if (newStr) return `<b>${esc(newStr)}</b>`;
+  return esc(oldStr);
+}
+
 function applyJournalFilterLocal() {
   const wrap = document.getElementById('jrn-wrap');
   const cntEl = document.getElementById('jrn-count');
@@ -423,7 +532,12 @@ function applyJournalFilterLocal() {
       if (e.ts && e.ts < cutoffMs) return false;
       if (mod !== 'ALL' && e.module !== mod && !(mod === 'AUDIT' && e.module === 'SYSTEM')) return false;
       if (actor !== 'ALL' && e.actor !== actor) return false;
-      if (q && (String(e.id||'')+' '+String(e.module||'')+' '+String(e.object||'')+' '+String(e.event||'')+' '+String(e.oldVal||'')+' '+String(e.newVal||'')+' '+String(e.actor||'')+' '+String(e.comment||'')).toLowerCase().indexOf(q) === -1) return false;
+      if (q) {
+        const modRu = ruJournalModule(e.module);
+        const evRu = ruJournalEvent(e.event);
+        const hay = (String(e.id||'')+' '+String(e.module||'')+' '+modRu+' '+String(e.object||'')+' '+String(e.event||'')+' '+evRu+' '+String(e.oldVal||'')+' '+String(e.newVal||'')+' '+String(e.actor||'')+' '+String(e.comment||'')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
       return true;
     });
     window._lastJournalExportRows = rows;
@@ -431,10 +545,10 @@ function applyJournalFilterLocal() {
     wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Модуль</th><th>Объект</th><th>Действие</th><th>Было → Стало</th><th>Автор</th><th>Комментарий</th><th>Переход</th></tr></thead><tbody>
       ${rows.map(e => `<tr>
         <td style="white-space:nowrap;font-size:11.5px">${esc(e.date)}</td>
-        <td><span class="st-pill st-ship">${esc(e.module)}</span></td>
+        <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(ruJournalModule(e.module))}</span></td>
         <td><b>${esc(e.object)}</b></td>
-        <td style="font-size:11.5px"><b>${esc(e.event)}</b></td>
-        <td style="max-width:280px;font-size:11.5px">${(e.oldVal||e.newVal) ? `${esc(e.oldVal || '—')} → <b>${esc(e.newVal || '—')}</b>` : '—'}</td>
+        <td style="font-size:11.5px;white-space:nowrap"><b>${esc(ruJournalEvent(e.event))}</b></td>
+        <td style="max-width:320px;font-size:11.5px">${formatJournalDiffHtml(e.oldVal, e.newVal)}</td>
         <td style="white-space:nowrap;font-size:11.5px">${esc(e.actor)}${e.role ? `<br><span style="color:var(--muted)">${esc(e.role)}</span>` : ''}</td>
         <td style="max-width:220px;font-size:11.5px">${esc(e.comment || '—')}</td>
         <td style="white-space:nowrap">${e.orderId ? `<button class="btn" style="padding:3px 7px;font-size:11px" onclick="openOrderDrawer('${esc(e.orderId)}')">📦 Заказ</button>` : '—'}</td>
