@@ -23,7 +23,7 @@ async function renderTabel(main) {
   }).join('');
 
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">⏰ Табель учёта рабочего времени</h2>
+    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">⏰ Табель</h2>
       <input type="month" class="inp" value="${esc(r.month)}" onchange="STATE.tabelMonth=this.value;refreshCurrentPage()">
       ${r.canManageAll ? `<select class="inp" onchange="STATE.tabelRegion=this.value;refreshCurrentPage()"><option value="ALL"${r.activeRegion==='ALL'?' selected':''}>Все регионы</option><option value="BISHKEK"${r.activeRegion==='BISHKEK'?' selected':''}>Бишкек</option><option value="OSH"${r.activeRegion==='OSH'?' selected':''}>Ош</option></select>` : ''}
       <button class="btn btn-green" onclick="quickSelfCheckinUi()">☀️ Я на работе</button>
@@ -96,7 +96,7 @@ async function renderSalary(main, fio='') {
     </tbody></table></div></div>` : '';
 
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Заработная плата (${esc(r.month)})</h2>${sel}</div>
+    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Зарплата (Ведомость) — ${esc(r.month)}</h2>${sel}</div>
     ${tableHtml}
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">Начислено (${esc(s.fio)})</div><div class="val" style="color:var(--green)">${fmt(s.accrued)} сом</div><div style="font-size:11px;color:var(--muted)">Оклад: ${fmt(s.salary)} • %: ${fmt(s.commission)} • Бонус: ${fmt(s.bonus)}</div></div>
@@ -169,10 +169,10 @@ async function renderAudit(main) {
   ]);
   const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
   const isAcc = Boolean(STATE.perms && STATE.perms.isAccountant);
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">⚙️ Администрирование и аудит</h2>
+  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">⚙️ Настройки и проверки</h2>
     <button class="btn btn-primary" onclick="runAudit4BooksUi()">🔍 Проверить 4 таблицы</button>
     ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
-    ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Диагностика входа OTP</button>
+    ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Проверка входа по коду</button>
     <button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>
     <button class="btn" onclick="rpc('broadcastPhoneRequest',STATE.uid,{onlyMissing:true}).then(x=>alert('Отправлено: '+x.sent+'/'+x.total))">📱 Запросить телефоны в TG</button>
     <button class="btn" onclick="rpc('sendTabel10amSummary',STATE.uid,{dryRun:true}).then(x=>alert('Получателей: '+(x.recipients||[]).length))">⏰ Тест сводки 10:00</button>` : '<span class="badge" style="background:#FEF9C3">Режим просмотра</span>'}
@@ -203,7 +203,7 @@ async function runAudit4BooksUi() {
 }
 
 async function diagnoseLoginPromptUi() {
-  const id = prompt('Введите Telegram ID или телефон для диагностики входа OTP:', '607834503');
+  const id = prompt('Введите Telegram ID или телефон для проверки входа по коду:', '607834503');
   if (!id) return;
   const r = await rpc('diagnoseWebLoginV53', STATE.uid, id);
   if (!r.ok) { alert(r.message); return; }
