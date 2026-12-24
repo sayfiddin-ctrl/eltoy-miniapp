@@ -85,7 +85,7 @@ async function loadCashJournalOnly(append=false) {
   const canEdit = Boolean(hist.canAdminEdit);
   if (cntEl) cntEl.textContent = `Показано ${STATE.cashItems.length} из ${hist.total}`;
   wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
-    ${STATE.cashItems.map(x => `<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td>${x.row}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${esc(x.comment)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoCashErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
+    ${STATE.cashItems.map(x => `<tr class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop)?`onclick="openCashEditDrawer(${x.row})"`:''}><td>${x.row}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${clampCellHtml(x.comment, 2)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${!x.isStop?`<button class="cbtn" onclick="event.stopPropagation();openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoCashErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
     </tbody></table></div>
     ${hist.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadCashJournalOnly(true)">Показать ещё 60</button></div>`:''}`;
 }
@@ -122,10 +122,12 @@ async function openCashInputDrawer(mode, prefill) {
     openDrawer('<div style="padding:20px">⏳ Загружаем справочники Кассы...</div>');
     try { lookup = await rpc('getCashLookupData', STATE.uid); if (lookup && lookup.ok) window._cashLookupCache = lookup; } catch (e) { lookup = null; }
   }
-  const wallets = (lookup && lookup.wallets) || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош', 'AB Business', 'Мадал (МБанк)'];
-  const incomeWallets = (STATE.dicts && STATE.dicts.wallets && STATE.dicts.wallets.length) ? STATE.dicts.wallets : wallets;
-  const ownWallets = (STATE.dicts && STATE.dicts.ownWallets && STATE.dicts.ownWallets.length) ? STATE.dicts.ownWallets : wallets;
-  const allWallets = (STATE.dicts && STATE.dicts.allWallets && STATE.dicts.allWallets.length) ? STATE.dicts.allWallets : wallets;
+  const rawWallets = (lookup && lookup.wallets) || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош', 'AB Business', 'Мадал (МБанк)'];
+  const cleanW = (arr) => (typeof cleanFormWallets === 'function') ? cleanFormWallets(arr, pf.wallet) : arr;
+  const wallets = cleanW(rawWallets);
+  const incomeWallets = cleanW((STATE.dicts && STATE.dicts.wallets && STATE.dicts.wallets.length) ? STATE.dicts.wallets : wallets);
+  const ownWallets = cleanW((STATE.dicts && STATE.dicts.ownWallets && STATE.dicts.ownWallets.length) ? STATE.dicts.ownWallets : wallets);
+  const allWallets = cleanW((STATE.dicts && STATE.dicts.allWallets && STATE.dicts.allWallets.length) ? STATE.dicts.allWallets : wallets);
   const activeWallets = mode === 'Приход' ? incomeWallets : ownWallets;
   const defaultToWallet = allWallets.find(w => w !== ownWallets[0]) || allWallets[0] || '';
   const incArts = (STATE.dicts && STATE.dicts.incomeArticles) || ['Оплата заказа', 'Задаток по заказу', 'Возврат долга клиента', 'От курьерской службы', 'Возврат подотчёта', 'Возврат с личного счёта', 'Прочие поступления'];
@@ -148,7 +150,7 @@ async function openCashInputDrawer(mode, prefill) {
       <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${allWallets.map(w => `<option${(pf.walletTo ? w===pf.walletTo : w===defaultToWallet)?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
     ` : `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%">${activeWallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ci-wal','ci-fee')">${activeWallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
         <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
       </div>
       <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Контрагент / № Заказа / Сотрудник *
@@ -166,14 +168,73 @@ async function openCashInputDrawer(mode, prefill) {
       <button class="cbtn" onclick="calcCashFee(15)">Зеро 12м (15%)</button>
     </div>` : ''}
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Комментарий<input id="ci-cmt" class="inp" style="width:100%" value="${esc(pf.comment || '')}"></label>
-    <label style="display:block;font-size:11.5px;margin-bottom:12px">Фото чека (необяз.)<input id="ci-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+    <label style="display:block;font-size:11.5px;margin-bottom:6px">Фото чека (необяз.)<input id="ci-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+      <button type="button" class="btn" style="font-size:11.5px;padding:4px 9px" onclick="runCashReceiptOcrUi('ci-file','ci-amt','ci-wal','ci-ocr-box')">🔍 Проверить чек (OCR)</button>
+      <span style="font-size:11px;color:var(--muted)">Считает банк, сумму и статус через Google Drive</span>
+    </div>
+    <div id="ci-ocr-box"></div>
     <button class="btn btn-green" style="width:100%;padding:10px" id="ci-save-btn" onclick="submitCashInputUi('${mode}')">✅ Провести ${mode}</button>
   `);
+}
+
+function onCashWalletFeeCheck(walId, feeId) {
+  const walEl = document.getElementById(walId);
+  const feeEl = document.getElementById(feeId);
+  if (!walEl || !feeEl) return;
+  if (typeof isInstallmentPayOrWallet === 'function' && !isInstallmentPayOrWallet(walEl.value)) {
+    feeEl.value = '0';
+  }
 }
 
 function calcCashFee(pct) {
   const amt = Number(document.getElementById('ci-amt').value) || 0;
   document.getElementById('ci-fee').value = Math.round(amt * pct / 100);
+}
+
+// --- v5.7.0: Автопроверка фото чека через Google Drive OCR ---
+async function runCashReceiptOcrUi(fileInputId, amtInputId, walInputId, resultBoxId) {
+  const box = document.getElementById(resultBoxId);
+  const b64 = await fileToBase64(fileInputId);
+  if (!b64) { alert('Сначала выберите фото чека.'); return; }
+  if (box) box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">⏳ Распознаём чек через Google Drive OCR...</div>';
+  const amtEl = amtInputId ? document.getElementById(amtInputId) : null;
+  const walEl = walInputId ? document.getElementById(walInputId) : null;
+  const r = await rpc('analyzeReceiptOcrV57', STATE.uid, {
+    imageBase64: b64,
+    expectedAmount: amtEl ? (Number(amtEl.value) || 0) : 0,
+    expectedWallet: walEl ? String(walEl.value || '') : ''
+  });
+  if (!r || !r.ok) {
+    if (box) box.innerHTML = `<div style="font-size:11.5px;color:#991B1B;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:6px;padding:6px 8px;margin-bottom:8px">❌ ${esc((r && r.message) || 'Не удалось распознать чек')}</div>`;
+    return;
+  }
+  const p = r.parsed || {};
+  const c = r.comparison || {};
+  const bg = c.matchLevel === 'ERROR' ? '#FEF2F2' : (c.matchLevel === 'WARN' ? '#FFFBEB' : '#ECFDF5');
+  const bc = c.matchLevel === 'ERROR' ? '#FCA5A5' : (c.matchLevel === 'WARN' ? '#FCD34D' : '#6EE7B7');
+  const safeWal = esc(p.bank || '').replace(/'/g, "\\'");
+  if (box) {
+    box.innerHTML = `<div style="font-size:11.5px;background:${bg};border:1px solid ${bc};border-radius:7px;padding:7px 9px;margin-bottom:8px">
+      <div><b>🧾 Распознано:</b> ${p.bank ? esc(p.bank) : 'банк не определён'} • <b>${p.amount ? (fmt(p.amount) + ' сом') : 'сумма не найдена'}</b> • Статус: <b>${esc(p.status || 'UNKNOWN')}</b>${p.operationId ? ` • № ${esc(p.operationId)}` : ''}</div>
+      ${(c.warnings || []).map(w => `<div style="margin-top:3px;color:#991B1B;font-weight:700">${esc(w)}</div>`).join('')}
+      ${(p.amount || p.bank) ? `<button type="button" class="cbtn" style="margin-top:5px" onclick="applyOcrToForm('${amtInputId}','${walInputId}',${Number(p.amount)||0},'${safeWal}')">✨ Подставить из чека</button>` : ''}
+    </div>`;
+  }
+}
+
+function applyOcrToForm(amtInputId, walInputId, amt, bankName) {
+  if (amtInputId && amt > 0) {
+    const aEl = document.getElementById(amtInputId);
+    if (aEl) aEl.value = amt;
+  }
+  if (walInputId && bankName) {
+    const wEl = document.getElementById(walInputId);
+    if (wEl && wEl.tagName === 'SELECT') {
+      const opt = Array.from(wEl.options).find(o => o.value.toLowerCase().includes(bankName.toLowerCase()) || bankName.toLowerCase().includes(o.value.toLowerCase()));
+      if (opt) wEl.value = opt.value;
+    }
+  }
 }
 
 function fileToBase64(inputId) {
@@ -303,12 +364,13 @@ async function openCashEditDrawer(row, rowDataOpt) {
     }
     it = resp.item;
   }
-  const baseWallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+  const baseWalletsRaw = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
+  const baseWallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(baseWalletsRaw, it.wallet) : baseWalletsRaw;
   const wallets = (it.wallet && !baseWallets.includes(it.wallet)) ? [it.wallet, ...baseWallets] : baseWallets;
   openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка проводки Кассы (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
-      <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
       <label>Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
       <label>Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
     </div>
@@ -316,10 +378,15 @@ async function openCashEditDrawer(row, rowDataOpt) {
     <label style="display:block;margin-bottom:8px">Контрагент / Заказ<input id="ce-cp" class="inp" style="width:100%" value="${esc(it.target)}"></label>
     <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
     <label style="display:block;margin-bottom:8px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
-    <label style="display:block;margin-bottom:10px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
-    <button class="btn btn-primary" style="width:100%" onclick="saveCashEditErp(${row})">💾 Сохранить</button>`);
+    <label style="display:block;margin-bottom:6px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+    <div style="margin-bottom:8px"><button type="button" class="btn" style="font-size:11.5px;padding:4px 9px" onclick="runCashReceiptOcrUi('ce-file','ce-amt','ce-wal','ce-ocr-box')">🔍 Проверить чек (OCR)</button></div>
+    <div id="ce-ocr-box"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" style="flex:1" onclick="saveCashEditErp(${row}, true)">💾 Сохранить и закрыть</button>
+      <button class="btn" style="flex:1" onclick="saveCashEditErp(${row}, false)">💾 Сохранить</button>
+    </div>`);
 }
-async function saveCashEditErp(row) {
+async function saveCashEditErp(row, closeAfter = true) {
   const receiptBase64 = await fileToBase64('ce-file');
   const r = await rpc('adminEditCashEntry', STATE.uid, {
     row, type: document.getElementById('ce-type').value, wallet: document.getElementById('ce-wal').value,
@@ -329,7 +396,11 @@ async function saveCashEditErp(row) {
     receiptBase64
   });
   alert(r.message || 'Готово');
-  if (r.ok) { invalidateErpCaches(['cash', 'anomalies', 'orders', 'journal']); closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) {
+    invalidateErpCaches(['cash', 'anomalies', 'orders', 'journal']);
+    refreshCurrentPage();
+    if (closeAfter) closeDrawer();
+  }
 }
 async function stornoCashErp(row) {
   const reason = prompt('Укажите причину сторно проводки стр. ' + row + ':');
