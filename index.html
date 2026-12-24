@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v5.7.5</title>
+  <title>Элтой Строй — Mini App v5.7.6</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -291,7 +291,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.7.5…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.7.6…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -312,7 +312,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.7.5</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.7.6</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -7615,6 +7615,7 @@
 
     function handleOrderSearchForm(ev) {
       if (ev) ev.preventDefault();
+      ORDER_SEARCH_STATE.forceOpenOrder = false;
       const inp = document.getElementById('os-query-inp');
       runOrderQuickSearch(inp ? inp.value.trim() : '');
     }
@@ -7901,7 +7902,17 @@
     function pickOrderFromMatches(orderId) {
       const inp = document.getElementById('os-query-inp');
       if (inp) inp.value = orderId;
+      ORDER_SEARCH_STATE.forceOpenOrder = true;
       runOrderQuickSearch(orderId);
+    }
+
+    function backToMiniOrderSearchList() {
+      const prev = ORDER_SEARCH_STATE.lastListRes;
+      if (!prev) return;
+      ORDER_SEARCH_STATE.forceOpenOrder = false;
+      const inp = document.getElementById('os-query-inp');
+      if (inp) inp.value = prev.query || '';
+      renderOrderQuickSearchResult(prev);
     }
 
     function renderOrderQuickSearchResult(res) {
@@ -7910,6 +7921,7 @@
 
       // 1) Режим последних заказов (когда строка поиска пустая)
       if (res.recentMode) {
+        ORDER_SEARCH_STATE.lastListRes = res;
         const list = res.matches || [];
         if (!list.length) {
           box.innerHTML = '<div style="text-align:center;padding:18px;color:var(--muted);font-size:13px">Заказов пока нет.</div>';
@@ -7923,6 +7935,7 @@
 
       // 2) Ничего не найдено
       if (!res.order) {
+        ORDER_SEARCH_STATE.lastListRes = null;
         box.innerHTML =
           '<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px;text-align:center;color:#991B1B;font-size:13px">' +
             '<div style="font-size:22px;margin-bottom:4px">🔎</div>' +
@@ -7932,25 +7945,35 @@
         return;
       }
 
+      // 2b) Логичный поиск v5.7.6: если найдено 2+ совпадений и это не точный ID заказа —
+      // сначала показываем список ВСЕХ найденных заказов с итогами!
+      if (Array.isArray(res.matches) && res.matches.length > 1 && !res.isExactIdMatch && !ORDER_SEARCH_STATE.forceOpenOrder) {
+        ORDER_SEARCH_STATE.lastListRes = res;
+        const totalCnt = Number(res.totalMatches || res.matches.length) || res.matches.length;
+        const sumTotal = res.matches.reduce((s, x) => s + (Number(x.sum) || 0), 0);
+        const debtTotal = res.matches.reduce((s, x) => s + (Number(x.debt) || 0), 0);
+        box.innerHTML =
+          '<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:9px;padding:7px 9px;margin-bottom:7px;font-size:11.5px;color:#1E3A8A">' +
+            '<b>🔍 Найдено заказов по «' + escapeClientHtml(res.query || '') + '»: ' + totalCnt + '</b>' +
+            (totalCnt > res.matches.length ? (' (показаны ' + res.matches.length + ')') : '') + '<br>' +
+            'Сумма: <b>' + fmtSomUi(sumTotal) + '</b> • Долг: <b style="color:' + (debtTotal > 0 ? '#DC2626' : '#055E44') + '">' + fmtSomUi(debtTotal) + '</b>' +
+            ' <span style="color:var(--muted)">— выберите заказ</span>' +
+          '</div>' +
+          res.matches.map(m => renderOrderMatchChip(m, false)).join('');
+        return;
+      }
+      ORDER_SEARCH_STATE.forceOpenOrder = false;
+
       const o = res.order;
       const stStyle = getOrderStatusBadgeStyle(o.status);
       let html = '';
 
-      // Если найдено несколько заказов — компактный переключатель сверху
-      if (Array.isArray(res.matches) && res.matches.length > 1) {
-        html += '<div style="margin-bottom:10px">' +
-          '<div style="font-size:11px;font-weight:700;color:var(--slate);margin-bottom:5px">Найдено заказов: ' + (res.totalMatches || res.matches.length) + ' (нажмите, чтобы переключить):</div>' +
-          '<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px">' +
-            res.matches.map(m => {
-              const active = m.orderId === o.orderId;
-              const ms = getOrderStatusBadgeStyle(m.status);
-              return '<button type="button" onclick="pickOrderFromMatches(\'' + escapeClientHtml(m.orderId) + '\')" style="flex-shrink:0;border:1.5px solid ' + (active ? '#1D4ED8' : '#CBD5E1') + ';background:' + (active ? '#EFF6FF' : '#fff') + ';border-radius:10px;padding:6px 9px;cursor:pointer;text-align:left;font-size:11.5px">' +
-                '<div style="font-weight:800;color:var(--navy)">' + escapeClientHtml(m.orderId) + ' ' + ms.icon + '</div>' +
-                '<div style="color:var(--muted);font-size:10.5px">' + escapeClientHtml((m.client || '').slice(0, 18)) + ' • ' + fmtSomUi(m.sum) + '</div>' +
-              '</button>';
-            }).join('') +
-          '</div>' +
-        '</div>';
+      // Кнопка быстрого возврата к списку найденных заказов (если пришли из списка 2+)
+      const prevList = ORDER_SEARCH_STATE.lastListRes;
+      if (prevList && Array.isArray(prevList.matches) && prevList.matches.length > 1) {
+        const pCnt = Number(prevList.totalMatches || prevList.matches.length) || prevList.matches.length;
+        const pTitle = prevList.recentMode ? ('← Последние заказы (' + pCnt + ')') : ('← Все результаты «' + escapeClientHtml(prevList.query || '') + '» (' + pCnt + ')');
+        html += '<button type="button" onclick="backToMiniOrderSearchList()" style="width:100%;margin-bottom:7px;border:1px solid #93C5FD;background:#EFF6FF;color:#1E3A8A;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;text-align:left">' + pTitle + '</button>';
       }
 
       // Архивный бейдж МойСклад
