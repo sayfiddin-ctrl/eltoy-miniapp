@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v5.5.3</title>
+  <title>Элтой Строй — Mini App v5.7.0</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -266,7 +266,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.5.3…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.7.0…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -287,7 +287,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.5.3</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.7.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -1596,6 +1596,8 @@
                 <button type="button" id="cash-photo-clear" class="btn btn-danger hidden" style="min-height:34px;font-size:12px;margin-top:8px" onclick="clearCashPhoto()">
                   ✕ Убрать фото
                 </button>
+                <button type="button" class="btn btn-outline" style="min-height:34px;font-size:12px;margin-top:6px" onclick="runMiniAppCashReceiptOcr()">🔍 Проверить чек (OCR)</button>
+                <div id="cash-ocr-result" style="font-size:11.5px;margin-top:6px"></div>
               </div>
             </div>
 
@@ -9763,13 +9765,15 @@
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма (сом)</label><input id="oca-adm-sum" type="number" min="0" step="any" value="' + Math.round(o.sum || 0) + '" style="min-height:34px;font-size:12.5px;font-weight:700"></div>' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Комиссия банка</label><input id="oca-adm-fee" type="number" min="0" step="any" value="' + Math.round(o.bankFee || 0) + '" style="min-height:34px;font-size:12.5px"></div>' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Статус</label><select id="oca-adm-status" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(allOrderStatuses, o.status || '', '') + '</select></div>' +
-            '<div class="field" style="margin:0"><label style="font-size:10.5px">Тип оплаты</label><select id="oca-adm-paytype" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(payTypes, o.payType || '', '—') + '</select></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Тип оплаты</label><select id="oca-adm-paytype" onchange="if(!/зеро|мадал|рассроч/i.test(this.value)){const f=document.getElementById(\'oca-adm-fee\');if(f)f.value=\'0\';}" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(payTypes, o.payType || '', '—') + '</select></div>' +
           '</div>' +
           '<label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;margin-bottom:6px"><input id="oca-adm-resetbp" type="checkbox"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>' +
           '<div class="field" style="margin-bottom:6px"><label style="font-size:10.5px">Отменить как дубль заказа (например МС-02685)</label><input id="oca-adm-dup" type="text" placeholder="Оставьте пустым для обычной правки" style="min-height:34px;font-size:12px"></div>' +
           '<div class="field" style="margin-bottom:7px"><label style="font-size:10.5px">Причина правки</label><input id="oca-adm-reason" type="text" placeholder="Комментарий в журнал событий" style="min-height:34px;font-size:12px"></div>' +
           '<button type="button" id="oca-adm-submit" onclick="submitOrderCardAdminEditV52(\'' + escapeClientHtml(o.orderId) + '\')" class="btn" style="min-height:38px;font-size:12.5px;font-weight:800;background:#D97706;color:#fff">💾 Сохранить админ-правку</button>' +
         '</div>';
+      } else {
+        h += '<div style="margin-top:8px"><button type="button" onclick="requestOrderEditMiniApp(\'' + escapeClientHtml(o.orderId) + '\')" class="btn btn-outline" style="min-height:36px;font-size:12px;font-weight:700">📝 Запросить правку заказа</button></div>';
       }
 
       h += '</div>';
@@ -10860,8 +10864,6 @@
         '<a class="v51-cbtn" data-v51-upgraded="1" href="tel:+'+digits+'" title="Позвонить">📞</a>' +
         '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://wa.me/'+digits+'\')" title="WhatsApp">WA</button>' +
         '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://t.me/+'+digits+'\')" title="Telegram">TG</button>' +
-        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'viber://chat?number='+enc+'\')" title="Viber">Vb</button>' +
-        '<button type="button" class="v51-cbtn" onclick="v51OpenUrl(\'https://signal.me/#p/+'+digits+'\')" title="Signal">Sg</button>' +
         '<a class="v51-cbtn" href="sms:+'+digits+'" title="SMS">SMS</a>' +
       '</span>';
     };
@@ -11253,6 +11255,53 @@
     };
 
     // --- 8. v5.2.0: Админ-правка заказа, ленивые Журналы Кассы/Склада и Модуль Инвентаризации ---
+    window.runMiniAppCashReceiptOcr = async function(){
+      const box = document.getElementById('cash-ocr-result');
+      const inp = document.getElementById('cash-photo-input');
+      const file = inp && inp.files && inp.files[0];
+      if (!file && !(typeof CASH_STATE !== 'undefined' && CASH_STATE.receiptBase64)) {
+        alert('Сначала прикрепите фото чека.');
+        return;
+      }
+      if (box) box.innerHTML = '<span style="color:#64748B">⏳ Распознаём чек через Google Drive OCR...</span>';
+      let b64 = (typeof CASH_STATE !== 'undefined' && CASH_STATE.receiptBase64) || '';
+      if (!b64 && file) {
+        b64 = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(String(rd.result||'')); rd.onerror = () => res(''); rd.readAsDataURL(file); });
+      }
+      const amtEl = document.getElementById('cash-amount');
+      const walEl = document.getElementById('cash-wallet');
+      try {
+        const r = await runGas('analyzeReceiptOcrV57', APP.uid, {
+          imageBase64: b64,
+          expectedAmount: amtEl ? (Number(amtEl.value) || 0) : 0,
+          expectedWallet: walEl ? String(walEl.value || '') : ''
+        });
+        if (!r || !r.ok) { if (box) box.innerHTML = '<span style="color:#991B1B">❌ ' + escapeClientHtml((r && r.message) || 'Ошибка OCR') + '</span>'; return; }
+        const p = r.parsed || {}, c = r.comparison || {};
+        const bg = c.matchLevel === 'ERROR' ? '#FEF2F2' : (c.matchLevel === 'WARN' ? '#FFFBEB' : '#ECFDF5');
+        const bd = c.matchLevel === 'ERROR' ? '#FCA5A5' : (c.matchLevel === 'WARN' ? '#FCD34D' : '#6EE7B7');
+        if (box) {
+          box.innerHTML = '<div style="padding:6px 8px;border-radius:7px;background:'+bg+';border:1px solid '+bd+'">' +
+            '<b>🧾 ' + escapeClientHtml(p.bank || 'Банк?') + '</b> • <b>' + (p.amount ? (Number(p.amount).toLocaleString('ru-RU') + ' сом') : 'сумма?') + '</b> • ' + escapeClientHtml(p.status || 'UNKNOWN') +
+            (c.warnings || []).map(w => '<div style="color:#991B1B;font-weight:700;margin-top:2px">' + escapeClientHtml(w) + '</div>').join('') +
+            '</div>';
+        }
+      } catch (e) {
+        if (box) box.innerHTML = '<span style="color:#991B1B">Ошибка: ' + escapeClientHtml(e.message) + '</span>';
+      }
+    };
+
+    window.requestOrderEditMiniApp = async function(orderId){
+      const reason = prompt('Опишите, что нужно исправить в заказе ' + orderId + ' (уйдёт руководству):');
+      if (!reason || !String(reason).trim()) return;
+      try {
+        const r = await runGas('requestOrderEditV56', APP.uid, { orderId: orderId, reason: String(reason).trim() });
+        alert((r && r.message) || 'Готово');
+      } catch (e) {
+        alert('Ошибка: ' + e.message);
+      }
+    };
+
     window.submitOrderCardAdminEditV52 = async function(orderId){
       const btn = document.getElementById('oca-adm-submit');
       if(btn){ btn.disabled=true; btn.textContent='⏳ Сохраняем...'; }
