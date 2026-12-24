@@ -31,10 +31,10 @@ async function renderTabel(main) {
       ${r.canManageRegion ? `<button class="btn btn-primary" onclick="openTabelEntryDrawer()">➕ Отметка</button><button class="btn" onclick="rpc('exportMonthlyTabelSheet',STATE.uid,'${esc(r.month)}','${esc(r.activeRegion)}').then(x=>alert(x.url?('✅ Таблица создана: '+x.url):(x.message||'Готово')))">📊 В Google Sheets</button>` : ''}
       ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button>` : ''}
     </div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
-    <div class="table-wrap" style="max-height:48vh;margin-bottom:14px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:170px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
-    <div class="card"><h3 style="margin-bottom:8px">Журнал отметок (${(r.journal||[]).length})</h3>
-      <div class="table-wrap" style="max-height:36vh"><table><thead><tr><th>Дата</th><th>ФИО</th><th>Точка</th><th>Время</th><th>Статус</th><th>Штраф</th><th>Фото / GPS</th><th>Комментарий</th></tr></thead><tbody>
+    <div style="font-size:10.5px;color:var(--muted);margin-bottom:4px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:46vh;margin-bottom:7px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:148px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
+    <div class="card"><h3 style="margin-bottom:5px">Журнал отметок (${(r.journal||[]).length})</h3>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>Дата</th><th>ФИО</th><th>Точка</th><th>Время</th><th>Статус</th><th>Штраф</th><th>Фото / GPS</th><th>Комментарий</th></tr></thead><tbody>
         ${(r.journal||[]).map(j=>`<tr><td>${esc(j.date)}</td><td><b>${esc(j.fio)}</b></td><td>${esc(j.branch)}</td><td>${esc(j.time)}</td><td>${esc(j.status)}</td><td style="color:${j.fine>0?'var(--red)':'var(--green)'}">${fmt(j.fine)}</td>
           <td style="white-space:nowrap">${j.photoUrl?`<a class="cbtn" href="${esc(j.photoUrl)}" target="_blank">📷 Фото</a> `:''}${j.gpsUrl?`<a class="cbtn" href="${esc(j.gpsUrl)}" target="_blank">📍 GPS</a>`:''}</td>
           <td style="max-width:220px;font-size:11px">${esc((j.comment||'').replace(/https?:\/\/\S+/g,'').trim())}</td></tr>`).join('')}
@@ -60,7 +60,7 @@ async function quickSelfCheckinUi() {
 function openTabelEntryDrawer() {
   const emps = (window._tabelData && window._tabelData.employees) || [];
   const dlHtml = emps.map(e => `<option value="${esc(e.fio)}">`).join('');
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Отметка в Табеле</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Отметка в Табеле</h2>
     <datalist id="tb-emps-dl">${dlHtml}</datalist>
     <input id="tb-fio" class="inp" list="tb-emps-dl" style="width:100%;margin-bottom:6px" value="${esc(STATE.user.fio)}" placeholder="* ФИО сотрудника">
     <select id="tb-st" class="inp" style="width:100%;margin-bottom:6px"><option>Вовремя (<09:00)</option><option>Опоздание 09:00-09:29</option><option>Опоздание 09:30-10:29</option><option>Опоздание ≥10:30</option><option>Эс алуу (выходной)</option><option>Суранды (отпросился)</option><option>Отсутствовал</option></select>
@@ -70,7 +70,7 @@ function openTabelEntryDrawer() {
 }
 
 function openHireEmployeeDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Принять сотрудника</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Принять сотрудника</h2>
     <input id="he-fio" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Фамилия Имя">
     <input id="he-ph" class="inp" style="width:100%;margin-bottom:6px" placeholder="Телефон (0555...)">
     <input id="he-tid" class="inp" style="width:100%;margin-bottom:6px" placeholder="Telegram ID (если уже нажал /start)">
@@ -169,11 +169,11 @@ async function renderSalary(main, fio='') {
   const sel = (r.selectableEmployees||[]).length>1 ? `<select class="inp" onchange="renderSalary(document.getElementById('main-content'),this.value)">${r.selectableEmployees.map(f=>`<option${f===s.fio?' selected':''}>${esc(f)}</option>`).join('')}</select>` : '';
 
   const tableHtml = (r.payrollTable && r.payrollTable.length > 1) ? `
-    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
       <h3>📊 Ведомость ЗП за ${esc(r.month)} (${r.payrollTable.length} сотр.)</h3>
       <button class="btn" onclick="exportCsv('vedomost_zp_${esc(r.month)}.csv',['ФИО','Роль','Режим','Оклад','Ставка','Оплач. продажи','Комиссия','Бонус','Штрафы','Начислено','Удержано','К выплате'],window._lastPayroll.payrollTable.map(x=>[x.fio,x.role,x.zpMode,x.salary,x.ratePct,x.paidSales,x.commission,x.bonus,x.fines,x.accrued,x.withheld,x.toPayTotal]))">⬇️ CSV для 1С</button>
     </div>
-    <div class="table-wrap" style="max-height:36vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Оклад</th><th>Ставка</th><th>Продажи (опл.)</th><th>Начислено</th><th>Удержано</th><th>Долг до 01.12</th><th>К выплате</th><th>Действия</th></tr></thead><tbody>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:30vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Оклад</th><th>Ставка</th><th>Продажи (опл.)</th><th>Начислено</th><th>Удержано</th><th>Долг до 01.12</th><th>К выплате</th><th>Действия</th></tr></thead><tbody>
       ${r.payrollTable.map(x => `<tr style="${x.fio===s.fio?'background:#E4F1FA':''};cursor:pointer" onclick="renderSalary(document.getElementById('main-content'),'${esc(x.fio).replace(/'/g,"\\'")}')">
         <td><b>${esc(x.fio)}</b></td><td>${esc(x.role)}</td><td>${fmt(x.salary)}</td><td>${(x.ratePct*100).toFixed(0)}%</td><td>${fmt(x.paidSales)}</td>
         <td style="color:var(--green);font-weight:700">${fmt(x.accrued)}</td><td style="color:var(--red)">${fmt(x.withheld)}</td><td>${fmt(x.preDecDebt)}</td>
@@ -190,17 +190,17 @@ async function renderSalary(main, fio='') {
       <div class="kpi"><div class="lbl">В зачёт ЗП (оплачено)</div><div class="val">${fmt(s.paidSales)} сом</div><div style="font-size:11px;color:var(--muted)">Ставка: <b>${(s.ratePct*100).toFixed(0)}%</b> (${esc(s.zpMode||'')})</div></div>
       <div class="kpi"><div class="lbl">Удержано (Аванс + Штрафы)</div><div class="val" style="color:var(--red)">${fmt(s.withheld)} сом</div><div style="font-size:11px;color:var(--muted)">Штрафы: ${fmt(s.fines)} • Отчётов ОП: ${s.opDays||0}</div></div>
     </div>
-    <div class="card" style="background:#EFF6FF;border-color:#93C5FD">
-      <b>📈 Мини-отчёт по продажам за ${esc(r.month)} (${esc(s.fio)}):</b><br>
-      Оформлено заказов: <b>${mr.totalOrdersCount} шт.</b> на <b>${fmt(mr.totalOrdersSum)} сом</b> •
-      Поступили деньги (в ЗП): <b>${mr.paidInPayrollCount} шт.</b> на <b>${fmt(mr.paidInPayrollSum)} сом</b> × <b>${((mr.ratePct||0)*100).toFixed(0)}%</b> = <b style="color:var(--green)">${fmt(mr.accruedCommission)} сом</b> •
-      Ждут оплаты/доставки: <b>${mr.awaitingCount} шт.</b> (${fmt(mr.awaitingSum)} сом) •
-      Отмены: <b>${mr.cancelledCount} шт.</b><br>
-      <span style="font-size:11.5px;color:#475569">Сверка с <code>Расчет_ЗП_Текущий</code>: расхождение <b>${fmt(mr.exactMatchDiff)} сом</b> ${Math.abs(mr.exactMatchDiff)<=5?'✅':''}</span>
+    <div class="alert-bar" style="background:#EFF6FF;border-color:#93C5FD;font-size:11.5px">
+      <b>📈 Мини-отчёт по продажам (${esc(s.fio)}):</b>
+      Заказов: <b>${mr.totalOrdersCount} шт.</b> (${fmt(mr.totalOrdersSum)} с) •
+      В ЗП: <b>${mr.paidInPayrollCount} шт.</b> (${fmt(mr.paidInPayrollSum)} с × <b>${((mr.ratePct||0)*100).toFixed(0)}%</b> = <b style="color:var(--green)">${fmt(mr.accruedCommission)} с</b>) •
+      Ждут: <b>${mr.awaitingCount} шт.</b> (${fmt(mr.awaitingSum)} с) •
+      Отмены: <b>${mr.cancelledCount} шт.</b> •
+      <span style="color:#475569">Сверка: Δ <b>${fmt(mr.exactMatchDiff)} с</b> ${Math.abs(mr.exactMatchDiff)<=5?'✅':''}</span>
     </div>
     <div class="card">
-      <div class="toolbar" style="margin-bottom:8px">
-        <h3 style="margin-right:8px">📋 Все мои продажи за ${esc(r.month)} (${(r.orders||[]).length} шт.)</h3>
+      <div class="toolbar" style="margin-bottom:5px">
+        <h3 style="margin:0 6px 0 0">📋 Все мои продажи за ${esc(r.month)} (${(r.orders||[]).length} шт.)</h3>
         <button class="chip ${flt==='all'?'active':''}" data-sflt="all" onclick="applySalaryOrdersFilterLocal('all')">Все (${(r.orders||[]).length})</button>
         <button class="chip ${flt==='paid'?'active':''}" data-sflt="paid" onclick="applySalaryOrdersFilterLocal('paid')">Оплачены / в ЗП (${mr.paidInPayrollCount})</button>
         <button class="chip ${flt==='debt'?'active':''}" data-sflt="debt" onclick="applySalaryOrdersFilterLocal('debt')">В долгу (${mr.awaitingCount})</button>
@@ -208,10 +208,10 @@ async function renderSalary(main, fio='') {
       </div>
       <div id="sal-orders-wrap"></div>
     </div>
-    ${(r.prevMonthReceipts||[]).length ? `<div class="card"><b>Поступления в этом месяце по заказам прошлых месяцев (${r.prevMonthReceipts.length}):</b><br>${r.prevMonthReceipts.map(x=>`• ${esc(x.date)} — <b>${esc(x.orderId)}</b>: +${fmt(x.amount)} сом (${esc(x.wallet)})`).join('<br>')}</div>` : ''}
+    ${(r.prevMonthReceipts||[]).length ? `<div class="alert-bar"><b>Поступления в этом месяце по заказам прошлых месяцев (${r.prevMonthReceipts.length}):</b> ${r.prevMonthReceipts.map(x=>`${esc(x.date)} — <b>${esc(x.orderId)}</b>: +${fmt(x.amount)} с (${esc(x.wallet)})`).join(' • ')}</div>` : ''}
     <div class="grid-2">
-      <div class="card"><b>Личные авансы / удержания (${(r.advances||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.advances||[]).map(a=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(a.date)} — <b>${fmt(a.amount)} сом</b> (${esc(a.article)}) ${esc(a.comment)}</div>`).join('') || 'Нет записей'}</div></div>
-      <div class="card"><b>Штрафы табеля (${(r.tabelFines||[]).length})</b><div style="max-height:200px;overflow-y:auto;margin-top:6px">${(r.tabelFines||[]).map(f=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #F1F5F9">${esc(f.date)} ${esc(f.time)} — <b style="color:var(--red)">${fmt(f.fine)} сом</b> (${esc(f.status)})</div>`).join('') || 'Штрафов нет ✅'}</div></div>
+      <div class="card"><b>Личные авансы / удержания (${(r.advances||[]).length})</b><div style="max-height:160px;overflow-y:auto;margin-top:4px">${(r.advances||[]).map(a=>`<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid #F1F5F9">${esc(a.date)} — <b>${fmt(a.amount)} с</b> (${esc(a.article)}) ${esc(a.comment)}</div>`).join('') || 'Нет записей'}</div></div>
+      <div class="card"><b>Штрафы табеля (${(r.tabelFines||[]).length})</b><div style="max-height:160px;overflow-y:auto;margin-top:4px">${(r.tabelFines||[]).map(f=>`<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid #F1F5F9">${esc(f.date)} ${esc(f.time)} — <b style="color:var(--red)">${fmt(f.fine)} с</b> (${esc(f.status)})</div>`).join('') || 'Штрафов нет ✅'}</div></div>
     </div>`;
   applySalaryOrdersFilterLocal(flt);
 }
@@ -223,7 +223,7 @@ function applySalaryOrdersFilterLocal(flt) {
   const r = window._lastPayroll;
   if (!wrap || !r) return;
   const filteredOrders = (r.orders || []).filter(o => flt === 'all' ? true : o.bucket === flt);
-  wrap.innerHTML = `<div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
+  wrap.innerHTML = `<div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
     ${filteredOrders.map(o => `<tr style="cursor:pointer" onclick="openOrderDrawer('${esc(o.id)}')">
       <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td style="max-width:220px">${esc(o.product)}</td>
       <td>${fmt(o.sum)}</td><td style="color:${o.paid>0?'var(--green)':'var(--muted)'};font-weight:700">${fmt(o.paid)}</td>
@@ -241,18 +241,18 @@ async function renderMsReconcile(main) {
     <div class="toolbar"><h2 style="font-size:18px">🔄 Сверка МойСклад ↔ Наша система</h2>
       <button class="btn btn-primary" onclick="rpc('syncAndVerifyMoySkladFull',STATE.uid,'',{dryRun:false}).then(x=>{alert(x.message||'Синхронизация завершена');refreshCurrentPage();})">🔄 Синхронизировать МС сейчас</button>
     </div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Последняя синхронизация МС</div><div class="val" style="font-size:15px">${esc(r.lastSyncAt || 'по крону 5 мин')}</div></div>
-      <div class="kpi"><div class="lbl">Аномалии (USD / переплаты / дубли)</div><div class="val" style="color:${((a.usdAnomalies||[]).length+(a.overpaidOrders||[]).length)>0?'var(--red)':'var(--green)'}">${(a.usdAnomalies||[]).length} / ${(a.overpaidOrders||[]).length} / ${(a.duplicateZkMsPairs||[]).length}</div></div>
-      <div class="kpi"><div class="lbl">Минусы МС / Неликвид 90 дн.</div><div class="val">${r.minusCount} <span style="font-size:13px;color:var(--muted)">/ ${r.illiquidCount}</span></div></div>
-      <div class="kpi"><div class="lbl">Продажи ${esc(r.month)} БЕЗ цены закупа</div><div class="val" style="color:var(--orange)">${fmt(r.zeroCostTotalRev)} сом</div><div style="font-size:11px;color:var(--muted)">${r.zeroCostCount} позиций (для ОПиУ!)</div></div>
+    <div class="stat-strip">
+      <div class="stat-pill"><span class="lbl">Посл. синхр. МС:</span><span class="val">${esc(r.lastSyncAt || 'крон 5 мин')}</span></div>
+      <div class="stat-pill"><span class="lbl">Аномалии (USD/перепл./дубли):</span><span class="val" style="color:${((a.usdAnomalies||[]).length+(a.overpaidOrders||[]).length)>0?'var(--red)':'var(--green)'}">${(a.usdAnomalies||[]).length} / ${(a.overpaidOrders||[]).length} / ${(a.duplicateZkMsPairs||[]).length}</span></div>
+      <div class="stat-pill"><span class="lbl">Минусы / Неликвид 90 дн.:</span><span class="val">${r.minusCount} / ${r.illiquidCount}</span></div>
+      <div class="stat-pill"><span class="lbl">Без цены закупа (${esc(r.month)}):</span><span class="val" style="color:var(--orange)">${fmt(r.zeroCostTotalRev)} с</span><span class="lbl">(${r.zeroCostCount} поз.)</span></div>
     </div>
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <h3>⚠️ ТОП товаров ${esc(r.month)} БЕЗ себестоимости (дозаполнить для точного ОПиУ)</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+        <h3>⚠️ ТОП товаров ${esc(r.month)} БЕЗ себестоимости (для точного ОПиУ)</h3>
         <button class="btn" onclick="exportCsv('zero_cost_sales.csv',['Товар','Кол-во','Выручка сом','Строк'],window._zeroCostRows)">⬇️ CSV</button>
       </div>
-      <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th></tr></thead><tbody>
         ${(r.zeroCostSales||[]).map(x=>`<tr><td><b>${esc(x.product)}</b></td><td>${x.qty}</td><td><b>${fmt(x.revenue)}</b></td><td>${x.lines}</td></tr>`).join('') || '<tr><td colspan="4">Все позиции имеют себестоимость ✅</td></tr>'}
       </tbody></table></div>
     </div>`;
@@ -285,26 +285,26 @@ async function renderAudit(main) {
     </tbody></table></div>
   </div>` : ''}
   ${r.ok ? `
-  <div class="card"><h3 style="margin-bottom:8px">Журнал событий системы (последние 60)</h3>
-    <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Время</th><th>Событие</th><th>Объект</th><th>Было → Стало</th><th>Автор</th></tr></thead><tbody>
+  <details class="card" open><summary style="cursor:pointer;font-weight:800;font-size:13px">Журнал событий системы (последние 60)</summary>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:38vh;margin-top:6px"><table><thead><tr><th>Время</th><th>Событие</th><th>Объект</th><th>Было → Стало</th><th>Автор</th></tr></thead><tbody>
     ${(r.eventLog||[]).map((row, i)=>{
       const mod = ruJournalModule(row[2]);
       const ev = ruJournalEvent(row[4]);
       const obj = ruDocIdLabel(row[3]);
       const diffTxt = [row[5], row[6]].filter(Boolean).join(' → ');
       return `<tr class="clickable-row" onclick="openAuditRawEventDrawer(${i})">
-        <td style="white-space:nowrap;font-size:11.5px">${esc(row[1])}</td>
-        <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(mod)}</span> <span style="font-size:11.5px;font-weight:700">${esc(ev)}</span></td>
+        <td style="white-space:nowrap;font-size:11px">${esc(row[1])}</td>
+        <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(mod)}</span> <span style="font-size:11px;font-weight:700">${esc(ev)}</span></td>
         <td style="max-width:170px">${clampCellHtml(obj, 1)}</td>
-        <td style="max-width:300px;font-size:11.5px">${clampCellHtml(diffTxt, 2)}</td>
-        <td style="white-space:nowrap;font-size:11.5px">${esc(row[7])}</td>
+        <td style="max-width:300px;font-size:11px">${clampCellHtml(diffTxt, 2)}</td>
+        <td style="white-space:nowrap;font-size:11px">${esc(row[7])}</td>
       </tr>`;
     }).join('')}</tbody></table></div>
-  </div>
-  <div class="card"><h3 style="margin-bottom:8px">Журнал ручных правок таблиц (Журнал_Аудит)</h3>
-    <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
+  </details>
+  <details class="card"><summary style="cursor:pointer;font-weight:800;font-size:13px">Журнал ручных правок таблиц (Журнал_Аудит, ${(r.auditLog||[]).length})</summary>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:34vh;margin-top:6px"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
     ${(r.auditLog||[]).map(row=>`<tr>${row.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  </div>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`;
+  </details>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`;
   window._auditRawEventsV56 = (r && r.eventLog) || [];
 }
 
@@ -347,19 +347,19 @@ async function renderAnomaliesReview(main, forceReload = false) {
 
   main.innerHTML = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">⚠️ Пульт решений — Требуют разбора</h2>
-      <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
-      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true)">↻ Перепроверить</button>
-    </div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Всего к разбору</div><div class="val">${c.total || 0}</div></div>
-      <div class="kpi"><div class="lbl">Критичные (🔴)</div><div class="val" style="color:var(--red)">${c.crit || 0}</div></div>
-      <div class="kpi"><div class="lbl">Внимание (🟡)</div><div class="val" style="color:var(--orange)">${c.warn || 0}</div></div>
-      <div class="kpi"><div class="lbl">Разобрано (✅)</div><div class="val" style="color:var(--green)">${c.resolvedCount || 0}</div></div>
+      <h2>⚠️ Пульт решений — Требуют разбора</h2>
+      <span style="font-size:11px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
+      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true)">↻</button>
+      <div class="stat-strip" style="margin:0 0 0 auto">
+        <div class="stat-pill clickable${curSev==='ALL'&&!showRes?' active':''}" data-ano-sev="ALL" onclick="setAnomaliesSevQuick('ALL')"><span class="lbl">Всего:</span><span class="val">${c.total || 0}</span></div>
+        <div class="stat-pill clickable${curSev==='CRIT'?' active':''}" data-ano-sev="CRIT" onclick="setAnomaliesSevQuick('CRIT')"><span class="lbl">🔴 Крит:</span><span class="val" style="color:var(--red)">${c.crit || 0}</span></div>
+        <div class="stat-pill clickable${curSev==='WARN'?' active':''}" data-ano-sev="WARN" onclick="setAnomaliesSevQuick('WARN')"><span class="lbl">🟡 Внимание:</span><span class="val" style="color:var(--orange)">${c.warn || 0}</span></div>
+        <div class="stat-pill clickable${showRes?' active':''}" id="ano-show-res-btn" onclick="STATE.anomaliesShowResolved=!STATE.anomaliesShowResolved;this.classList.toggle('active',STATE.anomaliesShowResolved);applyAnomaliesFilterLocal()"><span class="lbl">✅ Разобрано:</span><span class="val" style="color:var(--green)">${c.resolvedCount || 0}</span></div>
+      </div>
     </div>
     <div class="toolbar">
-      <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:220px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
-      <select class="inp" onchange="STATE.anomaliesSev=this.value;applyAnomaliesFilterLocal()">
+      <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:210px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
+      <select id="ano-sev-sel" class="inp" onchange="STATE.anomaliesSev=this.value;syncAnomaliesStatPills();applyAnomaliesFilterLocal()">
         <option value="ALL"${curSev==='ALL'?' selected':''}>Любая важность</option>
         <option value="CRIT"${curSev==='CRIT'?' selected':''}>🔴 Критичные</option>
         <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Внимание</option>
@@ -368,9 +368,23 @@ async function renderAnomaliesReview(main, forceReload = false) {
         <option value="ALL"${curCat==='ALL'?' selected':''}>Все категории</option>
         ${cats.map(cat => `<option value="${esc(cat)}"${curCat===cat?' selected':''}>${esc(cat)}</option>`).join('')}
       </select>
-      <button class="chip ${showRes?'active':''}" id="ano-show-res-btn" onclick="STATE.anomaliesShowResolved=!STATE.anomaliesShowResolved;this.classList.toggle('active',STATE.anomaliesShowResolved);applyAnomaliesFilterLocal()">✅ Показать разобранные (${c.resolvedCount || 0})</button>
     </div>
     <div id="ano-wrap"></div>`;
+  applyAnomaliesFilterLocal();
+}
+
+function syncAnomaliesStatPills() {
+  const sev = STATE.anomaliesSev || 'ALL';
+  document.querySelectorAll('[data-ano-sev]').forEach(el => {
+    el.classList.toggle('active', el.dataset.anoSev === sev);
+  });
+}
+
+function setAnomaliesSevQuick(sev) {
+  STATE.anomaliesSev = sev;
+  const sel = document.getElementById('ano-sev-sel');
+  if (sel) sel.value = sev;
+  syncAnomaliesStatPills();
   applyAnomaliesFilterLocal();
 }
 
@@ -401,22 +415,22 @@ function applyAnomaliesFilterLocal() {
         <td><div style="font-size:11.5px;color:var(--muted)">${esc(it.category)}</div><b>${esc(it.title)}</b></td>
         <td style="max-width:360px;font-size:12px">
           <div>${esc(it.detail)}</div>
-          ${it.suggestion ? `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:#EFF6FF;color:#1E40AF;font-size:11px">💡 ${esc(it.suggestion)}</div>` : ''}
-          ${it.resolved ? `<div style="margin-top:4px;font-size:11px;color:#15803D"><b>Разобрано:</b> ${esc(it.resolvedBy || '')} (${esc(it.resolvedAt || '')})${it.resolvedReason ? ' — ' + esc(it.resolvedReason) : ''}</div>` : ''}
+          ${it.suggestion ? `<div style="margin-top:2px;padding:2px 5px;border-radius:4px;background:#EFF6FF;color:#1E40AF;font-size:10.5px">💡 ${esc(it.suggestion)}</div>` : ''}
+          ${it.resolved ? `<div style="margin-top:2px;font-size:10.5px;color:#15803D"><b>Разобрано:</b> ${esc(it.resolvedBy || '')} (${esc(it.resolvedAt || '')})${it.resolvedReason ? ' — ' + esc(it.resolvedReason) : ''}</div>` : ''}
         </td>
         <td style="white-space:nowrap;font-weight:800">${it.amount ? fmt(it.amount) : '—'}</td>
         <td style="white-space:nowrap">${esc(it.date || '')}</td>
-        <td style="min-width:190px">
-          <div style="display:flex;flex-wrap:wrap;gap:4px">
-            ${it.cashRow ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:11px" onclick="openCashEditDrawer(${Number(it.cashRow)})">✏️ Править Кассу</button>` : ''}
-            ${(it.canPayOrder && it.orderId) ? `<button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(it.orderId)}',amount:${Math.max(0,Math.round(it.debt||it.amount||0))},comment:'Оплата из Пульта решений'})">💵 Провести оплату</button>` : ''}
-            ${it.orderId ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="openOrderDrawer('${esc(it.orderId)}')">📦 Заказ</button>` : ''}
-            ${it.canReopenDeposit ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
-            ${(it.code === 'LOGIST_COD_UNSETTLED' || it.code === 'DELIVERED_UNPAID') ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
-            ${it.canGoStock ? `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="goSec('stock')">📦 Склад</button>` : ''}
+        <td style="min-width:170px">
+          <div style="display:flex;flex-wrap:wrap;gap:3px">
+            ${it.cashRow ? `<button class="btn btn-primary" style="padding:2px 6px;font-size:10.5px" onclick="openCashEditDrawer(${Number(it.cashRow)})">✏️ Править Кассу</button>` : ''}
+            ${(it.canPayOrder && it.orderId) ? `<button class="btn btn-green" style="padding:2px 6px;font-size:10.5px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(it.orderId)}',amount:${Math.max(0,Math.round(it.debt||it.amount||0))},comment:'Оплата из Пульта решений'})">💵 Провести оплату</button>` : ''}
+            ${it.orderId ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="openOrderDrawer('${esc(it.orderId)}')">📦 Заказ</button>` : ''}
+            ${it.canReopenDeposit ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
+            ${(it.code === 'LOGIST_COD_UNSETTLED' || it.code === 'DELIVERED_UNPAID') ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
+            ${it.canGoStock ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="goSec('stock')">📦 Склад</button>` : ''}
             ${!it.resolved
-              ? `<button class="btn" style="padding:3px 8px;font-size:11px;border-color:#16A34A;color:#15803D;background:#F0FDF4" onclick="resolveAnomalyUi('${esc(it.id)}','resolve')">✅ Разобрано / Норма</button>`
-              : `<button class="btn" style="padding:3px 8px;font-size:11px" onclick="resolveAnomalyUi('${esc(it.id)}','reopen')">↩️ Вернуть</button>`}
+              ? `<button class="btn" style="padding:2px 6px;font-size:10.5px;border-color:#16A34A;color:#15803D;background:#F0FDF4" onclick="resolveAnomalyUi('${esc(it.id)}','resolve')">✅ Разобрано</button>`
+              : `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="resolveAnomalyUi('${esc(it.id)}','reopen')">↩️ Вернуть</button>`}
           </div>
         </td>
       </tr>`;
@@ -476,15 +490,15 @@ async function renderUnifiedJournal(main, forceReload=false) {
   const allActors = [...new Set((r.events || []).map(x => x.actor).concat((r.feed || []).map(x => x.actor)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
 
   main.innerHTML = `
-    <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">📜 Общий журнал</h2>
-      <button class="chip ${tab==='audit'?'active':''}" onclick="STATE.journalTab='audit';renderUnifiedJournal(document.getElementById('main-content'),false)">🛡️ Журнал действий и правок (${(r.events||[]).length})</button>
-      <button class="chip ${tab==='feed'?'active':''}" onclick="STATE.journalTab='feed';renderUnifiedJournal(document.getElementById('main-content'),false)">⚡ Лента всех операций (${(r.feed||[]).length})</button>
-      <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
+    <div class="toolbar" style="margin-bottom:5px">
+      <h2>📜 Общий журнал</h2>
+      <button class="chip ${tab==='audit'?'active':''}" onclick="STATE.journalTab='audit';renderUnifiedJournal(document.getElementById('main-content'),false)">🛡️ Журнал действий (${(r.events||[]).length})</button>
+      <button class="chip ${tab==='feed'?'active':''}" onclick="STATE.journalTab='feed';renderUnifiedJournal(document.getElementById('main-content'),false)">⚡ Лента операций (${(r.feed||[]).length})</button>
+      <span style="font-size:11px;color:var(--muted);margin-left:auto">Срез: ${esc(r.generatedAt || '')}</span>
       <button class="btn" onclick="exportJournalCsvUi()">⬇️ CSV</button>
-      <button class="btn" onclick="renderUnifiedJournal(document.getElementById('main-content'),true)">↻ Обновить</button>
+      <button class="btn" onclick="renderUnifiedJournal(document.getElementById('main-content'),true)">↻</button>
     </div>
-    <div class="toolbar">
+    <div class="toolbar" style="margin-bottom:5px">
       <input id="jrn-q" class="inp" value="${esc(curQ)}" placeholder="Поиск: ID, заказ, ФИО, текст..." style="width:230px" oninput="STATE.journalQ=this.value;applyJournalFilterLocal()">
       <select class="inp" onchange="STATE.journalMod=this.value;applyJournalFilterLocal()">
         <option value="ALL"${curMod==='ALL'?' selected':''}>Все модули</option>
@@ -743,9 +757,7 @@ async function diagnoseLoginPromptUi() {
   const r = await rpc('diagnoseWebLoginV53', STATE.uid, id);
   if (!r.ok) { alert(r.message); return; }
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>🩺 Диагностика входа (${esc(id)})</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">🩺 Диагностика входа (${esc(id)})</h2>
     <div class="card">${r.found
       ? `✅ Найден: <b>${esc(r.employee.fio)}</b> (${esc(r.employee.role)})<br>Telegram ID: <b>${esc(r.employee.telegramId)}</b><br>Телефоны: <b>${esc((r.employee.parsedPhones||[]).join(', ') || 'нет')}</b>`
       : '❌ Сотрудник не найден среди активных.'}</div>
