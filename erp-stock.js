@@ -46,10 +46,11 @@ async function renderStock(main, appendJournal=false) {
           <b>🚚 Активные перемещения в пути (${pend.length} док., ${trfData.totalInTransitQty || 0} шт.)</b>
           <button class="btn" onclick="window._trfCacheV534=null;refreshCurrentPage()">↻ Обновить</button>
         </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
-          Двухшаговый контроль: при отправке товар списывается со склада «Откуда» в статус «В пути». На склад «Куда» он попадает только после подтверждения фактического количества. При расхождении обязателен комментарий — собственникам уходит красный алерт.
-        </div>
-        ${pend.length ? `<div class="table-wrap"><table><thead><tr><th>№</th><th>Отправлено</th><th>Маршрут</th><th>Товар</th><th>План</th><th>Отправил</th><th>Факт и приёмка</th></tr></thead><tbody>
+        <details class="alert-bar" style="background:#F8FAFC;margin-bottom:6px">
+          <summary><span>Двухшаговый контроль: при отправке товар переходит в «В пути» и зачисляется только после приёмки. <span style="font-weight:400;color:var(--muted);margin-left:4px">▸ подробнее</span></span></summary>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;padding-top:4px;border-top:1px solid #E2E8F0">При расхождении обязателен комментарий — собственникам уходит красный алерт.</div>
+        </details>
+        ${pend.length ? `<div class="table-wrap" data-fixed-height="1" style="max-height:36vh"><table><thead><tr><th>№</th><th>Отправлено</th><th>Маршрут</th><th>Товар</th><th>План</th><th>Отправил</th><th>Факт и приёмка</th></tr></thead><tbody>
         ${pend.map(t => `<tr>
           <td><b>${esc(t.id)}</b></td>
           <td style="white-space:nowrap">${esc(t.createdAt)}</td>
@@ -69,7 +70,7 @@ async function renderStock(main, appendJournal=false) {
       </div>
       <div class="card">
         <b style="display:block;margin-bottom:8px">📜 История последних перемещений (${rec.length})</b>
-        ${rec.length ? `<div class="table-wrap"><table><thead><tr><th>№</th><th>Маршрут</th><th>Товар</th><th>План / Факт</th><th>Статус</th><th>Отправил / Принял</th><th>Комментарий</th></tr></thead><tbody>
+        ${rec.length ? `<div class="table-wrap" data-fixed-height="1" style="max-height:36vh"><table><thead><tr><th>№</th><th>Маршрут</th><th>Товар</th><th>План / Факт</th><th>Статус</th><th>Отправил / Принял</th><th>Комментарий</th></tr></thead><tbody>
         ${rec.map(t => `<tr>
           <td><b>${esc(t.id)}</b></td>
           <td>${esc(t.fromBranch)} → ${esc(t.toBranch)}</td>
@@ -110,15 +111,15 @@ async function renderStock(main, appendJournal=false) {
   const br = STATE.stockBranch;
 
   main.innerHTML = tabsHtml +
-    (trfData.canReceiveCount > 0 ? `<div class="day-banner" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;margin-bottom:10px;padding:10px 14px">
-      <div><b>🚚 К вам в пути ${trfData.canReceiveCount} перемещений</b> — проверьте товар по факту и подтвердите приёмку.</div>
-      <button class="btn btn-primary" onclick="STATE.stockTab='transfers';refreshCurrentPage()">Открыть «В пути» →</button>
+    (trfData.canReceiveCount > 0 ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>🚚 К вам в пути <b>${trfData.canReceiveCount}</b> перемещений — проверьте факт и подтвердите приёмку.</span>
+      <button class="btn btn-primary" style="padding:2px 8px;font-size:11px" onclick="STATE.stockTab='transfers';refreshCurrentPage()">Открыть «В пути» →</button>
     </div>` : '') + `
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">Товаров в каталоге / С остатком</div><div class="val">${sm.totalSkus} <span style="font-size:13px;color:var(--muted)">/ ${sm.nonZeroSkus}</span></div></div>
-      <div class="kpi"><div class="lbl">Всего штук на складах</div><div class="val">${fmt(sm.qtyTotal)}</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Маг: ${sm.qtyMag} • Скл1: ${sm.qtyRear} • Ош: ${sm.qtyOsh}</div></div>
-      <div class="kpi"><div class="lbl">Себестоимость запасов</div><div class="val" style="color:var(--blue)">${fmt(sm.costTotal)} сом</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Курс USD: <b>${ov.usdRate}</b></div></div>
-      <div class="kpi"><div class="lbl">Розничная оценка</div><div class="val" style="color:var(--green)">${fmt(sm.retailTotal)} сом</div><div style="font-size:11px;color:var(--muted);margin-top:3px">Минусов: <b style="color:var(--red)">${sm.minusCount}</b> • Ниже мин: <b>${sm.lowStockCount}</b></div></div>
+    <div class="stat-strip">
+      <div class="stat-pill"><span class="lbl">Каталог / с ост.:</span><span class="val">${sm.totalSkus} / ${sm.nonZeroSkus}</span></div>
+      <div class="stat-pill"><span class="lbl">Штук:</span><span class="val">${fmt(sm.qtyTotal)}</span><span class="lbl">(Маг ${sm.qtyMag} · Скл1 ${sm.qtyRear} · Ош ${sm.qtyOsh})</span></div>
+      <div class="stat-pill"><span class="lbl">Себестоимость:</span><span class="val" style="color:var(--blue)">${fmt(sm.costTotal)} с</span><span class="lbl">(USD ${ov.usdRate})</span></div>
+      <div class="stat-pill"><span class="lbl">Розница:</span><span class="val" style="color:var(--green)">${fmt(sm.retailTotal)} с</span></div>
     </div>
     <div class="toolbar">
       <button class="chip ${br==='ALL'?'active':''}" data-sbr="ALL" onclick="setStockBranchLocal('ALL')">🏢 Все точки</button>
@@ -127,13 +128,13 @@ async function renderStock(main, appendJournal=false) {
       <button class="chip ${br==='osh'?'active':''}" data-sbr="osh" onclick="setStockBranchLocal('osh')">🏔 Ош</button>
       <button class="chip ${STATE.stockOnlyMinus?'active':''}" id="stk-chip-minus" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;this.classList.toggle('active',STATE.stockOnlyMinus);applyStockBalancesLocal()">📉 Минусы (${sm.minusCount})</button>
       <button class="chip ${STATE.stockOnlyLow?'active':''}" id="stk-chip-low" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;this.classList.toggle('active',STATE.stockOnlyLow);applyStockBalancesLocal()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
-      <button class="btn" onclick="fillPurchaseCartDeficits()">⚡ Закинуть все дефициты</button>
-      <button class="btn btn-primary" id="stk-cart-btn" onclick="openPurchaseCartDrawer()">🛒 Корзина закупа (${getPurchaseCartTotalItems()})</button>
+      <button class="btn" onclick="fillPurchaseCartDeficits()">⚡ Дефициты</button>
+      <button class="btn btn-primary" id="stk-cart-btn" onclick="openPurchaseCartDrawer()">🛒 Корзина (${getPurchaseCartTotalItems()})</button>
       <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;applyStockBalancesLocal()}">
-        <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;applyStockBalancesLocal()">🔍 Найти</button>
+        <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск: товар, код, EAN..." style="width:190px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;applyStockBalancesLocal()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;applyStockBalancesLocal()">🔍</button>
       </div>
-      <button class="btn" onclick="invalidateErpCaches(['stock','transfers']);refreshCurrentPage()">↻ Обновить</button>
+      <button class="btn" onclick="invalidateErpCaches(['stock','transfers']);refreshCurrentPage()">↻</button>
     </div>
     <div id="stk-bal-wrap"></div>`;
   applyStockBalancesLocal();
@@ -425,7 +426,7 @@ async function openStockDocDrawer() {
   const listOpts = ((ov && ov.items) || []).slice(0, 1200).map(x => `<option value="${esc(x.name)}">`).join('');
   const brs = ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>📝 Складской документ</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <h2 style="margin-bottom:8px">📝 Складской документ</h2>
     <datalist id="stk-prod-dl">${listOpts}</datalist>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label style="font-size:11.5px;font-weight:700">Тип операции<select id="sd-op" class="inp" style="width:100%" onchange="document.getElementById('sd-to-wrap').classList.toggle('hidden',this.value!=='Перемещение между точками')"><option>Перемещение между точками</option><option>Списание / Брак</option><option>Возврат от клиента</option></select></label>
@@ -498,7 +499,7 @@ async function openNewSkuDrawer() {
   const ov = await ensureStockOverview();
   const fc = (ov && ov.facets) || { categories: [], brands: [], suppliers: [] };
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новый товар</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <h2 style="margin-bottom:8px">➕ Новый товар</h2>
     <datalist id="sku-cat-dl">${(fc.categories||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
     <datalist id="sku-br-dl">${(fc.brands||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
     <datalist id="sku-sup-dl">${(fc.suppliers||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
@@ -581,7 +582,7 @@ function renderReceiptDrawer() {
   const ov = window._stockOvCache || {};
   const fc = ov.facets || { suppliers: [] };
   const prodOpts = (ov.items || []).slice(0, 1200).map(x => `<option value="${esc(x.name)}">`).join('');
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>📥 Приёмка от поставщика</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">📥 Приёмка от поставщика</h2>
     <datalist id="rc-sup-dl">${(fc.suppliers||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
     <datalist id="rc-prod-dl">${prodOpts}</datalist>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
@@ -643,7 +644,7 @@ async function submitBatchReceipt() {
 
 function openStockEditDrawer(row) {
   const it = STATE.stockJournalItems.find(x => x.row === row); if (!it) return;
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка ${esc(it.id)} (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">✏️ Правка ${esc(it.id)} (стр. ${row})</h2>
     <label style="display:block;margin-bottom:6px">Товар<input id="se-prod" class="inp" style="width:100%" value="${esc(it.product)}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label>Точка<select id="se-br" class="inp" style="width:100%"><option${it.branch==='Бишкек — Склад №1'?' selected':''}>Бишкек — Склад №1</option><option${it.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option><option${it.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option></select></label>
@@ -728,29 +729,30 @@ async function renderInventory(main, forceReload=false) {
       <button class="chip ${inv.filter==='diff'?'active':''}" data-iflt="diff" onclick="setInvFilterLocal('diff')">Расхождения</button>
       <button class="btn" onclick="renderInventory(document.getElementById('main-content'),true)">↻ Обновить</button>
     </div>
-    <details class="card" style="background:#EFF6FF;border-color:#93C5FD;padding:10px 14px">
-      <summary style="font-weight:800;cursor:pointer;color:#1E40AF">📖 Инструктаж: как правильно провести ревизию</summary>
-      <ol style="margin:8px 0 0 18px;font-size:12px;line-height:1.55">
+    <details class="alert-bar" style="background:#EFF6FF;border-color:#93C5FD">
+      <summary style="color:#1E40AF"><span>📖 Инструктаж: как правильно провести ревизию <span style="font-weight:400;margin-left:4px">▸ открыть</span></span></summary>
+      <ol style="margin:5px 0 0 18px;font-size:11.5px;line-height:1.45">
         <li>Выберите свою точку (склад/магазин) — пересчёт ведётся строго отдельно по каждой точке.</li>
         <li>Вбивайте фактическое количество в столбец «Факт». Можно сохранять <b>«💾 Черновик»</b> и продолжить позже.</li>
         <li>Если пересчитали <b>всё</b> на точке — отметьте «Обнулить ненайденные позиции точки».</li>
         <li>Нажмите <b>«✅ Утвердить ревизию»</b> (только Админ) — излишки и недостачи проведутся в <code>База_Склад</code> без искажения Кассы и «Аласа бересе». Скачайте CSV для переноса в МойСклад.</li>
       </ol>
     </details>
-    <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+    <div class="alert-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
       <div id="inv-summary"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <label style="font-size:12px;font-weight:700"><input type="checkbox" ${inv.zeroUncounted?'checked':''} onchange="STATE.inv.zeroUncounted=this.checked"> Обнулить ненайденные</label>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <label style="font-size:11.5px;font-weight:700"><input type="checkbox" ${inv.zeroUncounted?'checked':''} onchange="STATE.inv.zeroUncounted=this.checked"> Обнулить ненайденные</label>
         <button class="btn" onclick="saveInvDraftErp()">💾 Черновик</button>
         <button class="btn" onclick="downloadInvCsvErp()">📥 CSV для МС</button>
-        ${inv.canApprove?`<button class="btn btn-green" onclick="approveInvErp()">✅ Утвердить ревизию (ИНВ)</button>`:''}
+        ${inv.canApprove?`<button class="btn btn-green" onclick="approveInvErp()">✅ Утвердить (ИНВ)</button>`:''}
       </div>
     </div>
     <div id="inv-table-wrap"></div>
-    <div id="inv-hist-wrap" class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">История инвентаризаций</h3>
-      <div class="table-wrap" style="max-height:24vh"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Статус</th><th>Автор</th><th>Поз.</th><th>Излишки</th><th>Недостачи</th></tr></thead><tbody>
+    <details id="inv-hist-wrap" class="card" style="margin-top:8px">
+      <summary style="cursor:pointer;font-weight:800;font-size:12.5px">📜 История инвентаризаций (${(inv.history||[]).length})</summary>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:24vh;margin-top:6px"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Статус</th><th>Автор</th><th>Поз.</th><th>Излишки</th><th>Недостачи</th></tr></thead><tbody>
       ${(inv.history||[]).map(x=>`<tr><td><b>${esc(x.invId)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${statusPill(x.status)}</td><td>${esc(x.author)}</td><td>${x.countedItems}</td><td style="color:var(--green)">+${x.surplusQty} (${fmt(x.surplusSom)} с)</td><td style="color:var(--red)">−${x.shortageQty} (${fmt(x.shortageSom)} с)</td></tr>`).join('')}
-      </tbody></table></div></div>`;
+      </tbody></table></div></details>`;
   updateInvSummaryOnly();
   applyInvFilterLocal();
 }
