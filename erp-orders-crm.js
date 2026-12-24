@@ -698,7 +698,18 @@ async function openOrderDrawer(orderId) {
     </div>` : '';
 
   const stageChips = ['Новый','Подготовка и выдача','Ожидает оплату / Рассрочка','Выдан','Закрыт','Отменён / Возврат']
-    .map(st => `<button class="chip" style="padding:3px 8px;font-size:11px" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('');
+    .map(st => `<button class="chip" style="padding:2px 7px;font-size:10.5px" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('');
+
+  const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
+  const logs = Array.isArray(o.logistics) ? o.logistics : [];
+  const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
+  const paysArr = Array.isArray(o.payments) ? o.payments : [];
+  const linkedCount = depReqs.length + paysArr.length + moves.length + logs.length + docs.length;
+  const firstItem = (o.items && o.items[0]) || {};
+  const b2bPrefillDesc = (o.items || []).map(i => i.product + (i.qty > 1 ? ' × ' + i.qty : '')).join(', ');
+  const payBadge = Number(o.debt || 0) <= 0
+    ? '<span class="st-pill st-paid">🟢 Оплачено</span>'
+    : (Number(o.paid || 0) > 0 ? '<span class="st-pill st-prepay">🟠 Частично</span>' : '<span class="st-pill st-red">🔴 Не оплачено</span>');
 
   const gridHtml = isAdm
     ? `<div class="doc-grid">
@@ -710,11 +721,45 @@ async function openOrderDrawer(orderId) {
         <div>${paysCardHtml}${partsCardHtml}</div>
       </div>`;
 
+  const linkedTreeHtml = buildOrderLinkedTreeHtmlErp(o, canCash, canReturn);
+
   openDrawer(`
+    <div class="ms-doc-bar">
+      ${isAdm ? `<button type="button" class="btn btn-green" onclick="saveAdminEditOrder('${esc(o.orderId)}', false)">💾 Сохранить</button>` : ''}
+      <button type="button" class="btn" onclick="closeDrawer()">Закрыть</button>
+      <div class="ms-dd">
+        <button type="button" class="btn" onclick="toggleMsDropdown(this)">➕ Создать документ ▾</button>
+        <div class="ms-dd-menu">
+          ${canCash ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.max(0,Math.round(o.debt||0))},returnOrderId:'${esc(o.orderId)}'})">💵 Входящий платёж (Касса)</button>` : ''}
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">🚚 Отгрузка со склада</button>
+          ${canReturn ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openB2BDocDrawer({orderId:'${esc(o.orderId)}',desc:'${esc(b2bPrefillDesc).replace(/'/g,"")}',qty:${Number(firstItem.qty)||1},price:${Math.round(Number(o.sum)||0)/(Number(firstItem.qty)||1)}})">📄 Счёт / Накладная B2B</button>
+          ${!isAdm ? `<div class="ms-dd-sep"></div><button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
+        </div>
+      </div>
+      <button type="button" class="btn" onclick="printOrderInvoiceErp()">🖨 Печать</button>
+      <div class="ms-dd">
+        <button type="button" class="btn btn-primary" onclick="toggleMsDropdown(this)">📨 Отправить ▾</button>
+        <div class="ms-dd-menu">
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();sendOrderToTelegramErp('self')">✈️ В Telegram (себе)</button>
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openSendOrderToColleagueBoxErp()">👥 В Telegram коллеге…</button>
+          <div class="ms-dd-sep"></div>
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();sendOrderToWhatsAppErp()">💬 Клиенту в WhatsApp</button>
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();sendOrderToEmailErp()">✉️ На почту (Email)</button>
+          <div class="ms-dd-sep"></div>
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();copyOrderInvoiceTextErp()">📋 Копировать накладную</button>
+        </div>
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:#475569">
+        <span>👨‍💼 <b>${esc(o.manager || '—')}</b></span>
+        ${payBadge}
+      </div>
+    </div>
+    <div id="oc-tg-colleague-box" class="alert-bar hidden" style="background:#EFF6FF;border-color:#93C5FD"></div>
     <div class="doc-head">
       <div>
-        <div style="font-size:17px;font-weight:800;line-height:1.2">Заказ ${esc(o.orderId)}</div>
-        <div style="margin-top:3px;font-size:12px;color:#475569">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.date)} • ${esc(o.branch || '')}</div>
+        <div style="font-size:15.5px;font-weight:800;line-height:1.2">Заказ ${esc(o.orderId)} <span style="font-weight:500;color:#64748B;font-size:12px">от ${esc(o.date)}</span></div>
+        <div style="margin-top:2px;font-size:11.5px;color:#475569">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.branch || '')}</div>
       </div>
       <div class="doc-metrics">
         <div class="doc-metric"><span class="lbl">Сумма</span><span class="val">${fmt(o.sum)}</span></div>
@@ -722,16 +767,249 @@ async function openOrderDrawer(orderId) {
         <div class="doc-metric"><span class="lbl">Долг</span><span class="val" style="color:${o.debt>0?'var(--red)':'var(--green)'}">${o.debt>0?fmt(o.debt):'0 ✅'}</span></div>
       </div>
     </div>
-    <div class="doc-actions-bar">
-      ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" style="padding:4px 9px;font-size:11.5px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
-      <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">🚚 Отгрузить</button>
-      ${canReturn ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
-      ${!isAdm ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
-      <span style="color:#CBD5E1;margin:0 2px">|</span>
-      ${stageChips}
+    <div class="ms-tabs">
+      <button type="button" class="ms-tab active" data-octab="main" onclick="switchOrderCardTabErp('main')">Главная</button>
+      <button type="button" class="ms-tab" data-octab="linked" onclick="switchOrderCardTabErp('linked')">🔗 Связанные документы (${linkedCount})</button>
     </div>
-    ${gridHtml}
+    <div id="oc-tab-main">
+      <div class="doc-actions-bar">${stageChips}</div>
+      ${gridHtml}
+    </div>
+    <div id="oc-tab-linked" class="hidden">
+      ${linkedTreeHtml}
+    </div>
   `);
+}
+
+function toggleMsDropdown(btn) {
+  const wrap = btn && btn.closest('.ms-dd');
+  if (!wrap) return;
+  const wasOpen = wrap.classList.contains('open');
+  closeAllMsDropdowns();
+  if (!wasOpen) wrap.classList.add('open');
+}
+
+function closeAllMsDropdowns() {
+  document.querySelectorAll('.ms-dd.open').forEach(el => el.classList.remove('open'));
+}
+
+function switchOrderCardTabErp(tab) {
+  document.querySelectorAll('.ms-tab[data-octab]').forEach(el => el.classList.toggle('active', el.dataset.octab === tab));
+  const m = document.getElementById('oc-tab-main');
+  const l = document.getElementById('oc-tab-linked');
+  if (m) m.classList.toggle('hidden', tab !== 'main');
+  if (l) l.classList.toggle('hidden', tab !== 'linked');
+}
+
+function buildOrderLinkedTreeHtmlErp(o, canCash, canReturn) {
+  const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
+  const pays = Array.isArray(o.payments) ? o.payments : [];
+  const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
+  const logs = Array.isArray(o.logistics) ? o.logistics : [];
+  const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
+  const rootBarCls = /отмен|возврат|брак/i.test(o.status || '') ? 'ms-bar-red' : (Number(o.debt || 0) <= 0 ? 'ms-bar-green' : 'ms-bar-orange');
+
+  const nodeCard = (opts) => `
+    <div class="ms-node${opts.onClick ? ' clickable' : ''}"${opts.onClick ? ` onclick="${opts.onClick}"` : ''}>
+      <div class="ms-node-body">
+        <div class="ms-node-type">${opts.icon || '📄'} ${esc(opts.type)}</div>
+        <div class="ms-node-id">${esc(opts.title)}</div>
+        ${opts.meta ? `<div class="ms-node-meta">${opts.meta}</div>` : ''}
+        ${opts.sum ? `<div class="ms-node-sum">${opts.sum}</div>` : ''}
+        ${opts.extra || ''}
+      </div>
+      <div class="ms-node-bar ${opts.barCls || 'ms-bar-blue'}">${esc(opts.badge || '')}</div>
+    </div>`;
+
+  const groups = [];
+  if (depReqs.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Заявки на задаток / оплату (ПД-*, ${depReqs.length})</div><div class="ms-tree-nodes">
+      ${depReqs.map(d => nodeCard({
+        icon: d.status === 'PENDING' ? '⏳' : (d.status === 'APPROVED' ? '✅' : '❌'),
+        type: 'Заявка на оплату',
+        title: d.id,
+        meta: `${esc(d.createdAt || '')} • ${esc(d.wallet)}`,
+        sum: `${fmt(d.amount)} сом`,
+        barCls: d.status === 'APPROVED' ? 'ms-bar-green' : (d.status === 'REJECTED' ? 'ms-bar-red' : 'ms-bar-orange'),
+        badge: d.status === 'PENDING' ? 'Ждёт кассира' : (d.status === 'APPROVED' ? 'Подтверждена' : 'Отклонена'),
+        extra: d.receiptUrl ? `<div style="margin-top:3px"><a href="${esc(d.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-size:10.5px;font-weight:700" onclick="event.stopPropagation()">🧾 Фото чека</a></div>` : ''
+      })).join('')}
+    </div></div>`);
+  }
+  if (pays.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Входящие платежи и возвраты (База_Касса, ${pays.length})</div><div class="ms-tree-nodes">
+      ${pays.map(p => {
+        const isRet = p.article === 'Возврат покупателю';
+        return nodeCard({
+          icon: p.isStop ? '🚫' : (isRet ? '↩️' : '💰'),
+          type: isRet ? 'Возврат денег' : 'Входящий платёж',
+          title: `Стр. ${p.row} • ${p.wallet}`,
+          meta: `${esc(p.date || '')}${p.author ? ' • ' + esc(p.author) : ''}`,
+          sum: `${isRet ? '−' : '+'}${fmt(p.amount)} сом`,
+          barCls: p.isStop ? 'ms-bar-red' : (isRet ? 'ms-bar-orange' : 'ms-bar-green'),
+          badge: p.isStop ? 'СТОП' : (p.article || p.type),
+          onClick: (canCash && !p.isStop) ? `openCashEditDrawer(${Number(p.row)})` : '',
+          extra: p.receiptUrl ? `<div style="margin-top:3px"><a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-size:10.5px;font-weight:700" onclick="event.stopPropagation()">🧾 Фото чека</a></div>` : ''
+        });
+      }).join('')}
+    </div></div>`);
+  }
+  if (moves.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Складские отгрузки и возвраты (База_Склад, ${moves.length})</div><div class="ms-tree-nodes">
+      ${moves.map(m => {
+        const isRet = /возврат/i.test(m.opType || '');
+        return nodeCard({
+          icon: isRet ? '📦↩️' : '📤',
+          type: m.opType || 'Движение склада',
+          title: m.docId || `Стр. ${m.row}`,
+          meta: `${esc(m.date || '')} • ${esc(m.branch)}`,
+          sum: `${esc(m.product)} × ${m.qty}`,
+          barCls: isRet ? 'ms-bar-orange' : 'ms-bar-blue',
+          badge: m.sumKgs ? `${fmt(m.sumKgs)} сом` : (isRet ? 'Возврат' : 'Отгружено')
+        });
+      }).join('')}
+    </div></div>`);
+  }
+  if (logs.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Доставка и выкупы (База_Логистика, ${logs.length})</div><div class="ms-tree-nodes">
+      ${logs.map(lg => nodeCard({
+        icon: '🚚',
+        type: 'Рейс / доставка',
+        title: lg.carrier || 'Перевозчик',
+        meta: `${esc(lg.date || '')}${lg.destination ? ' • ' + esc(lg.destination) : ''}`,
+        sum: lg.deliveryCost > 0 ? `Дорога: ${fmt(lg.deliveryCost)} сом` : (lg.cashHolder || ''),
+        barCls: /доставлен/i.test(lg.status || '') ? 'ms-bar-green' : (/возврат|отмен/i.test(lg.status || '') ? 'ms-bar-red' : 'ms-bar-blue'),
+        badge: lg.status || 'В пути'
+      })).join('')}
+    </div></div>`);
+  }
+  if (docs.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Документы B2B (${docs.length})</div><div class="ms-tree-nodes">
+      ${docs.map(d => nodeCard({
+        icon: '📄',
+        type: d.docType || 'Документ B2B',
+        title: d.docId,
+        meta: `${esc(d.date || '')} • ${esc(d.counterparty || '')}`,
+        sum: `${fmt(d.sum)} сом`,
+        barCls: 'ms-bar-blue',
+        badge: d.docStatus || 'Сформирован',
+        extra: d.pdfUrl ? `<div style="margin-top:3px"><a href="${esc(d.pdfUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-size:10.5px;font-weight:700" onclick="event.stopPropagation()">📄 Открыть PDF ↗</a></div>` : ''
+      })).join('')}
+    </div></div>`);
+  }
+
+  return `
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
+      ${canCash ? `<button type="button" class="btn btn-green" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.max(0,Math.round(o.debt||0))},returnOrderId:'${esc(o.orderId)}'})">➕ Принять оплату</button>` : ''}
+      <button type="button" class="btn btn-primary" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">➕ Отгрузить</button>
+      ${canReturn ? `<button type="button" class="btn" onclick="openPartialReturnDrawer()">➕ Возврат / обмен</button>` : ''}
+    </div>
+    <div class="ms-tree">
+      <div class="ms-node ms-root">
+        <div class="ms-node-body">
+          <div class="ms-node-type">📦 Заказ покупателя</div>
+          <div class="ms-node-id">${esc(o.orderId)}</div>
+          <div class="ms-node-meta">${esc(o.date || '')} • ${esc(o.client || '—')}</div>
+          <div class="ms-node-sum">${fmt(o.sum)} сом</div>
+        </div>
+        <div class="ms-node-bar ${rootBarCls}">${esc(o.status || 'Новый')}</div>
+      </div>
+      ${groups.length ? groups.join('') : '<div class="ms-tree-group"><div class="card" style="color:var(--muted);font-size:12px">Связанных документов (оплат, отгрузок, рейсов, B2B) пока нет.</div></div>'}
+    </div>`;
+}
+
+function buildOrderInvoicePlainText(o) {
+  if (!o) return '';
+  const items = (o.items || []).map((i, idx) => `${idx + 1}. ${i.product} — ${i.qty} шт. × ${fmt(i.price)} = ${fmt(i.lineSum)} сом`);
+  return [
+    `ЭЛТОЙ СТРОЙ — Заказ ${o.orderId}`,
+    `Дата: ${o.date || '—'} | Точка: ${o.branch || '—'}`,
+    `Статус: ${o.status || '—'} | Оплата: ${o.payType || '—'}`,
+    `Клиент: ${o.client || '—'}${o.phone ? ' (' + o.phone + ')' : ''}`,
+    o.address && o.address !== '-' ? `Адрес: ${o.address}` : '',
+    o.manager ? `Менеджер: ${o.manager}` : '',
+    '',
+    'Состав заказа:',
+    ...(items.length ? items : ['—']),
+    '',
+    `ИТОГО: ${fmt(o.sum)} сом`,
+    `Оплачено: ${fmt(o.paid)} сом`,
+    `Остаток долга: ${Number(o.debt || 0) > 0 ? fmt(o.debt) + ' сом' : '0 сом'}`
+  ].filter(Boolean).join('\n');
+}
+
+function printOrderInvoiceErp() {
+  const o = window._curOrderObj; if (!o) return;
+  const rowsHtml = (o.items || []).map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.product)}</td><td style="text-align:center">${it.qty}</td><td style="text-align:right">${fmt(it.price)}</td><td style="text-align:right"><b>${fmt(it.lineSum)}</b></td></tr>`).join('');
+  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Заказ ${esc(o.orderId)}</title>
+    <style>body{font-family:Arial,sans-serif;padding:24px;color:#111;font-size:13px}h1{font-size:18px;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{text-align:right;font-size:14px;margin-top:6px}@media print{button{display:none}}</style>
+    </head><body>
+    <button onclick="window.print()" style="float:right;padding:6px 12px;cursor:pointer">🖨 Печать</button>
+    <h1>ЭЛТОЙ СТРОЙ — Заказ покупателя ${esc(o.orderId)}</h1>
+    <div>Дата: <b>${esc(o.date || '—')}</b> • Точка: <b>${esc(o.branch || '—')}</b> • Статус: <b>${esc(o.status || '—')}</b></div>
+    <div>Клиент: <b>${esc(o.client || '—')}</b> ${o.phone ? '(' + esc(o.phone) + ')' : ''} • Адрес: ${esc(o.address || '—')}</div>
+    <div>Менеджер: ${esc(o.manager || '—')} • Тип оплаты: ${esc(o.payType || '—')}</div>
+    <table><thead><tr><th>#</th><th>Товар</th><th style="text-align:center">Кол-во</th><th style="text-align:right">Цена</th><th style="text-align:right">Сумма</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <div class="tot">ИТОГО: <b>${fmt(o.sum)} сом</b></div>
+    <div class="tot">Оплачено: <b>${fmt(o.paid)} сом</b></div>
+    <div class="tot">Остаток долга: <b>${Number(o.debt || 0) > 0 ? fmt(o.debt) + ' сом' : '0 сом'}</b></div>
+    ${o.msComment ? `<div style="margin-top:12px;padding:8px;border:1px solid #e2e8f0;background:#f8fafc">Комментарий: ${esc(o.msComment)}</div>` : ''}
+    <div style="margin-top:28px;display:flex;justify-content:space-between"><span>Отпустил: ________________</span><span>Получил: ________________</span></div>
+    </body></html>`;
+  const w = window.open('', '_blank', 'width=820,height=640');
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => { try { w.print(); } catch (e) {} }, 250); }
+  else { openDrawer(`<div style="margin-bottom:8px" class="no-print"><button class="btn btn-primary" onclick="window.print()">🖨 Печать</button> <button class="btn" onclick="openOrderDrawer('${esc(o.orderId)}')">← К заказу</button></div><div class="card"><h1>ЭЛТОЙ СТРОЙ — ${esc(o.orderId)}</h1><table style="margin:8px 0"><thead><tr><th>#</th><th>Товар</th><th>Кол</th><th>Цена</th><th>Сумма</th></tr></thead><tbody>${rowsHtml}</tbody></table><b>Итого: ${fmt(o.sum)} с • Оплачено: ${fmt(o.paid)} с • Долг: ${fmt(o.debt)} с</b></div>`); }
+}
+
+async function sendOrderToTelegramErp(mode, targetFio, note) {
+  const o = window._curOrderObj; if (!o) return;
+  const r = await rpc('sendOrderCardToTelegramV57', STATE.uid, { orderId: o.orderId, mode: mode || 'self', targetFio: targetFio || '', note: note || '' });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    const box = document.getElementById('oc-tg-colleague-box');
+    if (box) box.classList.add('hidden');
+  }
+}
+
+async function openSendOrderToColleagueBoxErp() {
+  const box = document.getElementById('oc-tg-colleague-box');
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.innerHTML = '⏳ Загружаем сотрудников с Telegram...';
+  const r = await rpc('getTelegramColleaguesV57', STATE.uid);
+  if (!r || !r.ok || !(r.colleagues || []).length) {
+    box.innerHTML = `⚠️ ${esc((r && r.message) || 'Нет сотрудников с Telegram ID.')} <button class="cbtn" onclick="document.getElementById('oc-tg-colleague-box').classList.add('hidden')">✕</button>`;
+    return;
+  }
+  box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
+    <b>👥 Отправить в TG:</b>
+    <select id="oc-tg-fio" class="inp" style="min-width:190px">${r.colleagues.map(c => `<option value="${esc(c.fio)}">${esc(c.fio)} (${esc(c.role)})</option>`).join('')}</select>
+    <input id="oc-tg-note" class="inp" style="flex:1;min-width:160px" placeholder="Короткое примечание (необяз.)">
+    <button type="button" class="btn btn-primary" onclick="sendOrderToTelegramErp('colleague',document.getElementById('oc-tg-fio').value,document.getElementById('oc-tg-note').value)">✈️ Отправить</button>
+    <button type="button" class="btn" onclick="document.getElementById('oc-tg-colleague-box').classList.add('hidden')">✕</button>
+  </div>`;
+}
+
+function sendOrderToWhatsAppErp() {
+  const o = window._curOrderObj; if (!o) return;
+  const txt = buildOrderInvoicePlainText(o);
+  const ph = String(o.phone || '').replace(/\D/g, '');
+  const d = ph.length === 10 && ph.startsWith('0') ? '996' + ph.slice(1) : (ph.length === 9 ? '996' + ph : ph);
+  const url = d ? `https://wa.me/${d}?text=${encodeURIComponent(txt)}` : `https://wa.me/?text=${encodeURIComponent(txt)}`;
+  window.open(url, '_blank');
+}
+
+function sendOrderToEmailErp() {
+  const o = window._curOrderObj; if (!o) return;
+  const txt = buildOrderInvoicePlainText(o);
+  const subj = `Элтой Строй — Заказ ${o.orderId} (${fmt(o.sum)} сом)`;
+  location.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(txt)}`;
+}
+
+function copyOrderInvoiceTextErp() {
+  const o = window._curOrderObj; if (!o) return;
+  const txt = buildOrderInvoicePlainText(o);
+  navigator.clipboard.writeText(txt).then(() => alert('✅ Накладная заказа скопирована!')).catch(() => prompt('Скопируйте накладную:', txt));
 }
 
 async function respondDepositFromOrderDrawer(reqId, act, orderId) {
