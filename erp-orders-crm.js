@@ -612,9 +612,13 @@ async function submitNewOrderErp() {
 // 3. КАРТОЧКА ЗАКАЗА + ЧАСТИЧНЫЙ ВОЗВРАТ / ОБМЕН
 // ============================================================================
 
-async function openOrderDrawer(orderId) {
-  openDrawer(`<div style="padding:20px">⏳ Загружаем карточку ${esc(orderId)}...</div>`);
-  const r = await rpc('searchOrdersQuick', STATE.uid, orderId);
+async function openOrderDrawer(orderId, preloadedResOpt, opts) {
+  window._curOrderFromSearch = Boolean(opts && opts.fromSearch && window._lastGlobalSearchRes && (window._lastGlobalSearchRes.matches || []).length > 1);
+  let r = (preloadedResOpt && preloadedResOpt.ok && preloadedResOpt.order) ? preloadedResOpt : null;
+  if (!r) {
+    openDrawer(`<div style="padding:20px">⏳ Загружаем карточку ${esc(orderId)}...</div>`);
+    r = await rpc('searchOrdersQuick', STATE.uid, orderId);
+  }
   if (!r || !r.ok || !r.order) { openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center"><h3>${esc(orderId)}</h3><button class="btn" onclick="closeDrawer()">✕</button></div><p style="margin-top:10px;color:#5F6D79">${esc((r && r.message) || 'Заказ не найден.')}</p>`); return; }
   const o = r.order;
   window._curOrderObj = o;
@@ -723,8 +727,12 @@ async function openOrderDrawer(orderId) {
 
   const linkedTreeHtml = buildOrderLinkedTreeHtmlErp(o, canCash, canReturn);
 
+  const backToSearchBtn = (window._curOrderFromSearch && window._lastGlobalSearchRes)
+    ? `<button type="button" class="btn" onclick="renderGlobalSearchResultsDrawer(window._lastGlobalSearchRes)">← К результатам «${esc(window._lastGlobalSearchRes.query || '')}» (${Number(window._lastGlobalSearchRes.totalMatches || (window._lastGlobalSearchRes.matches || []).length)})</button>`
+    : '';
   openDrawer(`
     <div class="ms-doc-bar">
+      ${backToSearchBtn}
       ${isAdm ? `<button type="button" class="btn btn-green" onclick="saveAdminEditOrder('${esc(o.orderId)}', false)">💾 Сохранить</button>` : ''}
       <button type="button" class="btn" onclick="closeDrawer()">Закрыть</button>
       <div class="ms-dd">
