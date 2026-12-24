@@ -24,13 +24,13 @@ async function renderReportsHub(main) {
   STATE.reportsTab = activeTab;
 
   main.innerHTML = `
-    <div class="toolbar" style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)">
-      <h2 style="font-size:18px;margin-right:8px">📊 Отчёты и аналитика</h2>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">
+    <div class="toolbar" style="margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid var(--border)">
+      <h2>📊 Отчёты и аналитика</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">
         ${tabs.map(t => `<button class="chip ${t.id === activeTab ? 'active' : ''}" onclick="switchReportsTab('${t.id}')">${t.label}</button>`).join('')}
       </div>
     </div>
-    <div id="reports-tab-body"><div style="padding:32px;text-align:center;color:var(--muted)">⏳ Загрузка отчёта...</div></div>`;
+    <div id="reports-tab-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка отчёта...</div></div>`;
 
   const body = document.getElementById('reports-tab-body');
   if (!body) return;
@@ -77,7 +77,7 @@ async function renderOpeningBalanceTab(container) {
             <td>${fmt(r.currentOpening)}</td>
             <td>${fmt(r.increases)}</td>
             <td>${fmt(r.decreases)}</td>
-            <td><input class="inp" type="number" step="any" style="width:120px;padding:3px 6px" value="${r.factToday}" oninput="window._obStateV57['${key}'][${i}].factToday = Number(this.value) || 0"></td>
+            <td><input class="inp" type="number" step="any" style="width:105px;padding:2px 5px" value="${r.factToday}" oninput="window._obStateV57['${key}'][${i}].factToday = Number(this.value) || 0"></td>
           </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted);text-align:center">Нет строк</td></tr>'}
         </tbody>
       </table></div>
@@ -85,11 +85,10 @@ async function renderOpeningBalanceTab(container) {
 
   const st = window._obStateV57;
   container.innerHTML = `
-    <div class="card" style="background:#EFF6FF;border-color:#93C5FD;font-size:12.5px">
-      <b>⚖️ Комплексное выравнивание вступительного баланса на 01.12.2026 (обратный счёт)</b><br>
-      Формула: <code>Нач_01.12 = Факт_сегодня − Увеличения_с_01.12 + Уменьшения_с_01.12</code>.<br>
-      Декабрьские продажи, касса, ОПиУ и расчёт ЗП <b>не изменяются</b>. Сначала запускайте <b>Предпросмотр (Dry-Run)</b>.
-    </div>
+    <details class="alert-bar" style="background:#EFF6FF;border-color:#93C5FD;font-size:11.5px">
+      <summary><span>⚖️ <b>Выравнивание баланса 01.12.2026:</b> <code>Нач_01.12 = Факт − Увеличения + Уменьшения</code> <span style="font-weight:400;color:#1E40AF;margin-left:4px">▸ подробнее</span></span></summary>
+      <div style="margin-top:4px;padding-top:4px;border-top:1px solid #BFDBFE">Декабрьские продажи, касса, ОПиУ и расчёт ЗП <b>не изменяются</b>. Сначала запускайте <b>Предпросмотр (Dry-Run)</b>.</div>
+    </details>
     <div class="toolbar">
       <label style="font-size:12px;font-weight:700">Дата сверки: <input type="date" class="inp" value="${esc(st.asOfDateIso)}" onchange="STATE.obAsOf=this.value;renderOpeningBalanceTab(document.getElementById('reports-tab-body'))"></label>
       <label style="font-size:12px;font-weight:700">Курс USD: <input type="number" step="0.01" class="inp" style="width:90px" value="${st.usdRate}" onchange="window._obStateV57.usdRate=Number(this.value)||87.45"></label>
