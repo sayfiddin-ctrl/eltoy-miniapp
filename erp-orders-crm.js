@@ -141,11 +141,11 @@ function applyOrdersViewLocal() {
     (r.stagesMeta || []).forEach(m => { metaByName[m.name] = m; });
 
     body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap">
-        <span>💡 Перетаскивайте карточки мышкой (<b>денежные/отгрузочные колонки</b> открывают подтверждение). 🖐 Тяните за <b>пустое место</b> между карточками, чтобы двигать доску влево/вправо.</span>
-        <span style="display:inline-flex;gap:4px">
-          <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
-          <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap">
+        <span>💡 Перетаскивайте карточки мышкой (<b>денежные/отгрузочные колонки</b> открывают подтверждение). 🖐 Тяните за <b>пустое место</b> между карточками.</span>
+        <span style="display:inline-flex;gap:3px">
+          <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
+          <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
         </span>
       </div>
       <div class="kanban-board">${r.stages.map(st => {
@@ -215,10 +215,10 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
   window._lastOrdersRows = sorted;
   const st = STATE.ordersSort || { key: '', dir: -1 };
   const q = String(STATE.ordersFilter.search || '').trim();
-  body.innerHTML = `<div class="toolbar">
-      <button class="btn" onclick="exportCsv('orders.csv',['ID','Дата','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ Экспорт CSV</button>
-      <span style="font-size:11.5px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (поиск по всей базе)' : ' (из последних 250)'}</span>
-      ${q ? `<button class="btn" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
+  body.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px">
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
+      <span style="font-size:11px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (вся база)' : ' (из 250)'}</span>
+      ${q ? `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
     </div>
     <div class="table-wrap"><table><thead><tr>
       ${thSort('ID', 'id', st, 'toggleOrdersSort')}
@@ -504,9 +504,7 @@ function renderNewOrderDrawerHtml() {
   const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'AB Business', 'Мадал (МБанк)'];
 
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>➕ Новый заказ покупателя</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">➕ Новый заказ покупателя</h2>
     ${lead.row ? `<div class="card" style="background:#ECFDF5;border-color:#6EE7B7;padding:8px;font-size:12px">✅ Создаётся из CRM-лида <b>${esc(lead.name)}</b> (лид автоматически закроется как «Заказ жасалды»).</div>` : ''}
     <datalist id="erp-cat-list">${dataOpts}</datalist>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
@@ -900,7 +898,7 @@ async function renderCrm(main, forceReload = false) {
       <select class="inp" onchange="STATE.crmFilter.region=this.value;applyCrmViewLocal()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
       <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> Просроч. перезвон</label>
     </div>
-    <div id="crm-kpi" class="kpi-grid"></div>
+    <div id="crm-kpi" class="stat-strip"></div>
     <div id="crm-body"></div>`;
 
   applyCrmViewLocal();
@@ -958,10 +956,10 @@ function applyCrmViewLocal() {
   const stale3d = filtered.filter(x => x.isStale).length;
 
   kpiEl.innerHTML = `
-    <div class="kpi"><div class="lbl">Лидов по фильтру</div><div class="val">${total}</div></div>
-    <div class="kpi"><div class="lbl">Конверсия в заказ</div><div class="val" style="color:var(--green)">${convPct}% (${converted})</div></div>
-    <div class="kpi"><div class="lbl">Просроч. перезвоны</div><div class="val" style="color:var(--red)">${overdue}</div></div>
-    <div class="kpi"><div class="lbl">Зависли >3 дней</div><div class="val" style="color:var(--orange)">${stale3d}</div></div>`;
+    <div class="stat-pill"><span class="lbl">Лидов:</span><span class="val">${total}</span></div>
+    <div class="stat-pill"><span class="lbl">Конверсия:</span><span class="val" style="color:var(--green)">${convPct}% (${converted})</span></div>
+    <div class="stat-pill"><span class="lbl">Просроч. перезвоны:</span><span class="val" style="color:var(--red)">${overdue}</span></div>
+    <div class="stat-pill"><span class="lbl">Зависли >3 дн.:</span><span class="val" style="color:var(--orange)">${stale3d}</span></div>`;
 
   if (STATE.crmView === 'kanban') {
     const columns = {};
@@ -969,11 +967,11 @@ function applyCrmViewLocal() {
     filtered.forEach(l => {
       if (columns[l.stage] && columns[l.stage].length < 80) columns[l.stage].push(l);
     });
-    bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap">
+    bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap">
       <span>🖐 Тяните мышкой за <b>пустое место</b> между карточками, чтобы двигать доску влево и вправо.</span>
-      <span style="display:inline-flex;gap:4px">
-        <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
-        <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
+      <span style="display:inline-flex;gap:3px">
+        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
+        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
       </span>
     </div>
     <div class="kanban-board">${(r.stages || []).map(st => {
@@ -1076,9 +1074,7 @@ function openLeadDrawer(row) {
   const isEdit = Boolean(l);
   const stages = ['🆕 Жаңы кардар', '📞 Байланышта / Ойлонууда', '🔥 Кайра чалуу / Ысык', '✅ Заказ жасалды', '❌ Отказ'];
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>${isEdit ? '👤 Карточка лида' : '➕ Новый лид'}</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">${isEdit ? '👤 Карточка лида' : '➕ Новый лид'}</h2>
     ${isEdit ? `<div style="margin-bottom:10px">${contactHtml(l.phone)}</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label style="font-size:11.5px;font-weight:700">Имя клиента *<input id="ld-name" class="inp" style="width:100%" value="${esc(l ? l.name : '')}"></label>
