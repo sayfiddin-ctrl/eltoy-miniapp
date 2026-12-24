@@ -308,7 +308,15 @@ function openB2BCounterpartyDrawer() {
     <input id="bc-bank" class="inp" style="width:100%;margin-bottom:10px" placeholder="Банк / р/с">
     <button class="btn btn-primary" style="width:100%" onclick="rpc('saveB2BCounterparty',STATE.uid,{name:document.getElementById('bc-name').value.trim(),inn:document.getElementById('bc-inn').value.trim(),address:document.getElementById('bc-addr').value.trim(),bank:document.getElementById('bc-bank').value.trim()}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();renderB2B(document.getElementById('main-content'));}})">✅ Сохранить</button>`);
 }
-function openB2BDocDrawer() {
+async function openB2BDocDrawer(prefillOpt) {
+  const pf = prefillOpt || {};
+  if (!window._b2bInit || !window._b2bInit.ok) {
+    openDrawer('<div style="padding:18px">⏳ Загружаем справочники B2B...</div>');
+    try {
+      const rInit = await rpc('getB2BDocsInitData', STATE.uid);
+      if (rInit && rInit.ok) window._b2bInit = rInit;
+    } catch (e) {}
+  }
   const init = window._b2bInit || {};
   const cps = init.counterparties || [];
   const our = (init.ourEntities && init.ourEntities.length) ? init.ourEntities : [{ code: 'OSOO', name: 'ОсОО Элтой Строй' }, { code: 'IP', name: 'ИП' }];
@@ -327,12 +335,12 @@ function openB2BDocDrawer() {
     <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Если нужного контрагента нет в списке — сначала нажмите <b>➕ Юрлицо</b>.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
       <label style="font-size:11.5px;font-weight:700">Форма оплаты<select id="bd-pay" class="inp" style="width:100%"><option>Безнал по р/с (ЕНД 2%)</option><option>Наличные</option><option>Перевод</option></select></label>
-      <label style="font-size:11.5px;font-weight:700">№ заказа (необяз.)<input id="bd-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
+      <label style="font-size:11.5px;font-weight:700">№ заказа (необяз.)<input id="bd-oid" class="inp" style="width:100%" placeholder="ЗК-26-..." value="${esc(pf.orderId || '')}"></label>
     </div>
-    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Позиция / наименование товара *<textarea id="bd-desc" class="inp" style="width:100%;height:56px" placeholder="Например: Бетономешалка 220л"></textarea></label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Позиция / наименование товара *<textarea id="bd-desc" class="inp" style="width:100%;height:56px" placeholder="Например: Бетономешалка 220л">${esc(pf.desc || '')}</textarea></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
-      <label style="font-size:11.5px;font-weight:700">Кол-во *<input id="bd-qty" class="inp" type="number" min="1" value="1" style="width:100%"></label>
-      <label style="font-size:11.5px;font-weight:700">Цена за шт (сом) *<input id="bd-amt" class="inp" type="number" min="0" style="width:100%" placeholder="0"></label>
+      <label style="font-size:11.5px;font-weight:700">Кол-во *<input id="bd-qty" class="inp" type="number" min="1" value="${Number(pf.qty) || 1}" style="width:100%"></label>
+      <label style="font-size:11.5px;font-weight:700">Цена за шт (сом) *<input id="bd-amt" class="inp" type="number" min="0" style="width:100%" placeholder="0" value="${pf.price ? Math.round(Number(pf.price)) : ''}"></label>
     </div>
     <label style="display:block;font-size:11.5px;margin-bottom:10px">Комментарий<input id="bd-cmt" class="inp" style="width:100%"></label>
     <button class="btn btn-green" style="width:100%" onclick="submitB2BDocUi()">✅ Сформировать PDF</button>`);
