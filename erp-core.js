@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=570'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=574'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -390,16 +390,26 @@ function toggleTableDensity() {
 }
 
 function autoSizeTableWraps() {
-  const wraps = document.querySelectorAll('#main-content .table-wrap');
-  wraps.forEach(w => {
-    if (w.dataset.userResized === '1' || w.dataset.fixedHeight === '1') return;
-    if (w.closest('details') || w.closest('#drawer-body')) return;
+  const wraps = Array.from(document.querySelectorAll('#main-content .table-wrap')).filter(w => {
+    if (w.dataset.userResized === '1' || w.dataset.fixedHeight === '1') return false;
+    if (w.closest('details') || w.closest('#drawer-body')) return false;
     const rect = w.getBoundingClientRect();
-    if (rect.width === 0 || rect.top <= 0) return;
-    if (w.style.maxHeight) w.style.maxHeight = '';
-    const avail = Math.floor(window.innerHeight - rect.top - 22);
-    w.style.height = Math.max(260, avail) + 'px';
+    return rect.width > 0 && rect.top > 0;
   });
+  if (!wraps.length) return;
+  if (wraps.length === 1) {
+    const w = wraps[0];
+    const rect = w.getBoundingClientRect();
+    if (w.style.maxHeight) w.style.maxHeight = '';
+    const avail = Math.floor(window.innerHeight - rect.top - 14);
+    w.style.height = Math.max(240, avail) + 'px';
+  } else {
+    const maxH = Math.max(200, Math.floor((window.innerHeight - 160) / Math.min(wraps.length, 2.2)));
+    wraps.forEach(w => {
+      if (w.style.height) w.style.height = '';
+      w.style.maxHeight = maxH + 'px';
+    });
+  }
 }
 
 // --- v5.6.0: 2 режима карточки документа (На весь экран / Плавающее окно) + сохранение позиции списка ---
