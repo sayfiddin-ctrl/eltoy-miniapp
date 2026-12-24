@@ -350,6 +350,31 @@ function openOrderShipDrawer(card) {
   const brs = ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
   const defBr = (card.branch && brs.includes(card.branch)) ? card.branch : (STATE.user && brs.includes(STATE.user.branch) ? STATE.user.branch : brs[0]);
   const debt = Number(card.debt || 0);
+  const items = (Array.isArray(card.items) && card.items.length)
+    ? card.items
+    : ((window._curOrderObj && window._curOrderObj.orderId === card.id && Array.isArray(window._curOrderObj.items)) ? window._curOrderObj.items : []);
+  window._curShipItems = items;
+  window._curShipFromOrder = Boolean(window._curOrderObj && window._curOrderObj.orderId === card.id);
+  const shortBr = (b) => String(b || '').replace('Бишкек — Склад №1', 'Бишкек').replace('Бишкек — Магазин №1', 'Маг №1').replace('Ош — Склад №2', 'Ош');
+  const itemsPickHtml = items.length
+    ? `<div class="card" style="background:#F0F9FF;border-color:#7DD3FC;padding:10px;margin-bottom:8px">
+        <b style="display:block;margin-bottom:6px">📦 Позиции к отгрузке (компоновка с разных складов)</b>
+        ${items.map((it, idx) => {
+          const ordQ = Number(it.orderedQty !== undefined ? it.orderedQty : it.qty) || 0;
+          const shpQ = Number(it.shippedQty) || 0;
+          const remQ = Math.max(0, Number(it.remainingQty !== undefined ? it.remainingQty : (ordQ - shpQ)) || 0);
+          const brTxt = Array.isArray(it.shippedBranches) && it.shippedBranches.length ? ` (${it.shippedBranches.map(shortBr).join(', ')})` : '';
+          const statusLine = remQ <= 0 && shpQ > 0
+            ? `<span style="color:#065F46;font-weight:700;font-size:11px">✅ Отгружено ${shpQ}/${ordQ}${esc(brTxt)}</span>`
+            : `<span style="color:#475569;font-size:11px">осталось: <b>${remQ}</b> из ${ordQ}${shpQ > 0 ? ` (уже ${shpQ}${esc(brTxt)})` : ''}</span>`;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #E0F2FE">
+            <div style="font-size:12px;flex:1"><b>${esc(it.product)}</b><br>${statusLine}</div>
+            <input id="sh-item-qty-${idx}" class="inp" type="number" min="0" max="${remQ}" value="${remQ}" ${remQ <= 0 ? 'disabled' : ''} style="width:68px;padding:4px 6px;text-align:center">
+          </div>`;
+        }).join('')}
+        <div style="font-size:10.5px;color:#475569;margin-top:4px">Поставьте <b>0</b> для товаров, которые едут с другого склада — заказ получит статус «Частично отгружен».</div>
+      </div>`
+    : '';
   const codHtml = debt > 0
     ? `<div class="card" style="background:#FFFBEB;border-color:#FCD34D;padding:10px;margin-bottom:8px">
         <b style="display:block;margin-bottom:6px">💵 Блок 2: Выкуп за товар (долг: ${fmt(debt)} сом)</b>
@@ -373,9 +398,10 @@ function openOrderShipDrawer(card) {
 
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>🚚 Отгрузка ${esc(card.id)}</h2><button class="btn" onclick="closeDrawer()">✕</button>
+      <h2>🚚 Отгрузка ${esc(card.id)}</h2><button class="btn" onclick="${window._curShipFromOrder ? `openOrderDrawer('${esc(card.id)}')` : 'closeDrawer()'}">${window._curShipFromOrder ? '← К заказу' : '✕'}</button>
     </div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Клиент: <b>${esc(card.client || '')}</b> • Долг: <b>${fmt(debt)} сом</b></div>
+    ${itemsPickHtml}
     <div class="card" style="background:#F8FAFC;padding:10px;margin-bottom:8px">
       <b style="display:block;margin-bottom:6px">🛣 Блок 1: Отправка и оплата дороги</b>
       <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Склад отгрузки *
@@ -404,6 +430,23 @@ function openOrderShipDrawer(card) {
 async function submitOrderShipFromErp(oid, debtVal) {
   const carrier = (document.getElementById('sh-drv').value || '').trim();
   if (!carrier) { alert('Укажите службу доставки / водителя.'); return; }
+  const curItems = Array.isArray(window._curShipItems) ? window._curShipItems : [];
+  let hasRem = false;
+  const shipItems = [];
+  for (let i = 0; i < curItems.length; i++) {
+    const it = curItems[i];
+    const ordQ = Number(it.orderedQty !== undefined ? it.orderedQty : it.qty) || 0;
+    const shpQ = Number(it.shippedQty) || 0;
+    const remQ = Math.max(0, Number(it.remainingQty !== undefined ? it.remainingQty : (ordQ - shpQ)) || 0);
+    if (remQ > 0) hasRem = true;
+    const el = document.getElementById('sh-item-qty-' + i);
+    const val = el ? Math.max(0, Number(el.value) || 0) : 0;
+    if (val > 0) shipItems.push({ product: it.product, qty: val });
+  }
+  if (hasRem && shipItems.length === 0) {
+    alert('Укажите количество хотя бы по 1 товару для отгрузки.');
+    return;
+  }
   const codSel = document.getElementById('sh-cod-mode');
   const codMode = codSel ? codSel.value : 'PAID_ZERO';
   const cashHolderMap = {
@@ -424,10 +467,17 @@ async function submitOrderShipFromErp(oid, debtVal) {
     codCollectedAmount: codMode === 'LOGIST_HAND' ? Math.max(0, Number(document.getElementById('sh-cod-amt')?.value || debtVal || 0)) : 0,
     cashHolder: cashHolderMap[codMode] || '',
     comment: (document.getElementById('sh-cmt').value || '').trim(),
+    shipItems: shipItems.length > 0 ? shipItems : undefined,
     inputMethod: 'Web ERP'
   });
   alert(r.message || (r.ok ? '✅ Отгружено' : 'Ошибка'));
-  if (r.ok) { invalidateErpCaches(['orders', 'stock', 'logistCod', 'anomalies']); closeDrawer(); refreshCurrentPage(); }
+  if (r.ok) {
+    const reopen = Boolean(window._curShipFromOrder);
+    invalidateErpCaches(['orders', 'stock', 'logistCod', 'anomalies']);
+    if (reopen) openOrderDrawer(oid);
+    else closeDrawer();
+    refreshCurrentPage();
+  }
 }
 
 // ============================================================================
@@ -579,7 +629,20 @@ async function openOrderDrawer(orderId) {
     ${o.msComment ? `<div style="font-size:12px;line-height:1.4;white-space:pre-wrap"><b>💬 Комментарий:</b> ${esc(o.msComment)}</div>` : ''}
     ${orderPhotos.length ? `<div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">${orderPhotos.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn" style="padding:3px 8px;font-size:11px;color:var(--blue);text-decoration:none">🧾 Фото чека ${orderPhotos.length > 1 ? (idx + 1) : ''}</a>`).join('')}</div>` : ''}
   </div>` : '';
-  const itemsCardHtml = `<div class="doc-card"><div class="doc-card-title">📦 Товары</div>${(o.items || []).map(i => `<div style="padding:2px 0;font-size:12px">${esc(i.product)} × <b>${i.qty}</b> = <b>${fmt(i.lineSum)} сом</b></div>`).join('') || '<div style="color:#94A3B8;font-size:12px">Позиции не указаны</div>'}</div>`;
+  const shortBrName = (b) => String(b || '').replace('Бишкек — Склад №1', 'Бишкек').replace('Бишкек — Магазин №1', 'Маг №1').replace('Ош — Склад №2', 'Ош');
+  const itemsCardHtml = `<div class="doc-card"><div class="doc-card-title">📦 Товары</div>${(o.items || []).map(i => {
+    const ordQ = Number(i.orderedQty !== undefined ? i.orderedQty : i.qty) || 0;
+    const shpQ = Number(i.shippedQty) || 0;
+    const remQ = Math.max(0, Number(i.remainingQty !== undefined ? i.remainingQty : (ordQ - shpQ)) || 0);
+    const brTxt = Array.isArray(i.shippedBranches) && i.shippedBranches.length ? ` (${i.shippedBranches.map(shortBrName).join(', ')})` : '';
+    let badge = '';
+    if (i.shippedQty !== undefined) {
+      if (remQ <= 0 && shpQ > 0) badge = ` <span class="st-pill st-paid" style="font-size:10px;padding:1px 5px">✅ ${shpQ}/${ordQ}${esc(brTxt)}</span>`;
+      else if (shpQ > 0 && remQ > 0) badge = ` <span class="st-pill st-prepay" style="font-size:10px;padding:1px 5px">🚚 ${shpQ}/${ordQ}${esc(brTxt)}</span>`;
+      else if (remQ > 0) badge = ` <span class="st-pill" style="font-size:10px;padding:1px 5px;background:#F1F5F9;color:#475569">⏳ 0/${ordQ}</span>`;
+    }
+    return `<div style="padding:2px 0;font-size:12px">${esc(i.product)} × <b>${i.qty}</b> = <b>${fmt(i.lineSum)} сом</b>${badge}</div>`;
+  }).join('') || '<div style="color:#94A3B8;font-size:12px">Позиции не указаны</div>'}</div>`;
   const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #F1F4F9;font-size:12px">
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
@@ -663,7 +726,7 @@ async function openOrderDrawer(orderId) {
     </div>
     <div class="doc-actions-bar">
       ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" style="padding:4px 9px;font-size:11.5px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
-      <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
+      <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">🚚 Отгрузить</button>
       ${canReturn ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
       ${!isAdm ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
       <span style="color:#CBD5E1;margin:0 2px">|</span>
