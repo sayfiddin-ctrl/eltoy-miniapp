@@ -29,7 +29,7 @@ async function renderTabel(main) {
       ${r.canManageAll ? `<select class="inp" onchange="STATE.tabelRegion=this.value;refreshCurrentPage()"><option value="ALL"${r.activeRegion==='ALL'?' selected':''}>Все регионы</option><option value="BISHKEK"${r.activeRegion==='BISHKEK'?' selected':''}>Бишкек</option><option value="OSH"${r.activeRegion==='OSH'?' selected':''}>Ош</option></select>` : ''}
       <button class="btn btn-green" onclick="quickSelfCheckinUi()">☀️ Я на работе</button>
       ${r.canManageRegion ? `<button class="btn btn-primary" onclick="openTabelEntryDrawer()">➕ Отметка</button><button class="btn" onclick="rpc('exportMonthlyTabelSheet',STATE.uid,'${esc(r.month)}','${esc(r.activeRegion)}').then(x=>alert(x.url?('✅ Таблица создана: '+x.url):(x.message||'Готово')))">📊 В Google Sheets</button>` : ''}
-      ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>` : ''}
+      ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button>` : ''}
     </div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
     <div class="table-wrap" style="max-height:48vh;margin-bottom:14px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:170px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
@@ -81,6 +81,80 @@ function openHireEmployeeDrawer() {
       <input id="he-rate" class="inp" type="number" value="4" placeholder="Ставка %">
     </div>
     <button class="btn btn-green" style="width:100%" onclick="rpc('hireEmployeeDirect',STATE.uid,{fio:document.getElementById('he-fio').value,phone:document.getElementById('he-ph').value,telegramId:document.getElementById('he-tid').value,rolePreset:document.getElementById('he-role').value,branch:document.getElementById('he-br').value,salary:+document.getElementById('he-sal').value||0,ratePct:+document.getElementById('he-rate').value||0}).then(x=>{alert(x.message||'Готово');if(x.ok){closeDrawer();refreshCurrentPage();}})">✅ Добавить в штат</button>`);
+}
+
+// --- v5.7.0: 📩 Приём сотрудника через отправку анкеты в мессенджер ---
+async function openSendHireInviteDrawer() {
+  openDrawer(`
+    <h2 style="margin-bottom:8px">📩 Отправить анкету сотруднику</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Новичок перейдёт по ссылке в <b>@eltoy_uchet_bot</b> — бот сам захватит его Telegram ID, выдаст анкету и пришлёт вам карточку с кнопкой <b>«✅ Принять в штат»</b>.</div>
+    <input id="hi-ph" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Телефон / WhatsApp (0555...)">
+    <input id="hi-fio" class="inp" style="width:100%;margin-bottom:6px" placeholder="ФИО (если известно)">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <select id="hi-role" class="inp"><option>Менеджер (ОП)</option><option>Касса</option><option>Склад</option><option>Логист</option><option>Сервис</option><option>Управляющий</option><option>СММ / Маркетолог (только Табель)</option></select>
+      <select id="hi-br" class="inp"><option>Бишкек — Магазин №1</option><option>Бишкек — Склад №1</option><option>Ош — Склад №2</option><option>Все</option></select>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
+      <input id="hi-sal" class="inp" type="number" value="0" placeholder="Оклад (сом)">
+      <input id="hi-rate" class="inp" type="number" value="4" placeholder="Ставка %">
+    </div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:10px" onclick="createHireInviteUi()">🔗 Сгенерировать ссылку</button>
+    <div id="hi-share-box"></div>
+    <div id="hi-list-box" style="margin-top:10px;font-size:12px;color:var(--muted)">⏳ Загрузка отправленных анкет...</div>
+  `);
+  loadHireInvitesListUi();
+}
+
+async function createHireInviteUi() {
+  const r = await rpc('createHireInviteV57', STATE.uid, {
+    phone: document.getElementById('hi-ph').value.trim(),
+    fio: document.getElementById('hi-fio').value.trim(),
+    rolePreset: document.getElementById('hi-role').value,
+    branch: document.getElementById('hi-br').value,
+    salary: Number(document.getElementById('hi-sal').value) || 0,
+    ratePct: Number(document.getElementById('hi-rate').value) || 0
+  });
+  if (!r || !r.ok) { alert((r && r.message) || 'Ошибка'); return; }
+  const box = document.getElementById('hi-share-box');
+  if (box) {
+    box.innerHTML = `<div class="card" style="background:#ECFDF5;border-color:#6EE7B7">
+      <div style="font-weight:800;margin-bottom:4px">✅ Ссылка готова (${esc(r.code)})</div>
+      <input class="inp" readonly value="${esc(r.deepLink)}" style="width:100%;margin-bottom:8px;font-size:12px">
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        <a class="btn btn-green" href="${esc(r.waUrl)}" target="_blank" style="text-decoration:none">WA WhatsApp</a>
+        <a class="btn btn-primary" href="${esc(r.tgUrl)}" target="_blank" style="text-decoration:none">TG Telegram</a>
+        <a class="btn" href="${esc(r.smsUrl)}" style="text-decoration:none">SMS</a>
+        <button class="btn" onclick="copyText('${esc(r.inviteText).replace(/'/g,"\\'")}', this)">📋 Копировать текст</button>
+      </div>
+    </div>`;
+  }
+  loadHireInvitesListUi();
+}
+
+async function loadHireInvitesListUi() {
+  const box = document.getElementById('hi-list-box');
+  if (!box) return;
+  const r = await rpc('getHireInvitesListV57', STATE.uid);
+  if (!r || !r.ok) { box.innerHTML = ''; return; }
+  const list = r.invites || [];
+  const stMap = { PENDING: '⏳ Ждёт перехода', CAPTURED: '📲 TG ID захвачен', HIRED: '✅ В штате', REJECTED: '❌ Отклонено' };
+  box.innerHTML = list.length ? `<div class="card"><b>Отправленные анкеты (${list.length})</b>
+    ${list.slice(0, 15).map(inv => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #F1F5F9">
+      <div><b>${esc(inv.fio || inv.tgFullName || inv.phone)}</b> • ${esc(inv.phone)} • <span style="font-size:11px">${stMap[inv.status] || esc(inv.status)}</span>
+        <div style="font-size:11px;color:var(--muted)">${esc(inv.rolePreset)} • ${esc(inv.branch)}${inv.telegramId ? ` • TG: <b>${esc(inv.telegramId)}</b>` : ''}</div>
+      </div>
+      ${(r.canApprove && inv.status === 'CAPTURED') ? `<div style="display:flex;gap:4px">
+        <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondHireInviteUi('${esc(inv.code)}','approve')">✅ Принять в штат</button>
+        <button class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondHireInviteUi('${esc(inv.code)}','reject')">❌</button>
+      </div>` : ''}
+    </div>`).join('')}
+  </div>` : '<div style="font-size:11.5px;color:var(--muted)">Приглашений пока нет.</div>';
+}
+
+async function respondHireInviteUi(code, action) {
+  const r = await rpc('respondHireInviteV57', STATE.uid, code, action);
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { loadHireInvitesListUi(); refreshCurrentPage(); }
 }
 
 // 2. ЗАРАБОТНАЯ ПЛАТА (ВЕДОМОСТЬ + МИНИ-ОТЧЁТ + «ВСЕ МОИ ПРОДАЖИ ЗА МЕСЯЦ»)
@@ -197,6 +271,7 @@ async function renderAudit(main) {
     ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
     ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Проверка входа по коду</button>
     <button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>
+    <button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button>
     <button class="btn" onclick="rpc('broadcastPhoneRequest',STATE.uid,{onlyMissing:true}).then(x=>alert('Отправлено: '+x.sent+'/'+x.total))">📱 Запросить телефоны в TG</button>
     <button class="btn" onclick="rpc('sendTabel10amSummary',STATE.uid,{dryRun:true}).then(x=>alert('Получателей: '+(x.recipients||[]).length))">⏰ Тест сводки 10:00</button>` : '<span class="badge" style="background:#FEF9C3">Режим просмотра</span>'}
   </div>
@@ -205,19 +280,48 @@ async function renderAudit(main) {
       <h3>👥 Штат и роли (${ros.employees.length})</h3>
       ${(ros.missingTgIds||[]).length ? `<span class="badge" style="background:#FEE2E2;color:#991B1B">Без Telegram ID: ${ros.missingTgIds.map(x=>esc(x.fio)).join(', ')}</span>` : ''}
     </div>
-    <div class="table-wrap" style="max-height:30vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Точка</th><th>Статус</th><th>Telegram ID</th><th>Телефон</th><th>Снабж.</th></tr></thead><tbody>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Точка</th><th>Статус</th><th>Telegram ID</th><th>Телефон</th><th>Снабж.</th></tr></thead><tbody>
       ${ros.employees.map(e=>`<tr style="${!e.hasTgId && e.status.toLowerCase()==='активен'?'background:#FEF2F2':''}"><td><b>${esc(e.fio)}</b></td><td>${esc(e.role)}</td><td>${esc(e.branch)}</td><td>${esc(e.status)}</td><td>${e.hasTgId?esc(e.telegramId):'<b style="color:#DC2626">Впишите ID</b>'}</td><td>${esc(e.phone)}</td><td>${e.isSupplier?('Да ('+esc(e.supplierRegions)+')'):'—'}</td></tr>`).join('')}
     </tbody></table></div>
   </div>` : ''}
   ${r.ok ? `
   <div class="card"><h3 style="margin-bottom:8px">Журнал событий системы (последние 60)</h3>
-    <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>ID</th><th>Время</th><th>Тип</th><th>Объект</th><th>Событие</th><th>Было</th><th>Стало</th><th>Автор</th></tr></thead><tbody>
-    ${(r.eventLog||[]).map(row=>`<tr>${row.slice(0,8).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Время</th><th>Событие</th><th>Объект</th><th>Было → Стало</th><th>Автор</th></tr></thead><tbody>
+    ${(r.eventLog||[]).map((row, i)=>{
+      const mod = ruJournalModule(row[2]);
+      const ev = ruJournalEvent(row[4]);
+      const obj = ruDocIdLabel(row[3]);
+      const diffTxt = [row[5], row[6]].filter(Boolean).join(' → ');
+      return `<tr class="clickable-row" onclick="openAuditRawEventDrawer(${i})">
+        <td style="white-space:nowrap;font-size:11.5px">${esc(row[1])}</td>
+        <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(mod)}</span> <span style="font-size:11.5px;font-weight:700">${esc(ev)}</span></td>
+        <td style="max-width:170px">${clampCellHtml(obj, 1)}</td>
+        <td style="max-width:300px;font-size:11.5px">${clampCellHtml(diffTxt, 2)}</td>
+        <td style="white-space:nowrap;font-size:11.5px">${esc(row[7])}</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>
   </div>
   <div class="card"><h3 style="margin-bottom:8px">Журнал ручных правок таблиц (Журнал_Аудит)</h3>
-    <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
     ${(r.auditLog||[]).map(row=>`<tr>${row.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   </div>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`;
+  window._auditRawEventsV56 = (r && r.eventLog) || [];
+}
+
+function openAuditRawEventDrawer(idx) {
+  const row = (window._auditRawEventsV56 || [])[idx];
+  if (!row) return;
+  openDrawer(`
+    <h2 style="margin-bottom:10px">${esc(ruJournalModule(row[2]))} · ${esc(ruJournalEvent(row[4]))}</h2>
+    <div class="card" style="font-size:12.5px;line-height:1.55">
+      <div><b>ID:</b> ${esc(row[0] || '—')}</div>
+      <div><b>Время:</b> ${esc(row[1] || '—')}</div>
+      <div><b>Объект:</b> ${esc(ruDocIdLabel(row[3] || '—'))}</div>
+      <div><b>Автор:</b> ${esc(row[7] || '—')}</div>
+    </div>
+    <div class="card"><b>Изменения:</b><div style="margin-top:6px;font-size:12px">${formatJournalDiffHtml(row[5], row[6])}</div></div>
+    ${row[8] ? `<div class="card"><b>Комментарий:</b><div style="margin-top:4px;white-space:pre-wrap">${esc(row[8])}</div></div>` : ''}
+  `);
 }
 
 async function runAudit4BooksUi() {
@@ -245,7 +349,7 @@ async function renderAnomaliesReview(main, forceReload = false) {
     <div class="toolbar">
       <h2 style="font-size:18px;margin-right:6px">⚠️ Пульт решений — Требуют разбора</h2>
       <span style="font-size:11.5px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
-      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('main-content'), true)">↻ Перепроверить</button>
+      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true)">↻ Перепроверить</button>
     </div>
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">Всего к разбору</div><div class="val">${c.total || 0}</div></div>
@@ -344,7 +448,7 @@ async function resolveAnomalyUi(anoId, action) {
   alert((r && r.message) || 'Готово');
   if (r && r.ok) {
     invalidateErpCaches(['anomalies', 'journal']);
-    renderAnomaliesReview(document.getElementById('main-content'), true);
+    renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true);
   }
 }
 
@@ -352,7 +456,7 @@ async function reopenDepFromAnoUi(reqIdVal) {
   if (!confirm('Вернуть отклонённую заявку ' + reqIdVal + ' в статус «Ждёт кассира»?')) return;
   const r = await rpc('reopenRejectedDepositRequest', STATE.uid, reqIdVal);
   alert((r && r.message) || 'Готово');
-  if (r && r.ok) { invalidateErpCaches(['anomalies', 'journal']); renderAnomaliesReview(document.getElementById('main-content'), true); }
+  if (r && r.ok) { invalidateErpCaches(['anomalies', 'journal']); renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true); }
 }
 
 // --- 📜 ОБЩИЙ ЖУРНАЛ (АУДИТ + ЛЕНТА ВСЕХ ОПЕРАЦИЙ) ---
@@ -406,43 +510,11 @@ async function renderUnifiedJournal(main, forceReload=false) {
 }
 
 function ruJournalModule(mod) {
-  const m = String(mod || '').trim().toUpperCase();
-  const map = {
-    ORDER: '📦 Заказ',
-    CASH: '💰 Касса',
-    STOCK: '🏭 Склад',
-    LOGISTICS: '🚚 Логистика',
-    CRM: '👥 CRM (клиенты)',
-    ANOMALY: '⚠️ Разбор',
-    WEB_AUTH: '🔐 Вход',
-    SYSTEM: '⚙️ Система',
-    TRANSFER: '🔁 Перемещение',
-    INVENTORY: '📋 Ревизия',
-    MONTH_CLOSE: '🔒 Закрытие месяца',
-    AUDIT: '🛡️ Аудит'
-  };
-  return map[m] || m || '—';
+  return (typeof ruEntityLabel === 'function') ? ruEntityLabel(mod) : String(mod || '—');
 }
 
 function ruJournalEvent(ev) {
-  const e = String(ev || '').trim().toUpperCase();
-  const map = {
-    ADMIN_EDIT: '✏️ Правка',
-    KANBAN_MOVE: '📋 Смена стадии',
-    STORNO: '🚫 Сторно',
-    WEB_OTP_LOGIN: '🔓 Вход по коду',
-    ANOMALY_RESOLVED: '✅ Разобрано',
-    ANOMALY_REOPEN: '↩️ Возврат в разбор',
-    CREATE: '➕ Создание',
-    APPROVE: '✅ Подтверждение',
-    REJECT: '❌ Отклонение',
-    TRANSFER_CREATE: '🚚 Отправка',
-    TRANSFER_RECEIVE: '📥 Приёмка',
-    TRANSFER_CANCEL: '🚫 Отмена перемещения',
-    INV_APPROVE: '📋 Утверждение ревизии',
-    MONTH_CLOSE: '🔒 Закрытие месяца'
-  };
-  return map[e] || String(ev || '—');
+  return (typeof ruEventLabel === 'function') ? ruEventLabel(ev) : String(ev || '—');
 }
 
 function parseLooseJsonEntries(raw) {
@@ -514,6 +586,80 @@ function formatJournalDiffHtml(oldVal, newVal) {
   return esc(oldStr);
 }
 
+function extractCashRowFromEventObj(e) {
+  if (!e || String(e.module || '').toUpperCase() !== 'CASH') return 0;
+  const m = String(e.object || '').match(/ROW-(\d+)/i);
+  return m ? Number(m[1]) : 0;
+}
+
+function openJournalEventDetailDrawer(idx) {
+  const e = (window._lastJournalExportRows || [])[idx];
+  if (!e) return;
+  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
+  const cashRow = extractCashRowFromEventObj(e);
+  openDrawer(`
+    <h2 style="margin-bottom:10px">${esc(ruJournalModule(e.module))} · ${esc(ruJournalEvent(e.event))}</h2>
+    <div class="card" style="font-size:12.5px;line-height:1.55">
+      <div><b>Дата и время:</b> ${esc(e.date || '—')}</div>
+      <div><b>Объект:</b> ${esc(ruDocIdLabel(e.object || '—'))}</div>
+      <div><b>Автор:</b> ${esc(e.actor || '—')}${e.role ? ` (${esc(e.role)})` : ''}</div>
+    </div>
+    <div class="card"><b>Изменения (Было → Стало):</b><div style="margin-top:6px;font-size:12px">${formatJournalDiffHtml(e.oldVal, e.newVal)}</div></div>
+    ${e.comment ? `<div class="card"><b>Комментарий:</b><div style="margin-top:4px;white-space:pre-wrap">${esc(e.comment)}</div></div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${e.orderId ? `<button class="btn btn-primary" onclick="openOrderDrawer('${esc(e.orderId)}')">📦 Открыть заказ ${esc(e.orderId)}</button>` : ''}
+      ${(canEditCash && cashRow) ? `<button class="btn btn-green" onclick="openCashEditDrawer(${cashRow})">✏️ Править строку Кассы ${cashRow}</button>` : ''}
+    </div>
+  `);
+}
+
+function openJournalFeedDetailDrawer(idx) {
+  const f = (window._lastJournalExportRows || [])[idx];
+  if (!f) return;
+  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
+  openDrawer(`
+    <h2 style="margin-bottom:10px">${esc(f.moduleLabel || ruJournalModule(f.module))} · ${esc(ruDocIdLabel(f.docId || '—'))}</h2>
+    <div class="card" style="font-size:12.5px;line-height:1.55">
+      <div><b>Дата и время:</b> ${esc(f.date || '—')}</div>
+      <div><b>Автор:</b> ${esc(f.actor || '—')}</div>
+      ${f.amount ? `<div><b>Сумма:</b> <b>${fmt(f.amount)} сом</b></div>` : ''}
+    </div>
+    <div class="card"><b>Детали операции:</b><div style="margin-top:6px;white-space:pre-wrap;font-size:12.5px">${esc(f.detail || '—')}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${f.orderId ? `<button class="btn btn-primary" onclick="openOrderDrawer('${esc(f.orderId)}')">📦 Открыть заказ ${esc(f.orderId)}</button>` : ''}
+      ${(canEditCash && f.cashRow) ? `<button class="btn btn-green" onclick="openCashEditDrawer(${Number(f.cashRow)})">✏️ Править Кассу (стр. ${Number(f.cashRow)})</button>` : ''}
+    </div>
+  `);
+}
+
+function onJournalAuditRowClick(idx) {
+  const e = (window._lastJournalExportRows || [])[idx];
+  if (!e) return;
+  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
+  if (e.orderId) { openOrderDrawer(e.orderId); return; }
+  const cashRow = extractCashRowFromEventObj(e);
+  if (canEditCash && cashRow) { openCashEditDrawer(cashRow); return; }
+  openJournalEventDetailDrawer(idx);
+}
+
+function onJournalFeedRowClick(idx) {
+  const f = (window._lastJournalExportRows || [])[idx];
+  if (!f) return;
+  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
+  if (f.orderId) { openOrderDrawer(f.orderId); return; }
+  if (canEditCash && f.cashRow) { openCashEditDrawer(Number(f.cashRow)); return; }
+  openJournalFeedDetailDrawer(idx);
+}
+
+function formatJournalDiffCompactText(oldVal, newVal) {
+  const oldStr = String(oldVal || '').trim();
+  const newStr = String(newVal || '').trim();
+  if (!oldStr && !newStr) return '—';
+  if (oldStr.startsWith('{')) return newStr || 'Изменён комментарий';
+  if (oldStr && newStr) return oldStr + ' → ' + newStr;
+  return newStr || oldStr;
+}
+
 function applyJournalFilterLocal() {
   const wrap = document.getElementById('jrn-wrap');
   const cntEl = document.getElementById('jrn-count');
@@ -523,7 +669,6 @@ function applyJournalFilterLocal() {
   const mod = STATE.journalMod || 'ALL';
   const actor = STATE.journalActor || 'ALL';
   const q = String(STATE.journalQ || '').trim().toLowerCase();
-  const canEditCash = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
   const days = Number(STATE.journalDays) || 7;
   const cutoffMs = Date.now() - days * 86400000;
 
@@ -535,48 +680,47 @@ function applyJournalFilterLocal() {
       if (q) {
         const modRu = ruJournalModule(e.module);
         const evRu = ruJournalEvent(e.event);
-        const hay = (String(e.id||'')+' '+String(e.module||'')+' '+modRu+' '+String(e.object||'')+' '+String(e.event||'')+' '+evRu+' '+String(e.oldVal||'')+' '+String(e.newVal||'')+' '+String(e.actor||'')+' '+String(e.comment||'')).toLowerCase();
+        const objRu = ruDocIdLabel(e.object);
+        const hay = (String(e.id||'')+' '+String(e.module||'')+' '+modRu+' '+String(e.object||'')+' '+objRu+' '+String(e.event||'')+' '+evRu+' '+String(e.oldVal||'')+' '+String(e.newVal||'')+' '+String(e.actor||'')+' '+String(e.comment||'')).toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
     });
     window._lastJournalExportRows = rows;
-    if (cntEl) cntEl.textContent = `Показано: ${rows.length}`;
-    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Модуль</th><th>Объект</th><th>Действие</th><th>Было → Стало</th><th>Автор</th><th>Комментарий</th><th>Переход</th></tr></thead><tbody>
-      ${rows.map(e => `<tr>
-        <td style="white-space:nowrap;font-size:11.5px">${esc(e.date)}</td>
-        <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(ruJournalModule(e.module))}</span></td>
-        <td><b>${esc(e.object)}</b></td>
-        <td style="font-size:11.5px;white-space:nowrap"><b>${esc(ruJournalEvent(e.event))}</b></td>
-        <td style="max-width:320px;font-size:11.5px">${formatJournalDiffHtml(e.oldVal, e.newVal)}</td>
-        <td style="white-space:nowrap;font-size:11.5px">${esc(e.actor)}${e.role ? `<br><span style="color:var(--muted)">${esc(e.role)}</span>` : ''}</td>
-        <td style="max-width:220px;font-size:11.5px">${esc(e.comment || '—')}</td>
-        <td style="white-space:nowrap">${e.orderId ? `<button class="btn" style="padding:3px 7px;font-size:11px" onclick="openOrderDrawer('${esc(e.orderId)}')">📦 Заказ</button>` : '—'}</td>
-      </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">Событий по фильтрам нет</td></tr>'}
+    if (cntEl) cntEl.textContent = `Показано: ${rows.length} • клик по строке открывает карточку`;
+    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Событие</th><th>Объект</th><th>Было → Стало</th><th>Автор</th><th>Комментарий</th></tr></thead><tbody>
+      ${rows.map((e, idx) => {
+        const diffCompact = formatJournalDiffCompactText(e.oldVal, e.newVal);
+        const fullTitle = [e.newVal || '', e.oldVal ? ('До: ' + e.oldVal) : ''].filter(Boolean).join('\n');
+        return `<tr class="clickable-row" onclick="onJournalAuditRowClick(${idx})" title="Клик — открыть карточку">
+          <td style="white-space:nowrap;font-size:11.5px">${esc(e.date)}</td>
+          <td style="white-space:nowrap"><span class="st-pill st-ship">${esc(ruJournalModule(e.module))}</span> <span style="font-size:11.5px;font-weight:700">· ${esc(ruJournalEvent(e.event))}</span></td>
+          <td style="max-width:170px"><b>${clampCellHtml(ruDocIdLabel(e.object), 1)}</b></td>
+          <td style="max-width:300px;font-size:11.5px"><div class="cell-clamp-2" title="${esc(fullTitle)}">${esc(diffCompact)}</div></td>
+          <td style="white-space:nowrap;font-size:11.5px">${esc(e.actor)}${e.role ? `<br><span style="color:var(--muted)">${esc(e.role)}</span>` : ''}</td>
+          <td style="max-width:220px;font-size:11.5px">${clampCellHtml(e.comment || '—', 2)}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Событий по фильтрам нет</td></tr>'}
     </tbody></table></div>`;
   } else {
     const rows = (r.feed || []).filter(f => {
       if (f.ts && f.ts < cutoffMs) return false;
       if (mod !== 'ALL' && f.module !== mod) return false;
       if (actor !== 'ALL' && f.actor !== actor) return false;
-      if (q && (String(f.moduleLabel||'')+' '+String(f.docId||'')+' '+String(f.actor||'')+' '+String(f.detail||'')+' '+String(f.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
+      if (q && (String(f.moduleLabel||'')+' '+String(f.docId||'')+' '+ruDocIdLabel(f.docId)+' '+String(f.actor||'')+' '+String(f.detail||'')+' '+String(f.orderId||'')).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
     window._lastJournalExportRows = rows;
-    if (cntEl) cntEl.textContent = `Показано: ${rows.length}`;
-    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Раздел</th><th>Документ</th><th>Автор</th><th>Операция и детали</th><th>Сумма</th><th>Переход</th></tr></thead><tbody>
-      ${rows.map(f => `<tr>
+    if (cntEl) cntEl.textContent = `Показано: ${rows.length} • клик по строке открывает карточку`;
+    wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Дата/время</th><th>Раздел</th><th>Документ</th><th>Автор</th><th>Операция и детали</th><th>Сумма</th></tr></thead><tbody>
+      ${rows.map((f, idx) => `<tr class="clickable-row" onclick="onJournalFeedRowClick(${idx})" title="Клик — открыть карточку">
         <td style="white-space:nowrap;font-size:11.5px">${esc(f.date)}</td>
-        <td style="white-space:nowrap">${esc(f.moduleLabel)}</td>
-        <td><b>${esc(f.docId)}</b></td>
+        <td style="white-space:nowrap">${esc(f.moduleLabel || ruJournalModule(f.module))}</td>
+        <td><b>${esc(ruDocIdLabel(f.docId))}</b></td>
         <td style="white-space:nowrap;font-size:11.5px">${esc(f.actor || '—')}</td>
-        <td style="max-width:380px;font-size:12px">${esc(f.detail)}</td>
+        <td style="max-width:360px;font-size:12px">${clampCellHtml(f.detail, 2)}</td>
         <td style="white-space:nowrap;font-weight:800">${f.amount ? fmt(f.amount) : '—'}</td>
-        <td style="white-space:nowrap">
-          ${f.orderId ? `<button class="btn" style="padding:3px 7px;font-size:11px" onclick="openOrderDrawer('${esc(f.orderId)}')">📦 Заказ</button>` : ''}
-          ${(canEditCash && f.cashRow) ? `<button class="btn btn-primary" style="padding:3px 7px;font-size:11px" onclick="openCashEditDrawer(${Number(f.cashRow)})">✏️ Касса</button>` : ''}
-        </td>
-      </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">Операций по фильтрам нет</td></tr>'}
+      </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Операций по фильтрам нет</td></tr>'}
     </tbody></table></div>`;
   }
 }
