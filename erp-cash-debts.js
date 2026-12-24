@@ -12,57 +12,78 @@ async function renderCash(main, append=false) {
     rpc('getMissingZReportDays', STATE.uid, 7),
     rpc('getPendingDepositRequests', STATE.uid).catch(() => ({ requests: [] }))
   ]);
-  const wHtml = (bals.wallets || []).map(w => `<div class="kpi"><div class="lbl">${esc(w.wallet)}</div><div class="val" style="font-size:16px;color:${w.balance<0?'var(--red)':'var(--green)'}">${fmt(w.balance)}</div></div>`).join('');
+  const wList = (bals.wallets || []);
+  const totalBal = wList.reduce((s, w) => s + (Number(w.balance) || 0), 0);
+  const zeroCount = wList.filter(w => Math.abs(Number(w.balance) || 0) < 0.01).length;
+  const hideZero = localStorage.getItem('ERP_CASH_HIDE_ZERO') === '1';
+  const collapseW = localStorage.getItem('ERP_CASH_COLLAPSE_W') === '1';
+  const wHtml = wList.map(w => {
+    const isZero = Math.abs(Number(w.balance) || 0) < 0.01;
+    const isAct = cf.wallet && cf.wallet === w.wallet;
+    const hideCls = (isZero && hideZero && !isAct) ? ' hidden' : '';
+    return `<div class="wallet-pill${isZero ? ' zero-wal' : ''}${isAct ? ' active-wal' : ''}${hideCls}" data-wallet="${esc(w.wallet)}" title="Клик — фильтр по кошельку «${esc(w.wallet)}» (${fmt(w.balance)} сом)" onclick="toggleCashWalletFilter('${esc(w.wallet).replace(/'/g, "\\'")}')"><div class="w-name">${esc(w.wallet)}</div><div class="w-val" style="color:${w.balance < 0 ? 'var(--red)' : (isZero ? 'var(--muted)' : 'var(--green)')}">${fmt(w.balance)}</div></div>`;
+  }).join('');
   const depList = (pendDep && (pendDep.requests || pendDep.items)) || [];
-  const initWallets = (window._cashWalletsCache && window._cashWalletsCache.length) ? window._cashWalletsCache : (bals.wallets || []).map(w => w.wallet);
+  const initWallets = (window._cashWalletsCache && window._cashWalletsCache.length) ? window._cashWalletsCache : wList.map(w => w.wallet);
+  const missDays = (missZ.missingDays || []);
+  const firstMiss = missDays[0] || {};
 
   main.innerHTML = `
     <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">💰 Касса и банки (ДДС)</h2>
+      <h2>💰 Касса и банки (ДДС)</h2>
       <button class="btn btn-green" onclick="openCashInputDrawer('Приход')">➕ Приход</button>
       <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
       <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
       <button class="btn" onclick="openSubreportDrawer()">💼 Подотчёт</button>
       <button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>
       <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
-      <button class="btn" onclick="renderCash(document.getElementById('main-content'),false)">↻ Обновить</button>
+      <button class="btn" onclick="renderCash(document.getElementById('main-content'),false)">↻</button>
+      <span class="stat-pill" style="margin-left:auto"><span class="lbl">Итого:</span><span class="val" style="color:${totalBal<0?'var(--red)':'var(--green)'}">${fmt(totalBal)} с</span></span>
+      ${zeroCount ? `<button type="button" class="chip${hideZero ? ' active' : ''}" id="cash-hide-zero-btn" onclick="toggleCashHideZero()">👁 Скрыть 0 (${zeroCount})</button>` : ''}
+      <button type="button" class="chip" id="cash-toggle-w-btn" onclick="toggleCashWalletsCollapse()">${collapseW ? '▾ Кошельки' : '▴ Кошельки'}</button>
     </div>
-    ${depList.length ? `<div class="card" style="background:#FFFBEB;border-color:#F59E0B">
-      <b>💳 Заявки на подтверждение задатка / оплаты (ПД-*): ${depList.length}</b>
-      ${depList.map(d => {
+    ${depList.length ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#F59E0B">
+      <div style="font-weight:700;margin-bottom:2px">💳 Заявки на подтверждение задатка / оплаты (ПД-*): ${depList.length}</div>
+      <div style="${depList.length > 3 ? 'max-height:110px;overflow-y:auto;' : ''}">${depList.map(d => {
         const recUrl = d.receiptUrl || d.photoUrl || '';
         const who = d.requesterFio || d.manager || '';
-        return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #FDE68A">
+        return `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;font-size:11.5px;border-top:1px solid #FDE68A">
           <div>
-            <b>${esc(d.id)}</b> • заказ <a href="#" onclick="event.preventDefault();openOrderDrawer('${esc(d.orderId)}')" style="color:var(--blue);font-weight:700">${esc(d.orderId)}</a> (${esc(d.clientName || '')}) • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)}${who ? ` (${esc(who)})` : ''}
-            ${recUrl ? `<a href="${esc(recUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:6px">🧾 Фото чека</a>` : '<span style="color:#B45309;margin-left:6px;font-size:11.5px">(без фото чека)</span>'}
+            <b>${esc(d.id)}</b> • <a href="#" onclick="event.preventDefault();openOrderDrawer('${esc(d.orderId)}')" style="color:var(--blue);font-weight:700">${esc(d.orderId)}</a> (${esc(d.clientName || '')}) • <b>${fmt(d.amount)} с</b> → ${esc(d.wallet)}${who ? ` (${esc(who)})` : ''}
+            ${recUrl ? `<a href="${esc(recUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Чек</a>` : '<span style="color:#B45309;margin-left:4px;font-size:11px">(без фото)</span>'}
           </div>
           <div style="display:flex;gap:4px">
-            <button type="button" class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','approve')">✅ Подтвердить → в Кассу</button>
-            <button type="button" class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositUi('${esc(d.id)}','reject')">❌ Не поступило</button>
+            <button type="button" class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="respondDepositUi('${esc(d.id)}','approve')">✅ Подтвердить</button>
+            <button type="button" class="btn btn-danger" style="padding:2px 7px;font-size:11px" onclick="respondDepositUi('${esc(d.id)}','reject')">❌ Нет</button>
           </div>
         </div>`;
-      }).join('')}
+      }).join('')}</div>
     </div>` : ''}
-    <div class="kpi-grid">${wHtml}</div>
-    ${(pDebts.debts||[]).length?`<div class="card" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Долги сотрудников (личные счета, срок — тот же день):</b>
-      ${pDebts.debts.map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #FECACA">
-        <span>• ${esc(d.fio)}: <b>${fmt(d.balance)} сом</b> (${esc((d.orders||[]).join(', '))}) ${d.overdue?'⚠️ ПРОСРОЧЕН':''}</span>
-        <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="settlePersonalDebtUi('${esc(d.fio).replace(/'/g,"\\'")}',${Math.round(d.balance)})">✅ Погасить</button>
+    <div id="cash-wallets-grid" class="wallet-strip${collapseW ? ' hidden' : ''}">${wHtml}</div>
+    ${(pDebts.debts||[]).length?`<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Личные счета сотр. (срок — тот же день):</b>
+      ${pDebts.debts.map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:11.5px;border-top:1px solid #FECACA">
+        <span>• ${esc(d.fio)}: <b>${fmt(d.balance)} с</b> (${esc((d.orders||[]).join(', '))}) ${d.overdue?'⚠️ ПРОСРОЧЕН':''}</span>
+        <button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="settlePersonalDebtUi('${esc(d.fio).replace(/'/g,"\\'")}',${Math.round(d.balance)})">✅ Погасить</button>
       </div>`).join('')}</div>`:''}
-    ${(missZ.missingDays||[]).length?`<div class="card" style="background:#FEF9C3"><b>⚠️ Пропущенные Z-отчёты:</b> ${missZ.missingDays.map(d=>`${d.dateIso} (${(d.wallets||[]).join(', ')})`).join(' • ')} <button class="btn" style="margin-left:8px;padding:3px 8px" onclick="openZReportDrawer('${esc((missZ.missingDays[0]||{}).dateIso||'')}')">Закрыть</button></div>`:''}
+    ${missDays.length ? `<details class="alert-bar" style="background:#FEF9C3;border-color:#FCD34D">
+      <summary>
+        <span>⚠️ <b>Пропущенные Z-отчёты:</b> ${missDays.length} дн. (последний: ${esc(firstMiss.dateIso || '')} — ${(firstMiss.wallets||[]).length} кош.) <span style="font-weight:400;color:#854D0E;margin-left:4px">▸ подробнее</span></span>
+        <button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="event.preventDefault();event.stopPropagation();openZReportDrawer('${esc(firstMiss.dateIso||'')}')">Закрыть Z-отчёт</button>
+      </summary>
+      <div style="font-size:11.5px;margin-top:5px;padding-top:5px;border-top:1px solid #FDE047;line-height:1.4">${missDays.map(d=>`<div>• <b>${esc(d.dateIso)}</b>: ${esc((d.wallets||[]).join(', '))}</div>`).join('')}</div>
+    </details>` : ''}
     <div class="toolbar">
       <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:200px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
+        <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:190px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
         <button type="button" class="btn btn-primary" onclick="applyCashFilterErp()">🔍 Найти</button>
       </div>
       <select id="cf-wal" class="inp" onchange="applyCashFilterErp()"><option value="">Все кошельки</option>${initWallets.map(w=>`<option value="${esc(w)}"${w===cf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select>
       <select id="cf-type" class="inp" onchange="applyCashFilterErp()"><option value="">Все типы</option><option value="Приход"${cf.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${cf.type==='Расход'?' selected':''}>Расход</option><option value="СТОП"${cf.type==='СТОП'?' selected':''}>СТОП</option></select>
       <input id="cf-from" class="inp" type="date" value="${esc(cf.dateFrom)}" onchange="applyCashFilterErp()">
       <input id="cf-to" class="inp" type="date" value="${esc(cf.dateTo)}" onchange="applyCashFilterErp()">
-      <span id="cash-j-count" style="font-size:11.5px;color:var(--muted)">⏳ Загрузка...</span>
+      <span id="cash-j-count" style="font-size:11px;color:var(--muted)">⏳ Загрузка...</span>
     </div>
-    <div id="cash-j-wrap"><div style="padding:20px;text-align:center;color:var(--muted)">⏳ Загрузка журнала кассы...</div></div>`;
+    <div id="cash-j-wrap"><div style="padding:16px;text-align:center;color:var(--muted)">⏳ Загрузка журнала кассы...</div></div>`;
   await loadCashJournalOnly(false);
 }
 
@@ -105,12 +126,51 @@ async function settlePersonalDebtUi(fio, amt) {
   if (r.ok) refreshCurrentPage();
 }
 
+function syncCashWalletPills() {
+  const curWal = STATE.cashFilter.wallet || '';
+  const hideZero = localStorage.getItem('ERP_CASH_HIDE_ZERO') === '1';
+  document.querySelectorAll('#cash-wallets-grid .wallet-pill').forEach(el => {
+    const w = el.dataset.wallet || '';
+    const isAct = Boolean(curWal && w === curWal);
+    el.classList.toggle('active-wal', isAct);
+    el.classList.toggle('hidden', el.classList.contains('zero-wal') && hideZero && !isAct);
+  });
+}
+
+function toggleCashWalletFilter(walletName) {
+  const sel = document.getElementById('cf-wal');
+  const next = (STATE.cashFilter.wallet === walletName) ? '' : walletName;
+  if (sel) sel.value = next;
+  STATE.cashFilter.wallet = next;
+  applyCashFilterErp();
+}
+
+function toggleCashHideZero() {
+  const next = localStorage.getItem('ERP_CASH_HIDE_ZERO') === '1' ? '0' : '1';
+  try { localStorage.setItem('ERP_CASH_HIDE_ZERO', next); } catch (e) {}
+  const btn = document.getElementById('cash-hide-zero-btn');
+  if (btn) btn.classList.toggle('active', next === '1');
+  syncCashWalletPills();
+  requestAnimationFrame(autoSizeTableWraps);
+}
+
+function toggleCashWalletsCollapse() {
+  const grid = document.getElementById('cash-wallets-grid');
+  const next = localStorage.getItem('ERP_CASH_COLLAPSE_W') === '1' ? '0' : '1';
+  try { localStorage.setItem('ERP_CASH_COLLAPSE_W', next); } catch (e) {}
+  if (grid) grid.classList.toggle('hidden', next === '1');
+  const btn = document.getElementById('cash-toggle-w-btn');
+  if (btn) btn.textContent = next === '1' ? '▾ Кошельки' : '▴ Кошельки';
+  requestAnimationFrame(autoSizeTableWraps);
+}
+
 function applyCashFilterErp() {
   STATE.cashFilter.q = document.getElementById('cf-q').value;
   STATE.cashFilter.wallet = document.getElementById('cf-wal').value;
   STATE.cashFilter.type = document.getElementById('cf-type').value;
   STATE.cashFilter.dateFrom = document.getElementById('cf-from').value;
   STATE.cashFilter.dateTo = document.getElementById('cf-to').value;
+  syncCashWalletPills();
   loadCashJournalOnly(false);
 }
 
@@ -140,10 +200,7 @@ async function openCashInputDrawer(mode, prefill) {
     : [...suppliers.map(s => `<option value="${esc(s)}">Поставщик</option>`), ...emps.map(e => `<option value="${esc(e.fio || e)}">Сотрудник</option>`)].join('');
 
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>${mode === 'Приход' ? '➕ Приход в Кассу' : mode === 'Расход' ? '➖ Расход из Кассы' : '🔁 Перевод между кошельками'}</h2>
-      <button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">${mode === 'Приход' ? '➕ Приход в Кассу' : mode === 'Расход' ? '➖ Расход из Кассы' : '🔁 Перевод между кошельками'}</h2>
     <datalist id="cash-cp-dl">${dlOpts}</datalist>
     ${mode === 'Перевод' ? `
       <label style="display:block;margin-bottom:8px;font-weight:700">Откуда<select id="ci-wfrom" class="inp" style="width:100%">${ownWallets.map(w => `<option${w===pf.walletFrom?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
@@ -292,9 +349,7 @@ async function openSubreportDrawer() {
   const emps = (r && r.holders) || (r && r.employees) || [];
   const arts = (STATE.dicts && STATE.dicts.expenseArticles) || ['Хоз. расходы и офис', 'Логистика и доставка', 'ГСМ и Авто', 'Реклама и маркетинг', 'Прочие расходы'];
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>💼 Списание подотчёта</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">💼 Списание подотчёта</h2>
     <div class="card" style="max-height:180px;overflow-y:auto"><b>На руках у сотрудников:</b><br>
       ${emps.map(e => `• ${esc(e.fio || e.employee)}: <b>${fmt(e.balance)} сом</b>`).join('<br>') || 'Нет активных подотчётных остатков'}
     </div>
@@ -326,9 +381,7 @@ async function openZReportDrawer(dateIsoOpt) {
   window._zExpectedMap = {};
   wallets.forEach(w => { window._zExpectedMap[w.wallet] = Number(w.balance) || 0; });
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>🧾 Z-отчёт (Закрытие смены)</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">🧾 Z-отчёт (Закрытие смены)</h2>
     <label style="display:block;margin-bottom:10px;font-weight:700">Дата закрытия<input id="zr-date" class="inp" type="date" style="width:100%" value="${esc(dIso)}" onchange="openZReportDrawer(this.value)"></label>
     <label style="display:block;margin-bottom:8px;font-weight:700">Кошелёк<select id="zr-wal" class="inp" style="width:100%">${wallets.map(w => `<option value="${esc(w.wallet)}">${esc(w.wallet)} (учёт: ${fmt(w.balance)} с)</option>`).join('')}</select></label>
     <label style="display:block;margin-bottom:8px;font-weight:700">Факт в кассе (сом)<input id="zr-fact" class="inp" type="number" step="any" style="width:100%"></label>
@@ -359,7 +412,7 @@ async function openCashEditDrawer(row, rowDataOpt) {
     openDrawer(`<div style="padding:20px">⏳ Загружаем проводку Кассы стр. ${row}...</div>`);
     const resp = await rpc('getCashEntryByRowV55', STATE.uid, row);
     if (!resp || !resp.ok || !resp.item) {
-      openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>⚠️ Ошибка</h2><button class="btn" onclick="closeDrawer()">✕</button></div><div class="card">${esc((resp && resp.message) || ('Не удалось загрузить строку Кассы ' + row))}</div>`);
+      openDrawer(`<h2 style="margin-bottom:8px">⚠️ Ошибка</h2><div class="card">${esc((resp && resp.message) || ('Не удалось загрузить строку Кассы ' + row))}</div>`);
       return;
     }
     it = resp.item;
@@ -367,7 +420,7 @@ async function openCashEditDrawer(row, rowDataOpt) {
   const baseWalletsRaw = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
   const baseWallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(baseWalletsRaw, it.wallet) : baseWalletsRaw;
   const wallets = (it.wallet && !baseWallets.includes(it.wallet)) ? [it.wallet, ...baseWallets] : baseWallets;
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:12px"><h2>✏️ Правка проводки Кассы (стр. ${row})</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">✏️ Правка проводки Кассы (стр. ${row})</h2>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
       <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
@@ -412,13 +465,14 @@ async function stornoCashErp(row) {
 // --- ДЕБИТОРСКАЯ ЗАДОЛЖЕННОСТЬ (2 ВКЛАДКИ + 0-МС ПОИСК) ---
 async function renderOldDebts(main, forceReload=false) {
   if (forceReload) invalidateErpCaches(['debts']);
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📜 Долги клиентов (Дебиторка)</h2>
+  main.innerHTML = `<div class="toolbar"><h2>📜 Долги клиентов (Дебиторка)</h2>
     <button class="chip ${STATE.debtsTab==='old'?'active':''}" data-dtab="old" onclick="STATE.debtsTab='old';renderOldDebts(document.getElementById('main-content'),false)">📜 Старые долги (КРЗ-*)</button>
     <button class="chip ${STATE.debtsTab==='orders'?'active':''}" data-dtab="orders" onclick="STATE.debtsTab='orders';renderOldDebts(document.getElementById('main-content'),false)">📋 Текущие долги заказов</button>
-    <input id="debt-q" class="inp" value="${esc(STATE.debtsSearch || '')}" placeholder="Быстрый поиск клиента, заказа..." style="width:210px" oninput="STATE.debtsSearch=this.value;applyDebtsFilterLocal()">
-    <button class="btn" onclick="renderOldDebts(document.getElementById('main-content'),true)">↻ Обновить</button>
+    <input id="debt-q" class="inp" value="${esc(STATE.debtsSearch || '')}" placeholder="Быстрый поиск клиента, заказа..." style="width:195px" oninput="STATE.debtsSearch=this.value;applyDebtsFilterLocal()">
+    <button class="btn" onclick="renderOldDebts(document.getElementById('main-content'),true)">↻</button>
+    <span id="debts-sum-badge" style="margin-left:auto;font-size:11.5px;color:var(--muted)"></span>
   </div>
-  <div id="debts-wrap"><div style="padding:20px;text-align:center;color:var(--muted)">⏳ Загрузка...</div></div>`;
+  <div id="debts-wrap"><div style="padding:16px;text-align:center;color:var(--muted)">⏳ Загрузка...</div></div>`;
 
   if (STATE.debtsTab === 'old') {
     if (!window._oldDebtsCache) {
@@ -441,19 +495,24 @@ function applyDebtsFilterLocal() {
   const wrap = document.getElementById('debts-wrap');
   if (!wrap) return;
   const q = String(STATE.debtsSearch || '').trim().toLowerCase();
+  const sumBadge = document.getElementById('debts-sum-badge');
   if (STATE.debtsTab === 'old') {
     const rows = (window._oldDebtsCache || []).filter(d => !q || (String(d.num||'')+' '+String(d.name||'')+' '+String(d.branch||'')+' '+String(d.responsible||'')).toLowerCase().indexOf(q) !== -1);
+    const totalDebt = rows.reduce((s, d) => s + (Number(d.remaining) || 0), 0);
+    if (sumBadge) sumBadge.innerHTML = `Показано: <b>${rows.length}</b> • Итого долг: <b style="color:var(--red)">${fmt(Math.round(totalDebt))} сом</b>`;
     wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>№</th><th>Контрагент</th><th>Категория</th><th>Точка</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th><th>Ответственный</th><th>Оплата</th></tr></thead><tbody>
       ${rows.map(d=>`<tr><td>${d.num}</td><td><b>${esc(d.name)}</b></td><td>${esc(d.category)}</td><td>${esc(d.branch)}</td><td>${fmt(d.sum)}</td><td>${fmt(d.paid)}</td><td style="color:var(--red);font-weight:800">${fmt(d.remaining)}</td><td>${esc(d.responsible)}</td>
-        <td><button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Возврат долга клиента',counterparty:'${esc(d.name).replace(/'/g,"\\'")}',amount:${Math.round(d.remaining||0)}})">💵 Принять оплату</button></td></tr>`).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px">Долгов не найдено</td></tr>'}</tbody></table></div>`;
+        <td><button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="openCashInputDrawer('Приход',{article:'Возврат долга клиента',counterparty:'${esc(d.name).replace(/'/g,"\\'")}',amount:${Math.round(d.remaining||0)}})">💵 Принять</button></td></tr>`).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px">Долгов не найдено</td></tr>'}</tbody></table></div>`;
   } else {
     const debtors = (window._orderDebtsCache || []).filter(o => !q || (String(o.id||'')+' '+String(o.client||'')+' '+String(o.phone||'')+' '+String(o.manager||'')).toLowerCase().indexOf(q) !== -1);
+    const totalDebt = debtors.reduce((s, o) => s + parseMoneyNum(o.debt), 0);
+    if (sumBadge) sumBadge.innerHTML = `Показано: <b>${debtors.length}</b> • Итого долг: <b style="color:var(--red)">${fmt(Math.round(totalDebt))} сом</b>`;
     wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Клиент / Связь</th><th>Менеджер</th><th>Сумма</th><th>Оплачено</th><th>Долг</th><th>Статус</th><th>Оплата</th></tr></thead><tbody>
       ${debtors.map(o => {
         const dNum = Math.round(parseMoneyNum(o.debt));
         return `<tr onclick="openOrderDrawer('${esc(o.id)}')" style="cursor:pointer"><td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td>${esc(o.manager)}</td><td>${esc(o.sum)}</td><td>${esc(o.paid)}</td><td style="color:var(--red);font-weight:800">${fmt(dNum)}</td><td>${statusPill(o.status)}</td>
-          <td><button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(o.id)}',amount:${dNum}})">💵 Принять оплату</button></td></tr>`;
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px">Долгов по заказам не найдено</td></tr>'}</tbody></table></div>`;
+          <td><button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="event.stopPropagation();openCashInputDrawer('Приход',{article:'Оплата заказа',counterparty:'${esc(o.id)}',amount:${dNum}})">💵 Принять</button></td></tr>`;
+      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px">Долгов по заказам не найдено</td></tr>'}</tbody></table></div>`;
   }
 }
 
@@ -465,10 +524,11 @@ async function renderSuppliers(main, forceReload=false) {
     window._suppliersCache = r.rows || [];
   }
   window._lastAlasaRows = window._suppliersCache.map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">📒 Аласа бересе (Кредиторка)</h2>
-    <input id="sup-q" class="inp" value="${esc(STATE.suppliersSearch || '')}" placeholder="Поиск поставщика..." style="width:200px" oninput="STATE.suppliersSearch=this.value;applySuppliersFilterLocal()">
-    <button class="btn" onclick="renderSuppliers(document.getElementById('main-content'),true)">↻ Обновить</button>
-    <button class="btn" onclick="exportCsv('alasa.csv',['Поставщик','Нач $','Нач сом','Приход $','Приход сом','Начислено','Оплачено','Долг сом','Статус'],window._lastAlasaRows)">⬇️ CSV</button></div>
+  main.innerHTML = `<div class="toolbar"><h2>📒 Аласа бересе (Кредиторка)</h2>
+    <input id="sup-q" class="inp" value="${esc(STATE.suppliersSearch || '')}" placeholder="Поиск поставщика..." style="width:190px" oninput="STATE.suppliersSearch=this.value;applySuppliersFilterLocal()">
+    <button class="btn" onclick="renderSuppliers(document.getElementById('main-content'),true)">↻</button>
+    <button class="btn" onclick="exportCsv('alasa.csv',['Поставщик','Нач $','Нач сом','Приход $','Приход сом','Начислено','Оплачено','Долг сом','Статус'],window._lastAlasaRows)">⬇️ CSV</button>
+    <span id="sup-sum-badge" style="margin-left:auto;font-size:11.5px;color:var(--muted)"></span></div>
     <div id="sup-wrap"></div>`;
   applySuppliersFilterLocal();
 }
@@ -478,6 +538,9 @@ function applySuppliersFilterLocal() {
   if (!wrap) return;
   const q = String(STATE.suppliersSearch || '').trim().toLowerCase();
   const rows = (window._suppliersCache || []).filter(x => !q || String(x.supplier || '').toLowerCase().indexOf(q) !== -1);
+  const totalDebt = rows.reduce((s, x) => s + (Number(x.debtKgs) || 0), 0);
+  const supBadge = document.getElementById('sup-sum-badge');
+  if (supBadge) supBadge.innerHTML = `Показано: <b>${rows.length}</b> • Итого долг: <b style="color:${totalDebt>0?'var(--red)':'var(--green)'}">${fmt(Math.round(totalDebt))} сом</b>`;
   wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${rows.map(x=>{
       const sEsc = esc(x.supplier).replace(/'/g,"\\'");
@@ -496,9 +559,7 @@ async function openSupplierHistoryDrawer(supName) {
   if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`); return; }
   const b = r.balance || {};
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>📜 ${esc(supName)}</h2><button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">📜 ${esc(supName)}</h2>
     <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
       <div class="kpi"><div class="lbl">Начислено</div><div class="val" style="font-size:15px">${fmt(b.accrued||0)}</div></div>
       <div class="kpi"><div class="lbl">Оплачено</div><div class="val" style="font-size:15px;color:var(--green)">${fmt(b.paid||0)}</div></div>
