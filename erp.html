@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <title>Элтой Строй — Рабочий кабинет v5.7.4</title>
+  <title>Элтой Строй — Рабочий кабинет v5.7.5</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -165,6 +165,37 @@
     .doc-card-title { font-weight: 800; font-size: 11.5px; margin-bottom: 4px; color: #1E293B; }
     .doc-edit-card { background: #FFFBEB; border-color: #F59E0B; }
     .doc-edit-card .inp, .doc-edit-card select, .doc-edit-card textarea { padding: 3px 6px; font-size: 11.5px; }
+    .ms-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 8px; margin-bottom: 7px; background: #F8FAFC; border: 1px solid var(--border); border-radius: 7px; }
+    .ms-dd { position: relative; display: inline-block; }
+    .ms-dd-menu { position: absolute; top: calc(100% + 3px); left: 0; min-width: 215px; background: #fff; border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 8px 24px rgba(9,23,57,.16); z-index: 40; padding: 4px; display: none; }
+    .ms-dd.open .ms-dd-menu { display: block; }
+    .ms-dd-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: none; background: transparent; padding: 6px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; }
+    .ms-dd-item:hover { background: #EFF6FF; color: var(--blue); }
+    .ms-dd-sep { height: 1px; background: #E2E8F0; margin: 3px 4px; }
+    .ms-tabs { display: flex; gap: 2px; border-bottom: 1.5px solid var(--border); margin-bottom: 8px; }
+    .ms-tab { padding: 5px 12px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; background: transparent; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; margin-bottom: -1.5px; }
+    .ms-tab:hover { color: var(--text); }
+    .ms-tab.active { background: #fff; color: var(--blue); border-color: var(--border); border-bottom-color: #fff; }
+    .ms-tree { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
+    .ms-tree-group { position: relative; margin-left: 18px; padding-left: 14px; border-left: 2px solid #CBD5E1; display: flex; flex-direction: column; gap: 6px; }
+    .ms-tree-group-title { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
+    .ms-tree-nodes { display: flex; flex-wrap: wrap; gap: 7px; }
+    .ms-node { position: relative; background: #fff; border: 1.5px solid #CBD5E1; border-radius: 7px; overflow: hidden; min-width: 195px; max-width: 265px; box-shadow: 0 1px 3px rgba(9,23,57,.06); transition: border-color .12s, transform .08s; }
+    .ms-node.clickable { cursor: pointer; }
+    .ms-node.clickable:hover { border-color: var(--blue); transform: translateY(-1px); }
+    .ms-node.ms-root { background: #1E293B; border-color: #0F172A; color: #fff; max-width: 300px; }
+    .ms-node-body { padding: 7px 9px; font-size: 11.5px; line-height: 1.3; }
+    .ms-node-type { font-size: 10.5px; font-weight: 800; opacity: .88; }
+    .ms-node-id { font-weight: 800; font-size: 12.5px; margin-top: 1px; }
+    .ms-node-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .ms-node.ms-root .ms-node-meta { color: #CBD5E1; }
+    .ms-node-sum { font-weight: 800; font-size: 12px; margin-top: 3px; }
+    .ms-node-bar { padding: 2px 9px; font-size: 10px; font-weight: 800; text-align: center; color: #fff; background: #64748B; }
+    .ms-bar-green { background: #0D8A56; }
+    .ms-bar-orange { background: #D97706; }
+    .ms-bar-blue { background: #036CE5; }
+    .ms-bar-red { background: #DC2626; }
+    .ms-tree-group::before { content: ''; position: absolute; left: -2px; top: 10px; width: 12px; border-top: 2px solid #CBD5E1; }
     .drawer-bg.drawer-mode-float .doc-grid { grid-template-columns: 1fr; }
     @media (max-width: 960px) { .doc-grid { grid-template-columns: 1fr; } }
     @media (max-width: 900px) { .drawer-bg.drawer-mode-full { left: 0; padding: 6px; } }
@@ -178,7 +209,7 @@
 
 <div id="auth-screen" class="auth-box hidden">
   <div style="font-size:38px;margin-bottom:8px">⚡</div>
-  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.7.4</h2>
+  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.7.5</h2>
   <p id="auth-msg" style="color:#5F6D79;margin-bottom:14px;line-height:1.45;font-size:13px">
     Введите свой <b>телефон</b> (0555...) или <b>Telegram ID</b> — мы отправим одноразовый код в <b>@eltoy_uchet_bot</b>. После входа браузер запомнит вас на <b>30 дней</b>.
   </p>
@@ -199,7 +230,7 @@
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.7.4</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.7.5</div>
     <div class="search-box">
       <input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
       <button type="button" class="btn" style="padding:5px 11px;font-size:12px;background:#fff;color:var(--ms-topbar);border:none;font-weight:700;white-space:nowrap" onclick="openGlobalSearch(document.getElementById('global-search').value)">🔍 Найти</button>
@@ -248,13 +279,13 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=574"></script>
-<script src="erp-dash.js?v=574"></script>
-<script src="erp-reports.js?v=574"></script>
-<script src="erp-orders-crm.js?v=574"></script>
-<script src="erp-cash-debts.js?v=574"></script>
-<script src="erp-stock.js?v=574"></script>
-<script src="erp-ops.js?v=574"></script>
-<script src="erp-hr.js?v=574"></script>
+<script src="erp-core.js?v=575"></script>
+<script src="erp-dash.js?v=575"></script>
+<script src="erp-reports.js?v=575"></script>
+<script src="erp-orders-crm.js?v=575"></script>
+<script src="erp-cash-debts.js?v=575"></script>
+<script src="erp-stock.js?v=575"></script>
+<script src="erp-ops.js?v=575"></script>
+<script src="erp-hr.js?v=575"></script>
 </body>
 </html>
