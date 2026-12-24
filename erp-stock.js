@@ -127,6 +127,8 @@ async function renderStock(main, appendJournal=false) {
       <button class="chip ${br==='osh'?'active':''}" data-sbr="osh" onclick="setStockBranchLocal('osh')">🏔 Ош</button>
       <button class="chip ${STATE.stockOnlyMinus?'active':''}" id="stk-chip-minus" onclick="STATE.stockOnlyMinus=!STATE.stockOnlyMinus;this.classList.toggle('active',STATE.stockOnlyMinus);applyStockBalancesLocal()">📉 Минусы (${sm.minusCount})</button>
       <button class="chip ${STATE.stockOnlyLow?'active':''}" id="stk-chip-low" onclick="STATE.stockOnlyLow=!STATE.stockOnlyLow;this.classList.toggle('active',STATE.stockOnlyLow);applyStockBalancesLocal()">⚠️ Ниже мин. (${sm.lowStockCount})</button>
+      <button class="btn" onclick="fillPurchaseCartDeficits()">⚡ Закинуть все дефициты</button>
+      <button class="btn btn-primary" id="stk-cart-btn" onclick="openPurchaseCartDrawer()">🛒 Корзина закупа (${getPurchaseCartTotalItems()})</button>
       <div style="display:inline-flex;gap:4px;align-items:center">
         <input id="stk-bal-q" class="inp" value="${esc(STATE.stockSearch)}" placeholder="Поиск по названию, коду, штрихкоду..." style="width:230px" onkeydown="if(event.key==='Enter'){STATE.stockSearch=this.value;applyStockBalancesLocal()}">
         <button type="button" class="btn btn-primary" onclick="STATE.stockSearch=document.getElementById('stk-bal-q').value;applyStockBalancesLocal()">🔍 Найти</button>
@@ -183,16 +185,201 @@ function applyStockBalancesLocal() {
     ${thSort('Ош', 'osh', st, 'toggleStockSort')}
     ${thSort('Итого', 'total', st, 'toggleStockSort')}
     ${thSort('Себест.', 'avgCost', st, 'toggleStockSort')}
-    <th>Мин / Макс</th><th>Статус</th><th>Печать</th>
+    <th>Мин / Макс</th><th>Статус</th><th>Закуп</th><th>Печать</th>
   </tr></thead><tbody>
-    ${sorted.slice(0, 350).map(it => `<tr style="${it.isMinus?'background:#FEF2F2':''}">
+    ${sorted.slice(0, 350).map(it => {
+      const cartQty = getPurchaseCartItemQty(it.name);
+      const safeNm = esc(it.name).replace(/'/g, '');
+      const cartCell = cartQty > 0
+        ? `<div style="display:inline-flex;align-items:center;gap:3px"><button class="cbtn" onclick="addToPurchaseCart('${safeNm}',-1)">−</button><b>${cartQty}</b><button class="cbtn" onclick="addToPurchaseCart('${safeNm}',1)">+</button></div>`
+        : `<button class="cbtn" onclick="addToPurchaseCart('${safeNm}',1)">🛒 В закуп</button>`;
+      return `<tr style="${it.isMinus?'background:#FEF2F2':''}">
       <td><b>${esc(it.name)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(it.category || '')} ${it.supplier ? '• '+esc(it.supplier) : ''}</div></td>
       <td style="font-size:11px">${esc(it.code)}<br>${esc(it.ean)}</td>
       <td>${it.mag}</td><td>${it.rear}</td><td>${it.osh}</td><td><b>${it.total}</b></td>
       <td>${fmt(it.avgCost)}</td><td style="white-space:nowrap">${fmt(it.min)} / ${fmt(it.max)}</td>
       <td><span style="font-size:11px">${esc(it.status)}</span></td>
-      <td><button class="cbtn" onclick="printLabel('${esc(it.name).replace(/'/g,'')}')">🖨 QR</button></td>
-    </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено</td></tr>'}</tbody></table></div>`;
+      <td style="white-space:nowrap">${cartCell}</td>
+      <td><button class="cbtn" onclick="printLabel('${safeNm}')">🖨 QR</button></td>
+    </tr>`;
+    }).join('') || '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено</td></tr>'}</tbody></table></div>`;
+}
+
+// --- v5.7.0: 🛒 Корзина закупа на Складе ---
+const PURCHASE_CART_KEY = 'ELTOY_PURCHASE_CART_V1';
+
+function loadPurchaseCart() {
+  try {
+    const raw = localStorage.getItem(PURCHASE_CART_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  } catch (e) { return {}; }
+}
+
+function savePurchaseCart(cart) {
+  try { localStorage.setItem(PURCHASE_CART_KEY, JSON.stringify(cart || {})); } catch (e) {}
+  const btn = document.getElementById('stk-cart-btn');
+  if (btn) btn.textContent = `🛒 Корзина закупа (${getPurchaseCartTotalItems()})`;
+}
+
+function getPurchaseCartTotalItems() {
+  return Object.keys(loadPurchaseCart()).length;
+}
+
+function getPurchaseCartItemQty(name) {
+  const c = loadPurchaseCart();
+  return (c[name] && Number(c[name].qty)) || 0;
+}
+
+function addToPurchaseCart(name, delta) {
+  const ov = window._stockOvCache;
+  const it = (ov && ov.items || []).find(x => x.name === name || x.name.replace(/'/g, '') === name);
+  const key = it ? it.name : name;
+  const cart = loadPurchaseCart();
+  const cur = cart[key] || {
+    product: key,
+    qty: 0,
+    supplier: (it && it.supplier) || 'Без поставщика',
+    estPrice: (it && Number(it.avgCost)) || 0
+  };
+  const nextQty = Math.max(0, (Number(cur.qty) || 0) + Number(delta || 1));
+  if (nextQty <= 0) delete cart[key];
+  else {
+    cur.qty = nextQty;
+    cart[key] = cur;
+  }
+  savePurchaseCart(cart);
+  if (document.getElementById('stk-bal-wrap')) applyStockBalancesLocal();
+}
+
+function fillPurchaseCartDeficits() {
+  const ov = window._stockOvCache;
+  if (!ov || !Array.isArray(ov.items)) { alert('Сначала дождитесь загрузки остатков.'); return; }
+  const br = STATE.stockBranch || 'ALL';
+  const cart = loadPurchaseCart();
+  let added = 0;
+  ov.items.forEach(it => {
+    const qtyBr = br === 'mag' ? it.mag : br === 'rear' ? it.rear : br === 'osh' ? it.osh : it.total;
+    const minStk = Math.max(1, Number(it.minStock) || 2);
+    if (it.isMinus || it.isLow || qtyBr <= 0) {
+      const need = Math.max(1, Math.ceil(minStk - Math.min(qtyBr, minStk) + (qtyBr < 0 ? 0 : 1)));
+      if (!cart[it.name]) {
+        cart[it.name] = {
+          product: it.name,
+          qty: need,
+          supplier: it.supplier || 'Без поставщика',
+          estPrice: Number(it.avgCost) || 0
+        };
+        added++;
+      }
+    }
+  });
+  savePurchaseCart(cart);
+  applyStockBalancesLocal();
+  alert(`⚡ В корзину добавлено дефицитных позиций: ${added}. Всего в корзине: ${Object.keys(cart).length}.`);
+}
+
+function openPurchaseCartDrawer() {
+  const cart = loadPurchaseCart();
+  const entries = Object.values(cart).filter(x => x && x.qty > 0);
+  const ov = window._stockOvCache || { items: [], usdRate: STATE.usdRate || 87.45 };
+  const usdRate = Number(ov.usdRate) || 87.45;
+  const itemByName = {};
+  (ov.items || []).forEach(x => { itemByName[x.name] = x; });
+
+  if (!entries.length) {
+    openDrawer(`<h2 style="margin-bottom:10px">🛒 Корзина закупа</h2><div class="card">Корзина пуста. Нажмите <b>«🛒 В закуп»</b> на товаре или <b>«⚡ Закинуть все дефициты»</b>.</div>`);
+    return;
+  }
+
+  const groups = {};
+  let grandTotal = 0;
+  entries.forEach(e => {
+    const sup = e.supplier || 'Без поставщика';
+    if (!groups[sup]) groups[sup] = [];
+    groups[sup].push(e);
+    grandTotal += (Number(e.qty) || 0) * (Number(e.estPrice) || 0);
+  });
+
+  const groupsHtml = Object.keys(groups).map(sup => {
+    const g = groups[sup];
+    const gSum = Math.round(g.reduce((s, x) => s + (Number(x.qty)||0)*(Number(x.estPrice)||0), 0));
+    const safeSup = esc(sup).replace(/'/g, "\\'");
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <b>🏭 ${esc(sup)} (${g.length} поз., ~${fmt(gSum)} сом / $${(gSum/usdRate).toFixed(0)})</b>
+        <div style="display:flex;gap:4px">
+          <button class="cbtn" onclick="copyPurchaseCartTextUi('${safeSup}')">📋 WA/TG текст</button>
+          <button class="cbtn" onclick="movePurchaseCartToReceiptUi('${safeSup}')">📥 В Приёмку</button>
+        </div>
+      </div>
+      ${g.map(x => {
+        const meta = itemByName[x.product] || {};
+        const showTransferHint = (Number(meta.rear) > 0) && (STATE.stockBranch === 'mag' || STATE.stockBranch === 'osh' || Number(meta.mag) <= 0 || Number(meta.osh) <= 0);
+        const safeP = esc(x.product).replace(/'/g, "\\'");
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #F1F5F9;font-size:12px">
+          <div style="flex:1">
+            <b>${esc(x.product)}</b>
+            ${showTransferHint ? `<div style="font-size:10.5px;color:#0369A1">💡 Есть на Складе №1 (${meta.rear} шт.) — лучше перемещение <button class="cbtn" style="font-size:10px" onclick="openStockDocDrawer()">🔁 Переместить</button></div>` : ''}
+          </div>
+          <div style="display:inline-flex;align-items:center;gap:4px">
+            <button class="cbtn" onclick="addToPurchaseCart('${safeP}',-1);openPurchaseCartDrawer()">−</button>
+            <b>${x.qty} шт.</b>
+            <button class="cbtn" onclick="addToPurchaseCart('${safeP}',1);openPurchaseCartDrawer()">+</button>
+            <span style="min-width:68px;text-align:right;font-weight:700">${fmt(Math.round(x.qty * (x.estPrice || 0)))} с</span>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }).join('');
+
+  openDrawer(`
+    <h2 style="margin-bottom:8px">🛒 Корзина закупа (${entries.length} поз.)</h2>
+    <div class="card" style="background:#EFF6FF;border-color:#93C5FD;font-size:12.5px">
+      Ориентировочный бюджет: <b>${fmt(Math.round(grandTotal))} сом</b> (~<b>$${(grandTotal / usdRate).toFixed(0)}</b> по курсу ${usdRate}) • Поставщиков: <b>${Object.keys(groups).length}</b>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <select id="pc-br" class="inp"><option>Бишкек — Склад №1</option><option>Бишкек — Магазин №1</option><option>Ош — Склад №2</option></select>
+      <select id="pc-urg" class="inp"><option value="Обычная">Обычная (4 ч)</option><option value="Срочная">Срочная (1 ч)</option></select>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+      <button class="btn btn-green" onclick="submitPurchaseCartToSuppliersUi()">📤 Отправить заявку снабженцу</button>
+      <button class="btn" onclick="copyPurchaseCartTextUi('')">📋 Скопировать всё для WA/TG</button>
+      <button class="btn" onclick="movePurchaseCartToReceiptUi('')">📥 Перенести всё в Приёмку</button>
+      <button class="btn btn-danger" onclick="if(confirm('Очистить корзину?')){savePurchaseCart({});closeDrawer();applyStockBalancesLocal();}">🗑 Очистить</button>
+    </div>
+    ${groupsHtml}
+  `);
+}
+
+async function submitPurchaseCartToSuppliersUi() {
+  const items = Object.values(loadPurchaseCart()).filter(x => x && x.qty > 0);
+  if (!items.length) return;
+  const r = await rpc('createPurchaseRequestsFromCartV57', STATE.uid, {
+    clientReqId: reqId('cart'),
+    items,
+    branch: document.getElementById('pc-br')?.value || 'Бишкек — Склад №1',
+    urgency: document.getElementById('pc-urg')?.value || 'Обычная'
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { savePurchaseCart({}); closeDrawer(); applyStockBalancesLocal(); }
+}
+
+function copyPurchaseCartTextUi(supplierOpt) {
+  const items = Object.values(loadPurchaseCart()).filter(x => x && x.qty > 0 && (!supplierOpt || (x.supplier || 'Без поставщика') === supplierOpt));
+  if (!items.length) return;
+  const header = supplierOpt ? (`Заказ поставщику «${supplierOpt}» (Элтой Строй):`) : 'Список к закупу (Элтой Строй):';
+  const txt = [header, ...items.map((x, i) => `${i + 1}. ${x.product} — ${x.qty} шт.`)].join('\n');
+  navigator.clipboard.writeText(txt).then(() => alert('✅ Список скопирован для WhatsApp / Telegram!')).catch(() => prompt('Скопируйте список:', txt));
+}
+
+function movePurchaseCartToReceiptUi(supplierOpt) {
+  const items = Object.values(loadPurchaseCart()).filter(x => x && x.qty > 0 && (!supplierOpt || (x.supplier || 'Без поставщика') === supplierOpt));
+  if (!items.length) return;
+  STATE.receiptItems = items.map(x => ({ product: x.product, qty: x.qty, price: x.estPrice || 0, salePrice: 0 }));
+  window._rcSupPrefill = supplierOpt || (items[0].supplier && items[0].supplier !== 'Без поставщика' ? items[0].supplier : '');
+  window._rcRate = (window._stockOvCache && window._stockOvCache.usdRate) || STATE.usdRate || 87.45;
+  renderReceiptDrawer();
 }
 
 async function loadStockJournalOnly(append = false) {
@@ -219,7 +406,7 @@ async function loadStockJournalOnly(append = false) {
   const canEdit = Boolean(r.canAdminEdit);
   if (cntEl) cntEl.textContent = `Показано ${STATE.stockJournalItems.length} из ${r.total}`;
   wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
-    ${STATE.stockJournalItems.map(x=>`<tr style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${esc(x.product)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap">${!x.isStop?`<button class="cbtn" onclick="openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
+    ${STATE.stockJournalItems.map(x=>`<tr class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop)?`onclick="openStockEditDrawer(${x.row})"`:''}><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${clampCellHtml(x.product, 2)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${!x.isStop?`<button class="cbtn" onclick="event.stopPropagation();openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
     </tbody></table></div>
     ${r.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadStockJournalOnly(true)">Показать ещё 60</button></div>`:''}`;
 }
@@ -469,9 +656,12 @@ function openStockEditDrawer(row) {
     <label style="display:block;margin-bottom:6px">Поставщик<input id="se-sup" class="inp" style="width:100%" value="${esc(it.supplier)}"></label>
     <label style="display:block;margin-bottom:6px">Статус оплаты<input id="se-pay" class="inp" style="width:100%" value="${esc(it.payStatus)}"></label>
     <label style="display:block;margin-bottom:10px">Причина правки<input id="se-reason" class="inp" style="width:100%"></label>
-    <button class="btn btn-primary" style="width:100%" onclick="saveStockEditErp(${row})">💾 Сохранить</button>`);
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" style="flex:1" onclick="saveStockEditErp(${row}, true)">💾 Сохранить и закрыть</button>
+      <button class="btn" style="flex:1" onclick="saveStockEditErp(${row}, false)">💾 Сохранить</button>
+    </div>`);
 }
-async function saveStockEditErp(row) {
+async function saveStockEditErp(row, closeAfter = true) {
   const r = await rpc('adminEditStockEntry', STATE.uid, {
     row, product: document.getElementById('se-prod').value, branch: document.getElementById('se-br').value,
     opType: document.getElementById('se-op').value, qty: document.getElementById('se-qty').value,
@@ -479,7 +669,12 @@ async function saveStockEditErp(row) {
     rate: document.getElementById('se-rate').value, supplier: document.getElementById('se-sup').value,
     payStatus: document.getElementById('se-pay').value, reason: document.getElementById('se-reason').value
   });
-  alert(r.message || 'Готово'); if (r.ok) { window._stockOvCache = null; closeDrawer(); renderStock(document.getElementById('main-content'), false); }
+  alert(r.message || 'Готово');
+  if (r.ok) {
+    window._stockOvCache = null;
+    renderStock(document.getElementById('main-content'), false);
+    if (closeAfter) closeDrawer();
+  }
 }
 async function stornoStockErp(row) {
   const reason = prompt('Укажите причину сторно документа Склада стр. ' + row + ':');
