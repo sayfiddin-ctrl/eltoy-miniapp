@@ -25,13 +25,13 @@ async function renderDashboard(main) {
   const dayBanner = `
     <div class="day-banner ${dp.isProfitable ? 'profit' : 'loss'}">
       <div>
-        <div style="font-size:17px;font-weight:900">
+        <div style="font-size:14.5px;font-weight:900">
           ${dp.isProfitable ? '🟢' : '🔴'} День ${dp.isProfitable ? 'прибыльный' : 'убыточный'}: ${dp.dayNetProfit >= 0 ? '+' : ''}${fmt(dp.dayNetProfit)} сом
         </div>
-        <div style="font-size:12px;margin-top:3px;opacity:.9">
-          Выручка дня: <b>${fmt(dp.dayRevenue)} сом</b> (${dp.dayOrders || 0} зак.) •
-          Валовая прибыль: <b>${fmt(dp.dayGrossProfit)} сом</b> ${dp.dayMarginEstimated ? `(оценка ${dp.marginPctUsed}%)` : '(факт по позициям)'} −
-          Дневная доля пост. расходов: <b>${fmt(dp.dayFixedShare)} сом</b>
+        <div style="font-size:11.5px;margin-top:2px;opacity:.9">
+          Выручка: <b>${fmt(dp.dayRevenue)} с</b> (${dp.dayOrders || 0} зак.) •
+          Валовая прибыль: <b>${fmt(dp.dayGrossProfit)} с</b> ${dp.dayMarginEstimated ? `(оценка ${dp.marginPctUsed}%)` : '(факт)'} −
+          Пост. расходы/день: <b>${fmt(dp.dayFixedShare)} с</b>
         </div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -51,8 +51,8 @@ async function renderDashboard(main) {
   if ((rf.crmOverdue || 0) > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('crm')">📞 Просроч. перезвоны: ${rf.crmOverdue}</span>`);
   if ((rf.opMissing || []).length > 0) flags.push(`<span class="flag-chip warn" onclick="goSec('tabel')">📝 Не сдали ОП: ${rf.opMissing.length}</span>`);
   const flagsHtml = flags.length
-    ? `<div class="card" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="margin-right:4px">🚩 Красные флаги:</b>${flags.join('')}<button class="btn" style="margin-left:auto;padding:4px 10px;font-size:11.5px;border-color:#F59E0B;color:#92400E;background:#FFFBEB" onclick="goSec('anomalies')">⚠️ Требуют разбора →</button></div>`
-    : `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="flag-chip ok">✅ Критических флагов нет</span><button class="btn" style="padding:4px 10px;font-size:11.5px" onclick="goSec('anomalies')">⚠️ Открыть «Требуют разбора»</button></div>`;
+    ? `<div class="alert-bar" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><b style="margin-right:2px">🚩 Флаги:</b>${flags.join('')}<button class="btn" style="margin-left:auto;padding:2px 8px;font-size:11px;border-color:#F59E0B;color:#92400E;background:#FFFBEB" onclick="goSec('anomalies')">⚠️ Требуют разбора →</button></div>`
+    : `<div class="alert-bar" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><span class="flag-chip ok">✅ Критических флагов нет</span><button class="btn" style="padding:2px 8px;font-size:11px" onclick="goSec('anomalies')">⚠️ Открыть «Требуют разбора»</button></div>`;
 
   // 3) Юнит-экономика и цели месяца
   const unitHtml = `
@@ -150,9 +150,10 @@ async function renderDashboard(main) {
     <tr><td>${i + 1}</td><td><b>${esc(m.manager)}</b></td><td>${m.orders}</td><td><b>${fmt(m.revenue)}</b></td><td style="color:var(--green)">${fmt(m.paid)}</td></tr>`).join('');
   const expBars = renderMiniBars((b.expenseBreakdown || []).map(x => ({ label: x.article, val: x.sum, color: '#64748B' })));
 
+  const inHub = Boolean(main && main.id === 'reports-tab-body');
   main.innerHTML = `
-    <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">⚡ Главная (ОПиУ) — ${esc(b.todayDisplay)}</h2>
+    <div class="toolbar" style="margin-bottom:5px">
+      ${inHub ? `<span style="font-size:13px;font-weight:800">ОПиУ — ${esc(b.todayDisplay)}</span>` : `<h2>⚡ Главная (ОПиУ) — ${esc(b.todayDisplay)}</h2>`}
       <span class="badge" style="background:#E4F1FB;color:#036CE5">${esc(b.scope?.label || '')}</span>
       ${(b.closedMonths || []).length ? `<span class="badge" style="background:#E2E8F0;color:#334155">Закрытые периоды: ${esc(b.closedMonths.join(', '))}</span>` : ''}
       ${isSupAdm ? `<button class="btn" style="margin-left:auto" onclick="setupPnlFromUi()">🔄 Обновить лист ОПиУ</button>` : ''}
@@ -197,7 +198,7 @@ function renderMiniBars(rows) {
 
 function renderDailyRevenueSvg(series, planPerDay) {
   if (!series || !series.length) return '<div style="color:#94A3B8;padding:12px">Нет заказов за месяц</div>';
-  const W = 760, H = 200, topPad = 24, botPad = 24, sidePad = 24;
+  const W = 760, H = 165, topPad = 20, botPad = 22, sidePad = 24;
   const plotH = H - topPad - botPad;
   const maxVal = Math.max(1, planPerDay * 1.1, ...series.map(d => d.revenue));
   const barW = Math.max(8, Math.floor((W - sidePad * 2) / series.length) - 4);
@@ -217,7 +218,7 @@ function renderDailyRevenueSvg(series, planPerDay) {
       <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" font-size="9.5" text-anchor="middle" fill="#64748B">${d.day}</text>`;
   }).join('');
 
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:230px;display:block">
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:175px;display:block">
     <line x1="${sidePad}" y1="${H - botPad}" x2="${W - sidePad}" y2="${H - botPad}" stroke="#CBD5E1"/>
     ${planPerDay > 0 ? `<line x1="${sidePad}" y1="${planY}" x2="${W - sidePad}" y2="${planY}" stroke="#DB5202" stroke-dasharray="5,4" stroke-width="1.5"/>` : ''}
     ${bars}
@@ -234,12 +235,9 @@ async function setupPnlFromUi() {
 function openTargetsDrawer() {
   const t = (window._lastDashBundle && window._lastDashBundle.targets) || {};
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-      <h2>🎯 Цели и нормативы месяца</h2>
-      <button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Синхронизируются с <b>Мастер-таблица → ОПиУ!G5:G10</b> и <b>Показатели_МС!B4</b>.</p>
-    <div style="display:grid;gap:8px">
+    <h2 style="margin-bottom:6px">🎯 Цели и нормативы месяца</h2>
+    <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Синхронизируются с <b>Мастер-таблица → ОПиУ!G5:G10</b> и <b>Показатели_МС!B4</b>.</p>
+    <div style="display:grid;gap:6px">
       <label style="font-size:12px;font-weight:700">План выручки за месяц (сом)<input id="tg-rev" class="inp" type="number" style="width:100%;margin-top:3px" value="${Math.round(t.planRevenue || 15000000)}"></label>
       <label style="font-size:12px;font-weight:700">Целевой средний чек (сом)<input id="tg-chk" class="inp" type="number" style="width:100%;margin-top:3px" value="${Math.round(t.targetAvgCheck || 32000)}"></label>
       <label style="font-size:12px;font-weight:700">Норма постоянных расходов / мес (сом)<input id="tg-fix" class="inp" type="number" style="width:100%;margin-top:3px" value="${Math.round(t.fixedExpensesMonth || 1200000)}"></label>
@@ -270,10 +268,7 @@ async function openMonthCloseDrawer() {
   if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`); return; }
   const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <h2>🔒 Закрытие месяца (${esc(r.month)})</h2>
-      <button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
+    <h2 style="margin-bottom:8px">🔒 Закрытие месяца (${esc(r.month)})</h2>
     <div class="card" style="background:#FFFBEB;border-color:#FCD34D">
       <b>Предпросмотр перехода ${esc(r.month)} → ${esc(r.nextMonth)}</b><br>
       Сотрудников в ведомости: <b>${r.employeesCount}</b> • Перенос остатка долга ЗП: <b>${fmt(r.totalPayoutCarry)} сом</b><br>
