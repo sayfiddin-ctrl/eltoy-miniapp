@@ -232,7 +232,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
     </tr></thead><tbody>
     ${sorted.map(o => `<tr onclick="openOrderDrawer('${esc(o.id)}')" style="cursor:pointer">
       <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.branch)}</td><td>${esc(o.manager)}</td>
-      <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td style="max-width:240px">${esc(o.product)}</td>
+      <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td style="max-width:240px">${clampCellHtml(o.product, 2)}</td>
       <td style="white-space:nowrap;font-weight:700">${esc(o.sum)}</td><td style="white-space:nowrap">${esc(o.paid)}</td><td style="white-space:nowrap;color:#E50347">${esc(o.debt)}</td>
       <td>${statusPill(o.status)}</td><td><span style="font-size:11px">${esc(o.input)}</span></td>
     </tr>`).join('') || `<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено.${q ? ' Попробуйте кнопку «Искать по всей базе».' : ''}</td></tr>`}</tbody></table></div>`;
@@ -613,17 +613,20 @@ async function openOrderDrawer(orderId) {
         <label style="font-size:11px">Сумма<input id="ao-sum" class="inp" type="number" style="width:100%" value="${Math.round(o.sum||0)}"></label>
         <label style="font-size:11px">Комиссия банка<input id="ao-fee" class="inp" type="number" style="width:100%" value="${Math.round(o.bankFee||0)}"></label>
         <label style="font-size:11px">Статус<select id="ao-st" class="inp" style="width:100%">${statuses.map(s=>`<option${s===o.status?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
-        <label style="font-size:11px">Тип оплаты<select id="ao-pt" class="inp" style="width:100%">${payTypes.map(s=>`<option${s===o.payType?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+        <label style="font-size:11px">Тип оплаты<select id="ao-pt" class="inp" style="width:100%" onchange="onAdminOrderPayTypeChange()">${payTypes.map(s=>`<option${s===o.payType?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
         <label style="font-size:11px">Клиент<input id="ao-cli" class="inp" style="width:100%" value="${esc(o.client||'')}"></label>
         <label style="font-size:11px">Телефон<input id="ao-ph" class="inp" style="width:100%" value="${esc(o.phone||'')}"></label>
       </div>
       <label style="font-size:11px;display:block;margin-top:6px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
       <label style="font-size:11px;display:block;margin-top:6px">💬 Комментарий к заказу<textarea id="ao-comment" class="inp" rows="2" style="width:100%;font-family:inherit">${esc(o.msComment||'')}</textarea></label>
       <label style="font-size:11px;display:block;margin-top:6px">📷 Прикрепить фото чека / оплаты<input id="ao-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+      <div style="margin-top:4px"><button type="button" class="btn" style="font-size:11px;padding:3px 8px" onclick="runCashReceiptOcrUi('ao-file','ao-sum','','ao-ocr-box')">🔍 Проверить чек (OCR)</button></div>
+      <div id="ao-ocr-box" style="margin-top:4px"></div>
       <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="ao-resetbp"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>
       <label style="font-size:11px;display:block;margin-top:6px">Причина правки / отмены дубля<input id="ao-reason" class="inp" style="width:100%" placeholder="Например: правка суммы или дубль МС-02685"></label>
-      <div style="display:flex;gap:6px;margin-top:8px">
-        <button class="btn btn-primary" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}')">💾 Сохранить правку</button>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}', true)">💾 Сохранить и закрыть</button>
+        <button class="btn" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}', false)">💾 Сохранить</button>
         <button class="btn btn-danger" onclick="cancelDupOrderErp('${esc(o.orderId)}')">🚫 Дубль → Отмена</button>
       </div>
     </details>` : '';
@@ -648,6 +651,7 @@ async function openOrderDrawer(orderId) {
         ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
         <button class="btn" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
         ${canReturn ? `<button class="btn" onclick="openPartialReturnDrawer()">🔄 Частичный возврат / обмен</button>` : ''}
+        ${!isAdm ? `<button class="btn" onclick="requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку заказа</button>` : ''}
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">
         ${['Новый','Подготовка и выдача','Ожидает оплату / Рассрочка','Выдан','Закрыт','Отменён / Возврат'].map(st => `<button class="chip" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('')}
@@ -670,7 +674,8 @@ async function respondDepositFromOrderDrawer(reqId, act, orderId) {
 function openPartialReturnDrawer() {
   const o = window._curOrderObj; if (!o) return;
   const items = o.items || [];
-  const wallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Ош'];
+  const rawWallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Ош'];
+  const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>🔄 Возврат / обмен (${esc(o.orderId)})</h2><button class="btn" onclick="openOrderDrawer('${esc(o.orderId)}')">←</button>
@@ -724,7 +729,23 @@ async function submitPartialReturnUi() {
   if (r.ok) { invalidateErpCaches(['orders', 'stock']); openOrderDrawer(o.orderId); refreshCurrentPage(); }
 }
 
-async function saveAdminEditOrder(oid) {
+function onAdminOrderPayTypeChange() {
+  const ptEl = document.getElementById('ao-pt');
+  const feeEl = document.getElementById('ao-fee');
+  if (!ptEl || !feeEl) return;
+  if (typeof isInstallmentPayOrWallet === 'function' && !isInstallmentPayOrWallet(ptEl.value)) {
+    feeEl.value = '0';
+  }
+}
+
+async function requestOrderEditUi(oid) {
+  const reason = prompt('Опишите, что нужно исправить в заказе ' + oid + ' (уйдёт руководству):');
+  if (!reason || !String(reason).trim()) return;
+  const r = await rpc('requestOrderEditV56', STATE.uid, { orderId: oid, reason: String(reason).trim() });
+  alert((r && r.message) || 'Готово');
+}
+
+async function saveAdminEditOrder(oid, closeAfter = false) {
   const receiptBase64 = (typeof fileToBase64 === 'function') ? await fileToBase64('ao-file') : '';
   const r = await rpc('adminEditOrderV52', STATE.uid, {
     orderId: oid,
@@ -741,7 +762,12 @@ async function saveAdminEditOrder(oid) {
     reason: document.getElementById('ao-reason').value
   });
   alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
-  if (r.ok) { invalidateErpCaches(['orders', 'crm']); openOrderDrawer(oid); refreshCurrentPage(); }
+  if (r.ok) {
+    invalidateErpCaches(['orders', 'crm', 'journal']);
+    refreshCurrentPage();
+    if (closeAfter) closeDrawer();
+    else openOrderDrawer(oid);
+  }
 }
 
 async function cancelDupOrderErp(oid) {
@@ -990,14 +1016,15 @@ function openLeadDrawer(row) {
     </div>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Интересующий товар<input id="ld-prod" class="inp" style="width:100%" value="${esc(l ? l.product : '')}"></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Комментарий<textarea id="ld-cmt" class="inp" style="width:100%;height:70px">${esc(l ? l.comment : '')}</textarea></label>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0})">💾 Сохранить лид</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0}, true)">💾 Сохранить и закрыть</button>
+      <button class="btn" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0}, false)">💾 Сохранить</button>
       ${isEdit ? `<button class="btn btn-green" style="flex:1" onclick="openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Создать заказ из лида</button>` : ''}
     </div>
   `);
 }
 
-async function saveLeadFromErp(editRow) {
+async function saveLeadFromErp(editRow, closeAfter = true) {
   const isEdit = Number(editRow) >= 2;
   const r = await rpc('saveOrUpdateLead', STATE.uid, {
     row: isEdit ? Number(editRow) : undefined,
@@ -1013,5 +1040,9 @@ async function saveLeadFromErp(editRow) {
     comment: document.getElementById('ld-cmt').value.trim()
   });
   alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
-  if (r.ok) { invalidateErpCaches(['crm', 'orders']); closeDrawer(); renderCrm(document.getElementById('main-content'), true); }
+  if (r.ok) {
+    invalidateErpCaches(['crm', 'orders']);
+    renderCrm(document.getElementById('main-content'), true);
+    if (closeAfter) closeDrawer();
+  }
 }
