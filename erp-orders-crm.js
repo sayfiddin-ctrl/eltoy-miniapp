@@ -574,31 +574,34 @@ async function openOrderDrawer(orderId) {
   const canCash = Boolean(STATE.perms && (STATE.perms.isAdmin || (STATE.perms.tabs || []).includes('cash')));
   const canReturn = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant || STATE.perms.isShopManager || STATE.perms.canManageStock || (STATE.perms.tabs || []).includes('logistics')));
   const orderPhotos = Array.isArray(o.orderPhotos) ? o.orderPhotos : [];
-  const infoCardHtml = (o.address || o.msComment || orderPhotos.length) ? `<div class="card" style="background:#F8FAFC">
-    ${o.address ? `<div style="font-size:12px;margin-bottom:4px"><b>📍 Адрес:</b> ${esc(o.address)}</div>` : ''}
-    ${o.msComment ? `<div style="font-size:12px;line-height:1.45;white-space:pre-wrap"><b>💬 Комментарий:</b> ${esc(o.msComment)}</div>` : ''}
-    ${orderPhotos.length ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${orderPhotos.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn" style="padding:4px 9px;font-size:11.5px;color:var(--blue);text-decoration:none">🧾 Фото чека ${orderPhotos.length > 1 ? (idx + 1) : ''}</a>`).join('')}</div>` : ''}
+  const infoCardHtml = (o.address || o.msComment || orderPhotos.length) ? `<div class="doc-card" style="background:#F8FAFC">
+    ${o.address ? `<div style="font-size:12px;margin-bottom:3px"><b>📍 Адрес:</b> ${esc(o.address)}</div>` : ''}
+    ${o.msComment ? `<div style="font-size:12px;line-height:1.4;white-space:pre-wrap"><b>💬 Комментарий:</b> ${esc(o.msComment)}</div>` : ''}
+    ${orderPhotos.length ? `<div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">${orderPhotos.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn" style="padding:3px 8px;font-size:11px;color:var(--blue);text-decoration:none">🧾 Фото чека ${orderPhotos.length > 1 ? (idx + 1) : ''}</a>`).join('')}</div>` : ''}
   </div>` : '';
-  const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #F1F4F9">
+  const itemsCardHtml = `<div class="doc-card"><div class="doc-card-title">📦 Товары</div>${(o.items || []).map(i => `<div style="padding:2px 0;font-size:12px">${esc(i.product)} × <b>${i.qty}</b> = <b>${fmt(i.lineSum)} сом</b></div>`).join('') || '<div style="color:#94A3B8;font-size:12px">Позиции не указаны</div>'}</div>`;
+  const parts = (o.participants || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #F1F4F9;font-size:12px">
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
-  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:3px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Фото чека</a>` : ''} ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8">Оплат в кассе нет</div>';
+  const partsCardHtml = `<div class="doc-card"><div class="doc-card-title">👥 Участники заказа</div>${parts || '<div style="color:#94A3B8;font-size:12px">—</div>'}</div>`;
+  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:2px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Фото чека</a>` : ''} ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8;font-size:12px">Оплат в кассе нет</div>';
+  const paysCardHtml = `<div class="doc-card"><div class="doc-card-title">💰 Оплаты в кассе</div>${pays}</div>`;
   const depReqs = o.depositRequests || [];
-  const depReqHtml = depReqs.length ? `<div class="card" style="background:#FFFBEB;border-color:#F59E0B"><b>💳 Заявки на задаток / оплату (ПД-*)</b>${depReqs.map(d => {
+  const depReqHtml = depReqs.length ? `<div class="doc-card" style="background:#FFFBEB;border-color:#F59E0B"><div class="doc-card-title">💳 Заявки на задаток / оплату (ПД-*)</div>${depReqs.map(d => {
     const stTxt = d.status === 'PENDING' ? '⏳ Ждёт кассира' : d.status === 'APPROVED' ? `✅ Подтверждена (${esc(d.resolvedBy || '')})` : `❌ Отклонена (${esc(d.resolvedBy || '')})`;
     const stCol = d.status === 'PENDING' ? '#B45309' : d.status === 'APPROVED' ? '#047857' : '#DC2626';
     const recLink = d.receiptUrl
       ? `<a href="${esc(d.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:6px">🧾 Фото чека</a>`
       : '<span style="color:#B45309;margin-left:6px;font-size:11px">(без фото чека)</span>';
     const btns = (d.status === 'PENDING' && d.canApprove)
-      ? `<div style="display:flex;gap:6px;margin-top:6px">
-          <button type="button" class="btn btn-green" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','approve','${esc(o.orderId)}')">✅ Подтвердить → в Кассу</button>
-          <button type="button" class="btn btn-danger" style="padding:4px 8px;font-size:11.5px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','reject','${esc(o.orderId)}')">❌ Не поступило</button>
+      ? `<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap">
+          <button type="button" class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','approve','${esc(o.orderId)}')">✅ Подтвердить → в Кассу</button>
+          <button type="button" class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','reject','${esc(o.orderId)}')">❌ Не поступило</button>
         </div>`
       : '';
-    return `<div style="padding:6px 0;border-bottom:1px solid #FDE68A;font-size:12px">
+    return `<div style="padding:4px 0;border-bottom:1px solid #FDE68A;font-size:12px">
       <div><b>${esc(d.id)}</b> • <b>${fmt(d.amount)} сом</b> → ${esc(d.wallet)} • <span style="font-weight:700;color:${stCol}">${stTxt}</span></div>
-      <div style="font-size:11px;color:#5F6D79;margin-top:2px">Оформил: ${esc(d.requesterFio || '—')} (${esc(d.createdAt || '')})${recLink}</div>
+      <div style="font-size:11px;color:#5F6D79;margin-top:1px">Оформил: ${esc(d.requesterFio || '—')} (${esc(d.createdAt || '')})${recLink}</div>
       ${btns}
     </div>`;
   }).join('')}</div>` : '';
@@ -607,9 +610,9 @@ async function openOrderDrawer(orderId) {
     : ['Новый','Предоплата','Оплачено','Зеро','Мадал','Отгружен','Доставлен','Отмена','Возврат / Брак'];
   const payTypes = (STATE.dicts && STATE.dicts.payTypes) || ['Выкуп','Наличные','Перевод (МБанк / О! / Оптима)','Рассрочка (Зеро)','Рассрочка (Мадал)','Безнал по р/с (ОсОО / ИП)'];
   const admHtml = isAdm ? `
-    <details class="card" style="border-color:#F59E0B;background:#FFFBEB">
-      <summary style="font-weight:800;cursor:pointer">⚙️ Админ-правка заказа (с защитой [LOCK_MS])</summary>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">
+    <div class="doc-card doc-edit-card">
+      <div class="doc-card-title">✏️ Правка заказа (с защитой [LOCK_MS])</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
         <label style="font-size:11px">Сумма<input id="ao-sum" class="inp" type="number" style="width:100%" value="${Math.round(o.sum||0)}"></label>
         <label style="font-size:11px">Комиссия банка<input id="ao-fee" class="inp" type="number" style="width:100%" value="${Math.round(o.bankFee||0)}"></label>
         <label style="font-size:11px">Статус<select id="ao-st" class="inp" style="width:100%">${statuses.map(s=>`<option${s===o.status?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
@@ -617,48 +620,56 @@ async function openOrderDrawer(orderId) {
         <label style="font-size:11px">Клиент<input id="ao-cli" class="inp" style="width:100%" value="${esc(o.client||'')}"></label>
         <label style="font-size:11px">Телефон<input id="ao-ph" class="inp" style="width:100%" value="${esc(o.phone||'')}"></label>
       </div>
-      <label style="font-size:11px;display:block;margin-top:6px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
-      <label style="font-size:11px;display:block;margin-top:6px">💬 Комментарий к заказу<textarea id="ao-comment" class="inp" rows="2" style="width:100%;font-family:inherit">${esc(o.msComment||'')}</textarea></label>
-      <label style="font-size:11px;display:block;margin-top:6px">📷 Прикрепить фото чека / оплаты<input id="ao-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
-      <div style="margin-top:4px"><button type="button" class="btn" style="font-size:11px;padding:3px 8px" onclick="runCashReceiptOcrUi('ao-file','ao-sum','','ao-ocr-box')">🔍 Проверить чек (OCR)</button></div>
-      <div id="ao-ocr-box" style="margin-top:4px"></div>
-      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="ao-resetbp"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>
-      <label style="font-size:11px;display:block;margin-top:6px">Причина правки / отмены дубля<input id="ao-reason" class="inp" style="width:100%" placeholder="Например: правка суммы или дубль МС-02685"></label>
-      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-        <button class="btn btn-primary" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}', true)">💾 Сохранить и закрыть</button>
-        <button class="btn" style="flex:1" onclick="saveAdminEditOrder('${esc(o.orderId)}', false)">💾 Сохранить</button>
-        <button class="btn btn-danger" onclick="cancelDupOrderErp('${esc(o.orderId)}')">🚫 Дубль → Отмена</button>
+      <label style="font-size:11px;display:block;margin-top:5px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
+      <label style="font-size:11px;display:block;margin-top:5px">💬 Комментарий к заказу<textarea id="ao-comment" class="inp" rows="2" style="width:100%;font-family:inherit">${esc(o.msComment||'')}</textarea></label>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+        <label style="font-size:11px;flex:1;min-width:160px">📷 Фото чека<input id="ao-file" type="file" accept="image/*" style="width:100%;margin-top:2px;font-size:11px"></label>
+        <button type="button" class="btn" style="font-size:11px;padding:3px 8px;margin-top:12px" onclick="runCashReceiptOcrUi('ao-file','ao-sum','','ao-ocr-box')">🔍 OCR</button>
       </div>
-    </details>` : '';
+      <div id="ao-ocr-box" style="margin-top:3px"></div>
+      <label style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;margin-top:5px"><input type="checkbox" id="ao-resetbp"> Сбросить ошибочный префикс оплаты МС (чистая SUMIFS)</label>
+      <label style="font-size:11px;display:block;margin-top:5px">Причина правки / отмены дубля<input id="ao-reason" class="inp" style="width:100%" placeholder="Например: правка суммы или дубль МС-02685"></label>
+      <div style="display:flex;gap:5px;margin-top:7px;flex-wrap:wrap">
+        <button class="btn btn-primary" style="flex:1;padding:5px 9px;font-size:12px" onclick="saveAdminEditOrder('${esc(o.orderId)}', true)">💾 Сохранить и закрыть</button>
+        <button class="btn" style="padding:5px 9px;font-size:12px" onclick="saveAdminEditOrder('${esc(o.orderId)}', false)">💾 Сохранить</button>
+        <button class="btn btn-danger" style="padding:5px 9px;font-size:12px" onclick="cancelDupOrderErp('${esc(o.orderId)}')">🚫 Дубль → Отмена</button>
+      </div>
+    </div>` : '';
+
+  const stageChips = ['Новый','Подготовка и выдача','Ожидает оплату / Рассрочка','Выдан','Закрыт','Отменён / Возврат']
+    .map(st => `<button class="chip" style="padding:3px 8px;font-size:11px" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('');
+
+  const gridHtml = isAdm
+    ? `<div class="doc-grid">
+        <div>${depReqHtml}${itemsCardHtml}${infoCardHtml}${paysCardHtml}${partsCardHtml}</div>
+        <div>${admHtml}</div>
+      </div>`
+    : `<div class="doc-grid">
+        <div>${depReqHtml}${itemsCardHtml}${infoCardHtml}</div>
+        <div>${paysCardHtml}${partsCardHtml}</div>
+      </div>`;
 
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-      <h2>Заказ ${esc(o.orderId)}</h2>
-      <button class="btn" onclick="closeDrawer()">✕</button>
-    </div>
-    <div style="margin-bottom:10px">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.date)} • ${esc(o.branch || '')}</div>
-    <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
-      <div class="kpi"><div class="lbl">Сумма</div><div class="val" style="font-size:16px">${fmt(o.sum)}</div></div>
-      <div class="kpi"><div class="lbl">Оплачено</div><div class="val" style="font-size:16px;color:var(--green)">${fmt(o.paid)}</div></div>
-      <div class="kpi"><div class="lbl">Долг</div><div class="val" style="font-size:16px;color:${o.debt>0?'var(--red)':'var(--green)'}">${o.debt>0?fmt(o.debt):'0 ✅'}</div></div>
-    </div>
-    <div class="card"><b>📦 Товары</b>${(o.items || []).map(i => `<div style="padding:3px 0">${esc(i.product)} × <b>${i.qty}</b> = ${fmt(i.lineSum)} сом</div>`).join('')}</div>
-    ${infoCardHtml}
-    <div class="card"><b>💰 Оплаты в кассе</b>${pays}</div>
-    ${depReqHtml}
-    <div class="card"><b>Быстрые действия:</b>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-        ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
-        <button class="btn" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
-        ${canReturn ? `<button class="btn" onclick="openPartialReturnDrawer()">🔄 Частичный возврат / обмен</button>` : ''}
-        ${!isAdm ? `<button class="btn" onclick="requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку заказа</button>` : ''}
+    <div class="doc-head">
+      <div>
+        <div style="font-size:17px;font-weight:800;line-height:1.2">Заказ ${esc(o.orderId)}</div>
+        <div style="margin-top:3px;font-size:12px;color:#475569">${statusPill(o.status)} • <b>${esc(o.payType)}</b> • ${esc(o.date)} • ${esc(o.branch || '')}</div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">
-        ${['Новый','Подготовка и выдача','Ожидает оплату / Рассрочка','Выдан','Закрыт','Отменён / Возврат'].map(st => `<button class="chip" onclick="moveOrderStage('${esc(o.orderId)}','${st}')">${st}</button>`).join('')}
+      <div class="doc-metrics">
+        <div class="doc-metric"><span class="lbl">Сумма</span><span class="val">${fmt(o.sum)}</span></div>
+        <div class="doc-metric"><span class="lbl">Оплачено</span><span class="val" style="color:var(--green)">${fmt(o.paid)}</span></div>
+        <div class="doc-metric"><span class="lbl">Долг</span><span class="val" style="color:${o.debt>0?'var(--red)':'var(--green)'}">${o.debt>0?fmt(o.debt):'0 ✅'}</span></div>
       </div>
     </div>
-    ${admHtml}
-    <div class="card"><b>👥 Участники заказа (связь в 1 клик)</b>${parts || '<div>—</div>'}</div>
+    <div class="doc-actions-bar">
+      ${canCash && Number(o.debt || 0) > 0 ? `<button class="btn btn-green" style="padding:4px 9px;font-size:11.5px" onclick="openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.round(o.debt||0)},returnOrderId:'${esc(o.orderId)}'})">💵 Принять оплату (с фото)</button>` : ''}
+      <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button>
+      ${canReturn ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
+      ${!isAdm ? `<button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
+      <span style="color:#CBD5E1;margin:0 2px">|</span>
+      ${stageChips}
+    </div>
+    ${gridHtml}
   `);
 }
 
