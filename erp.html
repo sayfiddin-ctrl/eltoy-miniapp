@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
-  <title>Элтой Строй — Рабочий кабинет v5.5.3</title>
+  <title>Элтой Строй — Рабочий кабинет v5.7.0</title>
   <style>
     :root {
       --ms-topbar: #1F75A8;
@@ -74,17 +74,24 @@
     .col-resizer::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 3px; width: 1px; background: #CBD5E1; border-radius: 2px; transition: background .12s, width .12s; }
     .col-resizer:hover::after, .col-resizer.active::after { width: 2px; background: var(--blue); }
     .col-tbl-bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 3px 6px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11px; color: var(--muted); }
+    .col-tbl-bar.empty-tools { display: none; }
     body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
     tr.col-filter-row th { background: #F8FAFC; padding: 3px 4px; border-bottom: 1px solid var(--border); font-weight: 400; }
     .col-flt-inp { width: 100%; min-width: 36px; padding: 3px 5px; font-size: 11px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; color: var(--text); outline: none; }
     .col-flt-inp:focus { border-color: var(--blue); background: #EFF6FF; }
     .col-flt-inp.active { border-color: var(--blue); background: #DBEAFE; font-weight: 700; }
-    .col-flt-tools { display: flex; gap: 3px; justify-content: center; align-items: center; }
-    .col-flt-btn { padding: 2px 5px; font-size: 10.5px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; color: #334155; cursor: pointer; font-weight: 700; white-space: nowrap; }
+    .col-flt-tools { display: flex; gap: 4px; justify-content: center; align-items: center; flex-wrap: wrap; }
+    .col-flt-btn { padding: 2px 7px; font-size: 10.5px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; color: #334155; cursor: pointer; font-weight: 700; white-space: nowrap; }
     .col-flt-btn:hover { background: #E2E8F0; }
+    .col-flt-btn.is-hidden { display: none; }
     td { padding: 7px 9px; border-bottom: 1px solid #ECEFF4; vertical-align: top; }
+    body.density-compact td { padding: 4px 7px; font-size: 12px; line-height: 1.25; }
+    body.density-compact th { padding: 5px 7px; font-size: 11.5px; }
+    .cell-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
+    .cell-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
+    tr.clickable-row { cursor: pointer; }
     tr:hover td { background: var(--ms-row-hover); }
-    .table-wrap { overflow-x: auto; max-height: 68vh; border: 1px solid var(--border); border-radius: 8px; }
+    .table-wrap { overflow: auto; min-height: 180px; resize: vertical; border: 1px solid var(--border); border-radius: 8px; }
     .kanban-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 14px; align-items: flex-start; min-height: 60vh; cursor: grab; }
     .kanban-board.panning { cursor: grabbing !important; user-select: none; }
     .kanban-board.panning * { cursor: grabbing !important; user-select: none; }
@@ -118,8 +125,15 @@
     .contact-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-bottom: 2px; }
     .tel-copy { font-weight: 700; color: #1D3A8A; user-select: text; -webkit-user-select: text; padding: 1px 5px; background: #EEF2FA; border-radius: 5px; font-size: 12px; }
     .cbtn { padding: 1px 5px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; font-size: 10px; font-weight: 700; cursor: pointer; text-decoration: none; color: #091739; }
-    .drawer-bg { position: fixed; inset: 0; background: rgba(9,23,57,0.45); z-index: 200; display: flex; justify-content: flex-end; }
-    .drawer { width: min(600px, 96vw); background: #fff; height: 100%; overflow-y: auto; padding: 18px; box-shadow: -8px 0 30px rgba(0,0,0,0.2); }
+    .drawer-bg { position: fixed; z-index: 200; }
+    .drawer-bg.drawer-mode-full { top: 48px; left: var(--sidebar-w); right: 0; bottom: 0; background: var(--bg); padding: 12px 16px; display: block; }
+    .drawer-bg.drawer-mode-full .drawer { width: 100%; max-width: 1280px; margin: 0 auto; height: 100%; background: #fff; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 4px 20px rgba(9,23,57,0.08); display: flex; flex-direction: column; overflow: hidden; }
+    .drawer-bg.drawer-mode-float { inset: 0; background: transparent; pointer-events: none; }
+    .drawer-bg.drawer-mode-float .drawer { pointer-events: auto; position: fixed; top: 64px; right: 24px; width: min(640px, 92vw); height: min(82vh, 780px); min-width: 360px; min-height: 300px; resize: both; background: #fff; border: 1.5px solid var(--ms-topbar); border-radius: 10px; box-shadow: 0 14px 40px rgba(9,23,57,0.28); display: flex; flex-direction: column; overflow: hidden; }
+    .drawer-topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #F1F5F9; border-bottom: 1px solid var(--border); flex-shrink: 0; user-select: none; }
+    .drawer-bg.drawer-mode-float .drawer-topbar { cursor: move; background: #E4F1FA; border-bottom-color: #93C5FD; }
+    .drawer-scroll { flex: 1; overflow-y: auto; padding: 16px; }
+    @media (max-width: 900px) { .drawer-bg.drawer-mode-full { left: 0; padding: 6px; } }
     .hidden { display: none !important; }
     .inp, select, textarea { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
     .auth-box { max-width: 460px; margin: 90px auto; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 28px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
@@ -130,7 +144,7 @@
 
 <div id="auth-screen" class="auth-box hidden">
   <div style="font-size:38px;margin-bottom:8px">⚡</div>
-  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.5.3</h2>
+  <h2 style="margin-bottom:6px">Элтой Строй — Рабочий кабинет v5.7.0</h2>
   <p id="auth-msg" style="color:#5F6D79;margin-bottom:14px;line-height:1.45;font-size:13px">
     Введите свой <b>телефон</b> (0555...) или <b>Telegram ID</b> — мы отправим одноразовый код в <b>@eltoy_uchet_bot</b>. После входа браузер запомнит вас на <b>30 дней</b>.
   </p>
@@ -151,7 +165,7 @@
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.5.3</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.7.0</div>
     <div class="search-box">
       <input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
       <button type="button" class="btn" style="padding:5px 11px;font-size:12px;background:#fff;color:var(--ms-topbar);border:none;font-weight:700;white-space:nowrap" onclick="openGlobalSearch(document.getElementById('global-search').value)">🔍 Найти</button>
@@ -159,18 +173,20 @@
     <div class="user-info">
       <span id="ui-scope" class="badge" style="background:rgba(255,255,255,0.18)">—</span>
       <span id="ui-user">Загрузка...</span>
+      <button id="density-toggle-btn" class="btn" style="padding:4px 8px;font-size:11px;background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3)" title="Плотность строк в таблицах" onclick="toggleTableDensity()">📏 Компактно</button>
       <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="refreshCurrentPage()">🔄</button>
       <button class="btn" style="padding:4px 9px;font-size:11.5px;background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3)" title="Выйти" onclick="logoutErp()">🚪</button>
     </div>
   </header>
 
   <nav class="sidebar" id="sidebar">
-    <div class="nav-group">Главное и продажи</div>
-    <div class="nav-item active" data-sec="dashboard" onclick="goSec('dashboard')">⚡ Главная (ОПиУ)</div>
+    <div class="nav-group">Главное</div>
+    <div class="nav-item active" data-sec="journal" onclick="goSec('journal')">📜 Общий журнал</div>
+    <div class="nav-item" data-sec="reports" onclick="goSec('reports')">📊 Отчёты и аналитика</div>
+    <div class="nav-group">Продажи и клиенты</div>
     <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы</div>
     <div class="nav-item" data-sec="crm" onclick="goSec('crm')">👥 Клиенты и заявки (CRM)</div>
     <div class="nav-item" data-sec="shop" onclick="goSec('shop')">🏪 Магазин (касса)</div>
-    <div class="nav-item" data-sec="opreport" onclick="goSec('opreport')">📝 Отчёты ОП</div>
     <div class="nav-group">Доставка, сервис, счета</div>
     <div class="nav-item" data-sec="logistics" onclick="goSec('logistics')">🚚 Доставка и выкупы</div>
     <div class="nav-item" data-sec="service" onclick="goSec('service')">🔧 Сервис (ремонт)</div>
@@ -186,9 +202,6 @@
     <div class="nav-group">Команда и система</div>
     <div class="nav-item" data-sec="tabel" onclick="goSec('tabel')">⏰ Табель</div>
     <div class="nav-item" data-sec="salary" onclick="goSec('salary')">💵 Зарплата (Ведомость)</div>
-    <div class="nav-item" data-sec="ms_reconcile" onclick="goSec('ms_reconcile')">🔄 Сверка с МойСклад</div>
-    <div class="nav-item" data-sec="anomalies" onclick="goSec('anomalies')">⚠️ Требуют разбора</div>
-    <div class="nav-item" data-sec="journal" onclick="goSec('journal')">📜 Общий журнал</div>
     <div class="nav-item" data-sec="audit" onclick="goSec('audit')">⚙️ Настройки и проверки</div>
   </nav>
 
@@ -197,16 +210,17 @@
   </main>
 </div>
 
-<div id="drawer-wrap" class="drawer-bg hidden" onclick="if(event.target===this)closeDrawer()">
+<div id="drawer-wrap" class="drawer-bg drawer-mode-full hidden" onclick="onDrawerBackdropClick(event)">
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=553"></script>
-<script src="erp-dash.js?v=553"></script>
-<script src="erp-orders-crm.js?v=553"></script>
-<script src="erp-cash-debts.js?v=553"></script>
-<script src="erp-stock.js?v=553"></script>
-<script src="erp-ops.js?v=553"></script>
-<script src="erp-hr.js?v=553"></script>
+<script src="erp-core.js?v=570"></script>
+<script src="erp-dash.js?v=570"></script>
+<script src="erp-reports.js?v=570"></script>
+<script src="erp-orders-crm.js?v=570"></script>
+<script src="erp-cash-debts.js?v=570"></script>
+<script src="erp-stock.js?v=570"></script>
+<script src="erp-ops.js?v=570"></script>
+<script src="erp-hr.js?v=570"></script>
 </body>
 </html>
