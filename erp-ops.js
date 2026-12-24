@@ -20,58 +20,71 @@ async function renderLogistics(main) {
   const codLogists = (cod && cod.ok && cod.logists) || [];
   const codRecent = (cod && cod.ok && cod.recent) || [];
 
-  const codBlockHtml = (cod && cod.ok) ? `
-    <div class="card" style="border-color:${codOnHand > 0 ? '#F59E0B' : '#CBD5E1'};background:${codOnHand > 0 ? '#FFFBEB' : '#FFFFFF'}">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <h3 style="margin:0">💼 Выкупы у логистов (на руках: <span style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} сом</span>)</h3>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn" onclick="openLogistPickupDrawer()">➕ Зафиксировать выкуп</button>
-          <button class="btn btn-green" onclick="openLogistHandoverDrawer()">💵 Сдать в кассу</button>
-          <button class="btn" onclick="openLogistDeductionDrawer()">🛣 Дорога / Взаимозачёт</button>
-          <button class="btn" onclick="submitLogistExplanationUi()">📝 Объяснение (20:00)</button>
+  const codBtnsHtml = `<div style="display:flex;gap:4px;flex-wrap:wrap">
+    <button class="btn" style="padding:2px 7px;font-size:11px" onclick="openLogistPickupDrawer()">➕ Выкуп</button>
+    <button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="openLogistHandoverDrawer()">💵 Сдать</button>
+    <button class="btn" style="padding:2px 7px;font-size:11px" onclick="openLogistDeductionDrawer()">🛣 Дорога</button>
+    <button class="btn" style="padding:2px 7px;font-size:11px" onclick="submitLogistExplanationUi()">📝 Объяснение</button>
+  </div>`;
+  const codIsEmpty = codOnHand <= 0 && !codPendList.length;
+  const codBlockHtml = (cod && cod.ok) ? (codIsEmpty
+    ? `<div class="alert-bar">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <span>💼 <b>Выкупы у логистов:</b> <span style="color:var(--green);font-weight:800">0 сом</span></span>
+          ${codBtnsHtml}
         </div>
-      </div>
-      ${codPendList.length ? `<div style="background:#FFFFFF;border:1px solid #F59E0B;border-radius:8px;padding:8px 10px;margin-bottom:8px">
-        <b style="display:block;margin-bottom:4px">⏳ Заявки на сдачу выкупа кассиру (ВЛ-*): ${codPendList.length}</b>
-        ${codPendList.map(p => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #FEF3C7">
-          <div style="font-size:12px"><b>${esc(p.id)}</b> • <b>${esc(p.logistFio)}</b> → <b>${fmt(p.amount)} сом</b> в <b>${esc(p.wallet)}</b> ${p.orderId ? `(${esc(p.orderId)})` : ''} ${p.photoUrl ? `<a href="${esc(p.photoUrl)}" target="_blank" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Чек</a>` : ''}</div>
-          ${p.canApprove ? `<div style="display:flex;gap:4px">
-            <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','approve')">✅ Принять → в Кассу</button>
-            <button class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','reject')">❌ Не поступило</button>
-          </div>` : `<span style="font-size:11px;color:#92400E">Ждёт кассира</span>`}
-        </div>`).join('')}
-      </div>` : ''}
-      ${codLogists.length ? `<div class="table-wrap" style="max-height:28vh;margin-bottom:8px"><table><thead><tr><th>Логист</th><th>Собрано</th><th>Сдано</th><th>Доставка / Взаимозачёт</th><th>Ждёт кассира</th><th>На руках</th><th>20:00</th></tr></thead><tbody>
-        ${codLogists.map(l => `<tr style="${l.balanceOnHand>0?'background:#FEF2F2':''}">
-          <td><b>${esc(l.fio)}</b></td><td>${fmt(l.collected)}</td><td>${fmt(l.handedOver)}</td>
-          <td>${fmt((l.deliveryDeducted||0)+(l.taxiOffset||0))}</td><td>${fmt(l.pendingHandover)}</td>
-          <td style="font-weight:900;color:${l.balanceOnHand>0?'var(--red)':'var(--green)'}">${fmt(l.balanceOnHand)} сом</td>
-          <td style="font-size:11px">${l.balanceOnHand<=0?'🟢 чисто':(l.hasExplanationToday?'📝 объяснил':'🔴 нет объясн.')}</td>
-        </tr>`).join('')}
-      </tbody></table></div>` : `<div style="font-size:12px;color:var(--muted);margin-bottom:6px">На руках у логистов 0 сом — все выкупы сданы или ещё не фиксировались.</div>`}
-      ${codRecent.length ? `<details style="font-size:11.5px"><summary style="cursor:pointer;font-weight:700;color:var(--muted)">История операций ВЛ-* (${codRecent.length})</summary>
-        <div class="table-wrap" style="max-height:24vh;margin-top:6px"><table><thead><tr><th>ID</th><th>Дата</th><th>Логист</th><th>Тип</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th>Комментарий</th></tr></thead><tbody>
-          ${codRecent.slice(0,25).map(x=>`<tr><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.logistFio)}</td><td>${esc(x.type)}</td><td>${esc(x.orderId||'—')}</td><td><b>${fmt(x.amount)}</b></td><td>${esc(x.status)}</td><td style="max-width:220px">${esc(x.comment)}</td></tr>`).join('')}
-        </tbody></table></div></details>` : ''}
-    </div>` : '';
+        ${codRecent.length ? `<details style="font-size:11px;margin-top:4px"><summary style="cursor:pointer;font-weight:600;color:var(--muted)">История операций ВЛ-* (${codRecent.length})</summary>
+          <div class="table-wrap" data-fixed-height="1" style="max-height:20vh;margin-top:4px"><table><thead><tr><th>ID</th><th>Дата</th><th>Логист</th><th>Тип</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th>Комментарий</th></tr></thead><tbody>
+            ${codRecent.slice(0,25).map(x=>`<tr><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.logistFio)}</td><td>${esc(x.type)}</td><td>${esc(x.orderId||'—')}</td><td><b>${fmt(x.amount)}</b></td><td>${esc(x.status)}</td><td style="max-width:220px">${esc(x.comment)}</td></tr>`).join('')}
+          </tbody></table></div></details>` : ''}
+      </div>`
+    : `<div class="alert-bar" style="border-color:${codOnHand > 0 ? '#F59E0B' : '#CBD5E1'};background:${codOnHand > 0 ? '#FFFBEB' : '#FFFFFF'}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+          <span>💼 <b>Выкупы у логистов</b> (на руках: <span style="color:${codOnHand>0?'var(--red)':'var(--green)'};font-weight:800">${fmt(codOnHand)} сом</span>)</span>
+          ${codBtnsHtml}
+        </div>
+        ${codPendList.length ? `<div style="background:#FFFFFF;border:1px solid #F59E0B;border-radius:6px;padding:5px 8px;margin-bottom:5px">
+          <b style="display:block;font-size:11.5px;margin-bottom:3px">⏳ Заявки на сдачу выкупа кассиру (ВЛ-*): ${codPendList.length}</b>
+          ${codPendList.map(p => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-top:1px solid #FEF3C7;font-size:11.5px">
+            <div><b>${esc(p.id)}</b> • <b>${esc(p.logistFio)}</b> → <b>${fmt(p.amount)} с</b> в <b>${esc(p.wallet)}</b> ${p.orderId ? `(${esc(p.orderId)})` : ''} ${p.photoUrl ? `<a href="${esc(p.photoUrl)}" target="_blank" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Чек</a>` : ''}</div>
+            ${p.canApprove ? `<div style="display:flex;gap:4px">
+              <button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','approve')">✅ Принять</button>
+              <button class="btn btn-danger" style="padding:2px 7px;font-size:11px" onclick="respondLogistCodUi('${esc(p.id)}','reject')">❌ Нет</button>
+            </div>` : `<span style="font-size:11px;color:#92400E">Ждёт кассира</span>`}
+          </div>`).join('')}
+        </div>` : ''}
+        ${codLogists.length ? `<div class="table-wrap" data-fixed-height="1" style="max-height:20vh;margin-bottom:5px"><table><thead><tr><th>Логист</th><th>Собрано</th><th>Сдано</th><th>Доставка / Взаимозачёт</th><th>Ждёт кассира</th><th>На руках</th><th>20:00</th></tr></thead><tbody>
+          ${codLogists.map(l => `<tr style="${l.balanceOnHand>0?'background:#FEF2F2':''}">
+            <td><b>${esc(l.fio)}</b></td><td>${fmt(l.collected)}</td><td>${fmt(l.handedOver)}</td>
+            <td>${fmt((l.deliveryDeducted||0)+(l.taxiOffset||0))}</td><td>${fmt(l.pendingHandover)}</td>
+            <td style="font-weight:900;color:${l.balanceOnHand>0?'var(--red)':'var(--green)'}">${fmt(l.balanceOnHand)} с</td>
+            <td style="font-size:11px">${l.balanceOnHand<=0?'🟢 чисто':(l.hasExplanationToday?'📝 объяснил':'🔴 нет объясн.')}</td>
+          </tr>`).join('')}
+        </tbody></table></div>` : ''}
+        ${codRecent.length ? `<details style="font-size:11px"><summary style="cursor:pointer;font-weight:600;color:var(--muted)">История операций ВЛ-* (${codRecent.length})</summary>
+          <div class="table-wrap" data-fixed-height="1" style="max-height:20vh;margin-top:4px"><table><thead><tr><th>ID</th><th>Дата</th><th>Логист</th><th>Тип</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th>Комментарий</th></tr></thead><tbody>
+            ${codRecent.slice(0,25).map(x=>`<tr><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.logistFio)}</td><td>${esc(x.type)}</td><td>${esc(x.orderId||'—')}</td><td><b>${fmt(x.amount)}</b></td><td>${esc(x.status)}</td><td style="max-width:220px">${esc(x.comment)}</td></tr>`).join('')}
+          </tbody></table></div></details>` : ''}
+      </div>`) : '';
 
   main.innerHTML = `
-    <div class="toolbar"><h2 style="font-size:18px">🚚 Доставка и выкупы</h2><button class="btn" onclick="renderLogistics(document.getElementById('main-content'))">↻ Обновить</button></div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="lbl">К отгрузке</div><div class="val" style="color:var(--orange)">${toShip.length}</div></div>
-      <div class="kpi"><div class="lbl">Активные рейсы</div><div class="val" style="color:var(--blue)">${active.length}</div></div>
-      <div class="kpi"><div class="lbl">Выкуп в пути / на руках</div><div class="val" style="color:var(--red)">${fmt(codTotal)} сом</div></div>
-      <div class="kpi"><div class="lbl">Выкупы у логистов (на руках)</div><div class="val" style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} сом</div></div>
+    <div class="toolbar"><h2>🚚 Доставка и выкупы</h2><button class="btn" onclick="renderLogistics(document.getElementById('main-content'))">↻</button>
+      <div class="stat-strip" style="margin:0 0 0 auto">
+        <div class="stat-pill"><span class="lbl">К отгрузке:</span><span class="val" style="color:var(--orange)">${toShip.length}</span></div>
+        <div class="stat-pill"><span class="lbl">Активные рейсы:</span><span class="val" style="color:var(--blue)">${active.length}</span></div>
+        <div class="stat-pill"><span class="lbl">Выкуп в пути:</span><span class="val" style="color:var(--red)">${fmt(codTotal)} с</span></div>
+        <div class="stat-pill"><span class="lbl">У логистов:</span><span class="val" style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} с</span></div>
+      </div>
     </div>
     ${codBlockHtml}
-    <div class="card"><h3 style="margin-bottom:8px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действия</th></tr></thead><tbody>
+    <div class="card"><h3 style="margin-bottom:5px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действия</th></tr></thead><tbody>
         ${toShip.map(o => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(o.orderId || o.id)}')"><td><b>${esc(o.orderId || o.id)}</b></td><td><b>${esc(o.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(o.address || o.region || '')}</span></td><td style="max-width:240px">${clampCellHtml(o.product, 2)}</td><td>${fmt(o.amount || o.sum)}</td><td style="color:${(o.debt||0)>0?'var(--red)':'var(--green)'};font-weight:700">${fmt(o.debt||0)}</td>
-          <td onclick="event.stopPropagation()"><button class="btn btn-primary" style="padding:4px 8px;font-size:11.5px" onclick="event.stopPropagation();openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',branch:'${esc(o.branch||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
+          <td onclick="event.stopPropagation()"><button class="btn btn-primary" style="padding:2px 7px;font-size:11px" onclick="event.stopPropagation();openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',branch:'${esc(o.branch||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
       </tbody></table></div>
     </div>
-    <div class="card"><h3 style="margin-bottom:8px">🛣 Активные рейсы и выкупы (${active.length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
+    <div class="card"><h3 style="margin-bottom:5px">🛣 Активные рейсы и выкупы (${active.length})</h3>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
         ${active.map(s => {
           const stLow = String(s.status || '').trim().toLowerCase();
           const isAlreadyDelivered = (stLow === 'доставлен' || stLow === 'доставлен и оплачен' || stLow === 'деньги в кассе');
@@ -91,7 +104,7 @@ async function renderLogistics(main) {
 }
 
 function openLogistPickupDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>➕ Выкуп на руки логисту</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Выкуп на руки логисту</h2>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (если есть)<input id="lp-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма (сом) *<input id="lp-amt" class="inp" type="number" min="1" style="width:100%"></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">От кого (таксист/клиент)<input id="lp-car" class="inp" style="width:100%"></label>
@@ -115,7 +128,7 @@ function openLogistHandoverDrawer() {
   const rawWallets = cod.wallets || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош'];
   const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
   const avail = (cod.myBalance && cod.myBalance.availableForHandover) || '';
-  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>💵 Сдача выкупа кассиру</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">💵 Сдача выкупа кассиру</h2>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма сдачи (сом) *<input id="lh-amt" class="inp" type="number" min="1" style="width:100%" value="${avail || ''}"></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Кошелёк / Касса получателя *<select id="lh-wal" class="inp" style="width:100%">${wallets.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (необяз.)<input id="lh-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
@@ -138,7 +151,7 @@ async function submitLogistHandoverUi() {
 }
 
 function openLogistDeductionDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>🛣 Доставка из выкупа / Взаимозачёт</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">🛣 Доставка из выкупа / Взаимозачёт</h2>
     <div style="font-size:11.5px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:7px;padding:7px 9px;margin-bottom:8px">🛡 Работает защита от двойного удержания: система не даст списать доставку по одному заказу дважды. Баланс кассы не сбивается (зеркальная проводка).</div>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Тип зачёта<select id="ldd-mode" class="inp" style="width:100%"><option value="DELIVERY">Оплата доставки из выкупа</option><option value="TAXI_OFFSET">Взаимозачёт с таксистом</option></select></label>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">№ заказа (для защиты от дубля)<input id="ldd-oid" class="inp" style="width:100%" placeholder="ЗК-26-..."></label>
@@ -198,7 +211,7 @@ async function renderShop(main) {
       <div class="kpi"><div class="lbl">Чеков / заказов сегодня</div><div class="val">${k.todayOrders || r.todayOrders || 0}</div></div>
       <div class="kpi"><div class="lbl">В кассе точки</div><div class="val" style="color:var(--blue)">${fmt(k.cashBalance || r.cashBalance || 0)} сом</div></div>
     </div>
-    <div class="card"><b>Продавец-консультант ≠ Кассир:</b> при оформлении офлайн-продажи укажите, кто продал товар — деньги лягут в вашу кассу, а % начислится нужному консультанту в <code>Расчет_ЗП_Текущий</code>.</div>`;
+    <div class="alert-bar" style="font-size:11.5px;color:var(--muted)"><b>Продавец-консультант ≠ Кассир:</b> при оформлении офлайн-продажи укажите, кто продал товар — деньги лягут в вашу кассу, а % начислится нужному консультанту в <code>Расчет_ЗП_Текущий</code>.</div>`;
 }
 async function openShopSaleDrawer() {
   const cat = await ensureCatalogCache();
@@ -206,7 +219,7 @@ async function openShopSaleDrawer() {
   const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
   const opts = cat.slice(0, 1200).map(x => `<option value="${esc(x.name || x.search)}">`).join('');
   openDrawer(`
-    <div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>🏪 Быстрая офлайн-продажа</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+    <h2 style="margin-bottom:8px">🏪 Быстрая офлайн-продажа</h2>
     <datalist id="shop-dl">${opts}</datalist>
     <label style="display:block;margin-bottom:6px;font-weight:700">Товар *<input id="shs-prod" class="inp" list="shop-dl" style="width:100%" onchange="const f=(STATE.catalogCache||[]).find(x=>(x.name||x.search)===this.value);if(f)document.getElementById('shs-price').value=f.max||f.min||0;"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
@@ -244,11 +257,11 @@ async function renderService(main) {
     <div class="toolbar"><h2 style="font-size:18px">🔧 Сервис (ремонт)</h2><button class="btn btn-primary" onclick="openNewServiceDrawer()">➕ Новая заявка</button></div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Клиент / Тел</th><th>Инструмент и проблема</th><th>Мастер</th><th>Итого</th><th>Оплачено</th><th>Статус</th><th>Обновить</th></tr></thead><tbody>
       ${items.map(t => `<tr><td><b>${esc(t.serviceId || t.id)}</b></td><td><b>${esc(t.client)}</b><br>${contactHtml(t.phone)}</td><td>${esc(t.issue)}</td><td>${esc(t.master)}</td><td>${fmt(t.total || ((t.partsCost||0)+(t.workCost||0)))}</td><td>${fmt(t.paid||0)}</td><td>${statusPill(t.status)}</td>
-        <td><select class="inp" style="padding:3px;font-size:11px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select></td></tr>`).join('') || '<tr><td colspan="8">Заявок нет</td></tr>'}
+        <td><select class="inp" style="padding:2px 5px;font-size:10.5px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select></td></tr>`).join('') || '<tr><td colspan="8">Заявок нет</td></tr>'}
     </tbody></table></div>`;
 }
 function openNewServiceDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новая заявка сервиса</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новая заявка сервиса</h2>
     <label style="display:block;margin-bottom:6px;font-weight:700">Клиент *<input id="sv-cli" class="inp" style="width:100%"></label>
     <label style="display:block;margin-bottom:6px;font-weight:700">Телефон *<input id="sv-ph" class="inp" style="width:100%"></label>
     <label style="display:block;margin-bottom:6px;font-weight:700">Инструмент и неисправность *<textarea id="sv-iss" class="inp" style="width:100%;height:60px"></textarea></label>
@@ -288,7 +301,7 @@ async function renderB2B(main) {
     </tbody></table></div>`;
 }
 function openB2BCounterpartyDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новое юрлицо (B2B)</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новое юрлицо (B2B)</h2>
     <input id="bc-name" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Наименование (ОсОО / ИП)">
     <input id="bc-inn" class="inp" style="width:100%;margin-bottom:6px" placeholder="* ИНН (14 цифр)">
     <input id="bc-addr" class="inp" style="width:100%;margin-bottom:6px" placeholder="Юридический адрес">
@@ -299,7 +312,7 @@ function openB2BDocDrawer() {
   const init = window._b2bInit || {};
   const cps = init.counterparties || [];
   const our = (init.ourEntities && init.ourEntities.length) ? init.ourEntities : [{ code: 'OSOO', name: 'ОсОО Элтой Строй' }, { code: 'IP', name: 'ИП' }];
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новый B2B-документ</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новый B2B-документ</h2>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Тип документа
       <select id="bd-type" class="inp" style="width:100%"><option>Счёт на оплату</option><option>Расходная накладная</option><option>Договор поставки</option></select>
     </label>
@@ -355,20 +368,20 @@ async function renderOpReport(main) {
     <div class="toolbar"><h2 style="font-size:18px">📝 Вечерние отчёты ОП (${esc(r.dateIso)})</h2></div>
     <div class="card">
       <b>Сдать мой отчёт за сегодня</b> (продажи подтянутся сами: <b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b>)
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:8px 0">
-        <label style="font-size:11px">Новые лиды<input id="op-l" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:11px">Звонки<input id="op-c" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:11px">Презентации<input id="op-p" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:11px">Перезвоны<input id="op-cb" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:11px">Неразобрано<input id="op-un" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:11px">Статус-видео<input id="op-v" class="inp" type="number" value="0" style="width:100%"></label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:5px;margin:5px 0">
+        <label style="font-size:10.5px">Новые лиды<input id="op-l" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Звонки<input id="op-c" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Презентации<input id="op-p" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Перезвоны<input id="op-cb" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Неразобрано<input id="op-un" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Статус-видео<input id="op-v" class="inp" type="number" value="0" style="width:100%"></label>
       </div>
-      <div style="display:flex;gap:8px">
+      <div style="display:flex;gap:6px">
         <input id="op-cmt" class="inp" style="flex:1" placeholder="Комментарий / итоги дня">
         <button class="btn btn-green" onclick="submitOpReportUi()">✅ Сдать отчёт</button>
       </div>
     </div>
-    ${r.canSeeAll && (r.missing||[]).length ? `<div class="card" style="background:#FEF2F2;border-color:#FCA5A5"><b>⚠️ Не сдали отчёт (Жазган жок):</b> ${r.missing.map(m=>esc(m.fio)).join(', ')}</div>` : ''}
+    ${r.canSeeAll && (r.missing||[]).length ? `<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>⚠️ Не сдали отчёт (Жазган жок):</b> ${r.missing.map(m=>esc(m.fio)).join(', ')}</div>` : ''}
     <div class="card"><h3 style="margin-bottom:6px">Сданные отчёты (${(r.submitted||[]).length})</h3>
       <div class="table-wrap"><table><thead><tr><th>Менеджер</th><th>Лиды</th><th>Звонки</th><th>През.</th><th>Перезв.</th><th>Продажи</th><th>Комментарий</th></tr></thead><tbody>
         ${(r.submitted||[]).map(x=>`<tr><td><b>${esc(x.fio)}</b></td><td>${x.newLeads}</td><td>${x.calls}</td><td>${x.presentations}</td><td>${x.callbacks}</td><td><b>${fmt(x.salesSum)}</b></td><td>${esc(x.comment)}</td></tr>`).join('') || '<tr><td colspan="7">Пока нет отчётов за этот день</td></tr>'}
@@ -401,7 +414,7 @@ async function updatePurchaseStUi(reqIdVal, status) {
   refreshCurrentPage();
 }
 function openNewPurchaseDrawer() {
-  openDrawer(`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>➕ Новая заявка на закуп</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новая заявка на закуп</h2>
     <select id="prq-type" class="inp" style="width:100%;margin-bottom:6px"><option value="Товар">📦 Товар на склад</option><option value="Хоз. нужды">🧹 Хоз. нужды / офис</option></select>
     <input id="prq-item" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Что нужно купить">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
