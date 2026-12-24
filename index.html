@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v5.7.0</title>
+  <title>Элтой Строй — Mini App v5.7.5</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -22,7 +22,7 @@
       --text: #0F172A;
       --muted: #64748B;
       --border: #CBD5E1;
-      --radius: 14px;
+      --radius: 10px;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -31,62 +31,62 @@
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      font-size: 15px;
-      line-height: 1.4;
-      padding-bottom: 84px;
+      font-size: 13.5px;
+      line-height: 1.32;
+      padding-bottom: 68px;
     }
 
     /* Top bar */
     .topbar {
       position: sticky; top: 0; z-index: 40;
       background: var(--navy); color: #fff;
-      padding: 12px 14px;
+      padding: 6px 10px;
       display: flex; align-items: center; justify-content: space-between;
-      box-shadow: 0 2px 8px rgba(14, 23, 41, 0.25);
+      box-shadow: 0 2px 6px rgba(14, 23, 41, 0.22);
     }
-    .topbar-title { font-weight: 700; font-size: 16px; letter-spacing: 0.2px; }
-    .topbar-sub { font-size: 11px; color: #94A3B8; margin-top: 2px; }
+    .topbar-title { font-weight: 700; font-size: 13.5px; letter-spacing: 0.2px; }
+    .topbar-sub { font-size: 10.5px; color: #94A3B8; margin-top: 1px; }
     .role-badge {
       background: rgba(255,255,255,0.14);
       color: #E2E8F0;
-      padding: 4px 10px;
+      padding: 2px 7px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       white-space: nowrap;
     }
 
     /* Container & Cards */
-    .container { padding: 12px; max-width: 560px; margin: 0 auto; }
+    .container { padding: 7px 8px; max-width: 560px; margin: 0 auto; }
     .card {
       background: var(--card);
       border-radius: var(--radius);
-      padding: 14px;
-      margin-bottom: 12px;
+      padding: 9px 10px;
+      margin-bottom: 8px;
       border: 1px solid #E2E8F0;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     .card-title {
-      font-size: 15px; font-weight: 700; color: var(--navy);
-      margin: 0 0 12px 0;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 14px; font-weight: 700; color: var(--navy);
+      margin: 0 0 7px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
     }
 
     /* Form Controls */
-    .field { margin-bottom: 12px; }
+    .field { margin-bottom: 7px; }
     .field label {
-      display: block; font-size: 12px; font-weight: 600;
-      color: var(--slate); margin-bottom: 5px;
+      display: block; font-size: 11.5px; font-weight: 600;
+      color: var(--slate); margin-bottom: 3px;
     }
     .req { color: var(--red); }
     input[type="text"], input[type="tel"], input[type="number"],
     input[type="date"], select, textarea {
       width: 100%;
-      min-height: 44px;
-      padding: 10px 12px;
+      min-height: 36px;
+      padding: 6px 9px;
       border: 1.5px solid var(--border);
-      border-radius: 10px;
-      font-size: 15px;
+      border-radius: 8px;
+      font-size: 13.5px;
       background: #fff;
       color: var(--text);
       outline: none;
@@ -94,36 +94,37 @@
     }
     input:focus, select:focus, textarea:focus {
       border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgba(29, 58, 138, 0.12);
+      box-shadow: 0 0 0 2px rgba(29, 58, 138, 0.12);
     }
-    textarea { min-height: 76px; resize: vertical; }
+    textarea { min-height: 54px; resize: vertical; }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
     /* Segmented mode buttons */
     .seg {
-      display: flex; gap: 6px;
-      background: #E2E8F0; padding: 4px; border-radius: 12px;
-      margin-bottom: 14px;
+      display: flex; gap: 4px;
+      background: #E2E8F0; padding: 3px; border-radius: 9px;
+      margin-bottom: 8px;
     }
     .seg-btn {
       flex: 1; border: none; background: transparent;
-      padding: 9px 6px; border-radius: 9px;
-      font-size: 13px; font-weight: 600; color: var(--slate);
+      padding: 6px 4px; border-radius: 7px;
+      font-size: 12px; font-weight: 600; color: var(--slate);
       cursor: pointer; transition: all 0.15s;
     }
     .seg-btn.active {
       background: #fff; color: var(--navy);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.12);
     }
 
     /* Buttons */
     .btn {
-      width: 100%; min-height: 48px;
-      border: none; border-radius: 12px;
-      font-size: 15px; font-weight: 700;
+      width: 100%; min-height: 38px;
+      border: none; border-radius: 9px;
+      font-size: 13.5px; font-weight: 700;
+      padding: 6px 10px;
       cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       transition: opacity 0.15s, transform 0.05s;
     }
     .btn:active { transform: scale(0.99); }
@@ -144,38 +145,38 @@
       background: #fff;
       border: 1.5px solid var(--blue);
       border-top: none;
-      border-radius: 0 0 10px 10px;
-      max-height: 210px; overflow-y: auto;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.15);
+      border-radius: 0 0 8px 8px;
+      max-height: 190px; overflow-y: auto;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
       display: none;
     }
     .search-dropdown.open { display: block; }
     .search-item {
-      padding: 10px 12px;
+      padding: 7px 10px;
       border-bottom: 1px solid #F1F5F9;
-      cursor: pointer; font-size: 14px;
+      cursor: pointer; font-size: 13px;
     }
     .search-item:active, .search-item:hover { background: var(--blue-soft); }
 
     /* Photo upload preview */
     .photo-box {
       border: 1.5px dashed var(--border);
-      border-radius: 12px;
-      padding: 12px;
+      border-radius: 9px;
+      padding: 8px;
       text-align: center;
       background: #F8FAFC;
     }
     .photo-preview {
-      max-width: 100%; max-height: 180px;
-      border-radius: 8px; margin-top: 8px;
+      max-width: 100%; max-height: 130px;
+      border-radius: 7px; margin-top: 6px;
       display: none;
     }
-    .photo-meta { font-size: 12px; color: var(--green); font-weight: 600; margin-top: 6px; }
+    .photo-meta { font-size: 11px; color: var(--green); font-weight: 600; margin-top: 4px; }
 
     /* Alerts & Badges */
     .banner {
-      padding: 10px 12px; border-radius: 10px;
-      font-size: 13px; margin-bottom: 12px;
+      padding: 7px 9px; border-radius: 8px;
+      font-size: 12px; margin-bottom: 8px;
     }
     .banner-info    { background: var(--blue-soft); color: var(--blue); }
     .banner-warn    { background: var(--amber-soft); color: var(--amber); }
@@ -188,40 +189,64 @@
       background: #fff;
       border-top: 1px solid #E2E8F0;
       display: flex; overflow-x: auto; gap: 2px;
-      padding: 6px 4px max(18px, calc(10px + env(safe-area-inset-bottom, 12px)));
-      box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.08);
+      padding: 4px 3px max(10px, calc(6px + env(safe-area-inset-bottom, 8px)));
+      box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.07);
     }
     .nav-btn {
       flex: 1 0 38px; border: none; background: transparent;
-      display: flex; flex-direction: column; align-items: center; gap: 2px;
-      padding: 5px 1px; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; gap: 1px;
+      padding: 4px 1px; border-radius: 8px;
       color: var(--muted); font-size: 9px; font-weight: 600;
       cursor: pointer; white-space: nowrap;
     }
-    .nav-btn .ico { font-size: 18px; line-height: 1.1; }
+    .nav-btn .ico { font-size: 16px; line-height: 1.1; }
     .nav-btn.active { color: var(--blue); background: var(--blue-soft); }
 
     /* Stock Read-Only Cards & Details */
     .stock-item {
-      border: 1px solid var(--border); border-radius: 12px;
-      padding: 10px 12px; margin-bottom: 8px; background: #fff;
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 9px; margin-bottom: 5px; background: #fff;
     }
-    .stock-name { font-size: 14px; font-weight: 700; color: var(--navy); margin-bottom: 4px; }
-    .stock-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; margin-top: 6px; }
+    .stock-name { font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 2px; }
+    .stock-meta { display: flex; flex-wrap: wrap; gap: 4px; font-size: 11px; margin-top: 4px; }
     .stock-pill {
-      padding: 3px 8px; border-radius: 999px; font-weight: 600;
+      padding: 2px 6px; border-radius: 999px; font-weight: 600;
       background: #F1F5F9; color: var(--text);
     }
     .stock-pill.ok { background: var(--green-soft); color: var(--green); }
     .stock-pill.low { background: var(--amber-soft); color: var(--amber); }
     .stock-pill.zero { background: var(--red-soft); color: var(--red); }
     details.extra-box {
-      border: 1px dashed var(--border); border-radius: 10px;
-      padding: 8px 10px; margin-bottom: 12px; background: #F8FAFC;
+      border: 1px dashed var(--border); border-radius: 8px;
+      padding: 6px 8px; margin-bottom: 8px; background: #F8FAFC;
     }
     details.extra-box summary {
-      font-size: 13px; font-weight: 700; color: var(--blue); cursor: pointer;
+      font-size: 12px; font-weight: 700; color: var(--blue); cursor: pointer;
     }
+
+    /* v5.7.5: Compact wallet grid + Mobile Order Card tabs & related docs tree */
+    .m-wal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 5px; }
+    .m-wal-pill { background: #fff; border: 1px solid #BFDBFE; border-radius: 7px; padding: 4px 7px; min-width: 0; }
+    .m-wal-pill .mw-n { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-wal-pill .mw-v { font-size: 12px; font-weight: 800; }
+    .m-tabs { display: flex; gap: 3px; border-bottom: 1.5px solid #CBD5E1; margin: 6px 0 8px 0; }
+    .m-tab { flex: 1; padding: 5px 8px; border: 1px solid transparent; border-bottom: none; border-radius: 7px 7px 0 0; background: transparent; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; margin-bottom: -1.5px; }
+    .m-tab.active { background: #fff; color: var(--blue); border-color: #CBD5E1; border-bottom-color: #fff; }
+    .m-act-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
+    .m-act-btn { flex: 1 1 auto; border: 1px solid #CBD5E1; background: #fff; color: var(--navy); border-radius: 7px; padding: 5px 7px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; text-align: center; }
+    .m-act-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .m-tree { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
+    .m-tree-grp { position: relative; margin-left: 12px; padding-left: 10px; border-left: 2px solid #CBD5E1; display: flex; flex-direction: column; gap: 5px; }
+    .m-tree-grp::before { content: ''; position: absolute; left: -2px; top: 9px; width: 9px; border-top: 2px solid #CBD5E1; }
+    .m-tree-lbl { font-size: 10.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .m-node { background: #fff; border: 1.5px solid #CBD5E1; border-radius: 8px; overflow: hidden; font-size: 11.5px; }
+    .m-node.m-root { background: #1E293B; border-color: #0F172A; color: #fff; }
+    .m-node-b { padding: 6px 8px; line-height: 1.28; }
+    .m-node-bar { padding: 2px 8px; font-size: 10px; font-weight: 800; color: #fff; text-align: center; background: #64748B; }
+    .m-bar-g { background: #0D8A56; }
+    .m-bar-o { background: #D97706; }
+    .m-bar-b { background: #036CE5; }
+    .m-bar-r { background: #DC2626; }
 
     /* Screens & Tabs */
     .tab-pane { display: none; }
@@ -266,7 +291,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.7.0…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v5.7.5…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -284,68 +309,68 @@
 
   <!-- Основное приложение -->
   <div id="app-shell" class="hidden">
-    <header class="topbar" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 12px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">
+    <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px">ЭЛТОЙ • v5.7.0</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.7.5</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
-          <button type="button" id="topbar-checkin-btn" onclick="openWorkCheckinModal()" style="border:1px solid rgba(255,255,255,0.38);background:#D97706;color:#fff;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
+          <button type="button" id="topbar-checkin-btn" onclick="openWorkCheckinModal()" style="border:1px solid rgba(255,255,255,0.38);background:#D97706;color:#fff;border-radius:999px;padding:3px 7px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 3px rgba(0,0,0,0.2)">
             ☀️ На работе
           </button>
-          <button type="button" id="topbar-order-search-btn" onclick="openUniversalSearchModal()" style="border:1px solid rgba(255,255,255,0.38);background:#1D4ED8;color:#fff;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,0.2)">
+          <button type="button" id="topbar-order-search-btn" onclick="openUniversalSearchModal()" style="border:1px solid rgba(255,255,255,0.38);background:#1D4ED8;color:#fff;border-radius:999px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 3px rgba(0,0,0,0.2)">
             🔍 Поиск
           </button>
-          <div id="user-role-badge" class="role-badge" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;padding:3px 7px">—</div>
+          <div id="user-role-badge" class="role-badge" style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;padding:2px 6px">—</div>
         </div>
       </div>
-      <div id="v52-quickbar" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:4px;border-top:1px solid rgba(255,255,255,0.14)"></div>
+      <div id="v52-quickbar" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-top:3px;border-top:1px solid rgba(255,255,255,0.14)"></div>
     </header>
 
     <!-- Компактный блок «⚡ Пульс дня» (только Собственник / Админ / Управляющий) -->
-    <div id="pulse-bar-wrap" class="hidden" style="max-width:560px;margin:8px auto 0 auto;padding:0 12px">
-      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,0.05)">
-        <button type="button" id="pulse-toggle-bar" onclick="toggleDailyPulse()" style="width:100%;border:none;background:#F8FAFC;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;text-align:left;font-size:12px;font-weight:700;color:var(--navy)">
+    <div id="pulse-bar-wrap" class="hidden" style="max-width:560px;margin:5px auto 0 auto;padding:0 8px">
+      <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,0.04)">
+        <button type="button" id="pulse-toggle-bar" onclick="toggleDailyPulse()" style="width:100%;border:none;background:#F8FAFC;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;text-align:left;font-size:11.5px;font-weight:700;color:var(--navy)">
           <span id="pulse-summary-txt">⚡ Пульс дня: загружаем сводку...</span>
           <span id="pulse-chevron" style="color:var(--blue)">▾</span>
         </button>
-        <div id="pulse-body" class="hidden" style="padding:12px;border-top:1px solid #E2E8F0">
-          <div style="margin-bottom:10px">
-            <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:var(--navy);margin-bottom:4px">
+        <div id="pulse-body" class="hidden" style="padding:8px;border-top:1px solid #E2E8F0">
+          <div style="margin-bottom:7px">
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:var(--navy);margin-bottom:3px">
               <span>🎯 Точка безубыточности дня</span>
               <span id="pulse-be-day-txt">—</span>
             </div>
-            <div style="height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden">
+            <div style="height:6px;background:#E2E8F0;border-radius:999px;overflow:hidden">
               <div id="pulse-be-day-bar" style="height:100%;width:0%;background:var(--blue);transition:width 0.3s"></div>
             </div>
-            <div id="pulse-be-mon-txt" style="font-size:11px;color:var(--muted);margin-top:4px">—</div>
+            <div id="pulse-be-mon-txt" style="font-size:10.5px;color:var(--muted);margin-top:2px">—</div>
           </div>
 
-          <div class="grid-2" style="gap:8px;margin-bottom:10px">
-            <div style="background:#EEF2FA;border-radius:10px;padding:9px">
-              <div style="font-size:11px;color:var(--slate);font-weight:600">📈 Выручка сегодня</div>
-              <div id="pulse-sales-val" style="font-size:14px;font-weight:800;color:var(--blue);margin-top:2px">—</div>
-              <div id="pulse-sales-sub" style="font-size:10.5px;color:var(--muted);margin-top:2px">—</div>
+          <div class="grid-2" style="gap:5px;margin-bottom:7px">
+            <div style="background:#EEF2FA;border-radius:8px;padding:6px 8px">
+              <div style="font-size:10.5px;color:var(--slate);font-weight:600">📈 Выручка сегодня</div>
+              <div id="pulse-sales-val" style="font-size:13px;font-weight:800;color:var(--blue);margin-top:1px">—</div>
+              <div id="pulse-sales-sub" style="font-size:10px;color:var(--muted);margin-top:1px">—</div>
             </div>
-            <div style="background:#DCFCE7;border-radius:10px;padding:9px">
-              <div style="font-size:11px;color:var(--green);font-weight:600">💰 Касса (всего)</div>
-              <div id="pulse-cash-val" style="font-size:14px;font-weight:800;color:var(--green);margin-top:2px">—</div>
-              <div id="pulse-cash-sub" style="font-size:10.5px;color:var(--muted);margin-top:2px">—</div>
+            <div style="background:#DCFCE7;border-radius:8px;padding:6px 8px">
+              <div style="font-size:10.5px;color:var(--green);font-weight:600">💰 Касса (всего)</div>
+              <div id="pulse-cash-val" style="font-size:13px;font-weight:800;color:var(--green);margin-top:1px">—</div>
+              <div id="pulse-cash-sub" style="font-size:10px;color:var(--muted);margin-top:1px">—</div>
             </div>
-            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:9px">
-              <div style="font-size:11px;color:var(--slate);font-weight:600">📦 Склад (себест.)</div>
-              <div id="pulse-stock-val" style="font-size:14px;font-weight:800;color:var(--navy);margin-top:2px">—</div>
-              <div id="pulse-stock-sub" style="font-size:10.5px;color:var(--muted);margin-top:2px">—</div>
+            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:6px 8px">
+              <div style="font-size:10.5px;color:var(--slate);font-weight:600">📦 Склад (себест.)</div>
+              <div id="pulse-stock-val" style="font-size:13px;font-weight:800;color:var(--navy);margin-top:1px">—</div>
+              <div id="pulse-stock-sub" style="font-size:10px;color:var(--muted);margin-top:1px">—</div>
             </div>
-            <div id="pulse-alerts-box" style="background:#FEF9C3;border-radius:10px;padding:9px">
-              <div style="font-size:11px;color:var(--amber);font-weight:600">🚨 Контроль смены</div>
-              <div id="pulse-alerts-val" style="font-size:12px;font-weight:700;color:var(--amber);margin-top:2px">—</div>
-              <div id="pulse-alerts-sub" style="font-size:10.5px;color:var(--muted);margin-top:2px">—</div>
+            <div id="pulse-alerts-box" style="background:#FEF9C3;border-radius:8px;padding:6px 8px">
+              <div style="font-size:10.5px;color:var(--amber);font-weight:600">🚨 Контроль смены</div>
+              <div id="pulse-alerts-val" style="font-size:11.5px;font-weight:700;color:var(--amber);margin-top:1px">—</div>
+              <div id="pulse-alerts-sub" style="font-size:10px;color:var(--muted);margin-top:1px">—</div>
             </div>
           </div>
 
-          <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px" onclick="refreshDailyPulse()">
+          <button type="button" class="btn btn-outline" style="min-height:32px;font-size:11.5px" onclick="refreshDailyPulse()">
             🔄 Обновить пульс дня
           </button>
         </div>
@@ -4429,13 +4454,14 @@
           showToast((res && res.message) || 'Не удалось загрузить остатки', 'err');
           return;
         }
-        let html = '<div style="font-weight:700;margin-bottom:6px">💰 Остатки по кошелькам (' + res.updatedAt + ')</div>';
-        res.wallets.forEach(w => {
-          html += '<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(29,58,138,0.1)">' +
-            '<span>' + w.wallet + '</span><strong>' + w.balance.toLocaleString('ru-RU') + ' сом</strong></div>';
+        let html = '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:5px;font-size:11.5px"><span>💰 Остатки (' + escapeClientHtml(res.updatedAt || '') + ')</span><strong>ИТОГО: ' + Number(res.totalBalance || 0).toLocaleString('ru-RU') + ' с</strong></div>';
+        html += '<div class="m-wal-grid">';
+        (res.wallets || []).forEach(w => {
+          const isZ = Math.abs(Number(w.balance) || 0) < 0.01;
+          const col = Number(w.balance) < 0 ? '#DC2626' : (isZ ? '#64748B' : '#055E44');
+          html += '<div class="m-wal-pill" style="' + (isZ ? 'opacity:.65;' : '') + '"><div class="mw-n">' + escapeClientHtml(w.wallet) + '</div><div class="mw-v" style="color:' + col + '">' + Number(w.balance || 0).toLocaleString('ru-RU') + '</div></div>';
         });
-        html += '<div style="display:flex;justify-content:space-between;padding-top:6px;font-weight:800">' +
-          '<span>ИТОГО:</span><span>' + res.totalBalance.toLocaleString('ru-RU') + ' сом</span></div>';
+        html += '</div>';
         box.innerHTML = html;
         box.classList.remove('hidden');
         CASH_STATE.balancesVisible = true;
@@ -7934,47 +7960,68 @@
         '</div>';
       }
 
-      // Главная шапка карточки заказа
-      html += '<div style="background:#fff;border:1.5px solid #CBD5E1;border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 2px 6px rgba(15,23,42,0.04)">' +
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">' +
+      // Главная шапка карточки заказа (компактный стиль МойСклад)
+      const orderPhotos = Array.isArray(o.orderPhotos) ? o.orderPhotos : [];
+      const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
+      const pays = Array.isArray(o.payments) ? o.payments : [];
+      const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
+      const logs = Array.isArray(o.logistics) ? o.logistics : [];
+      const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
+      const linkedCount = depReqs.length + pays.length + moves.length + logs.length + docs.length;
+
+      html += '<div style="background:#fff;border:1.5px solid #CBD5E1;border-radius:10px;padding:9px 10px;margin-bottom:7px;box-shadow:0 1px 4px rgba(15,23,42,0.04)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;flex-wrap:wrap">' +
           '<div>' +
-            '<div style="font-size:18px;font-weight:900;color:var(--navy);letter-spacing:0.2px">' + escapeClientHtml(o.orderId) + '</div>' +
-            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">📅 ' + escapeClientHtml(o.date || '—') + (o.branch ? (' • 📍 ' + escapeClientHtml(o.branch)) : '') + '</div>' +
+            '<div style="font-size:15.5px;font-weight:900;color:var(--navy)">' + escapeClientHtml(o.orderId) + ' <span style="font-weight:500;font-size:11px;color:var(--muted)">от ' + escapeClientHtml(o.date || '—') + '</span></div>' +
+            (o.branch ? ('<div style="font-size:10.5px;color:var(--muted)">📍 ' + escapeClientHtml(o.branch) + ' • 💳 ' + escapeClientHtml(o.payType || '—') + '</div>') : '') +
           '</div>' +
-          '<span style="padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800;background:' + stStyle.bg + ';color:' + stStyle.fg + '">' +
+          '<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;background:' + stStyle.bg + ';color:' + stStyle.fg + '">' +
             stStyle.icon + ' ' + escapeClientHtml(o.status) +
           '</span>' +
         '</div>' +
-
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #F1F5F9;font-size:12.5px">' +
-          '<div><span style="color:var(--muted);font-size:11px;display:block">👨‍💼 Менеджер (выручка)</span><b style="color:var(--navy)">' + escapeClientHtml(o.manager || '—') + '</b></div>' +
-          '<div><span style="color:var(--muted);font-size:11px;display:block">💳 Тип оплаты</span><b>' + escapeClientHtml(o.payType || '—') + '</b></div>' +
-          '<div><span style="color:var(--muted);font-size:11px;display:block">👤 Клиент</span><b>' + escapeClientHtml(o.client || '—') + '</b></div>' +
-          '<div><span style="color:var(--muted);font-size:11px;display:block">📞 Телефон</span>' +
-            (o.phone ? (typeof v51RenderContactBar === 'function' ? v51RenderContactBar(o.phone) : ('<a href="tel:' + escapeClientHtml(o.phone) + '" style="color:var(--blue);font-weight:700;text-decoration:none">' + escapeClientHtml(o.phone) + '</a>')) : '—') +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;padding-top:6px;border-top:1px solid #F1F5F9;font-size:11.5px">' +
+          '<div><span style="color:var(--muted);font-size:10px;display:block">👤 Клиент</span><b style="color:var(--navy)">' + escapeClientHtml(o.client || '—') + '</b></div>' +
+          '<div><span style="color:var(--muted);font-size:10px;display:block">👨‍💼 Менеджер</span><b>' + escapeClientHtml(o.manager || '—') + '</b></div>' +
+          '<div style="grid-column:1 / -1">' +
+            (o.phone ? (typeof v51RenderContactBar === 'function' ? v51RenderContactBar(o.phone) : ('<a href="tel:' + escapeClientHtml(o.phone) + '" style="color:var(--blue);font-weight:700;text-decoration:none">' + escapeClientHtml(o.phone) + '</a>')) : '') +
           '</div>' +
         '</div>' +
-        ((o.address && o.address !== '-') ? ('<div style="margin-top:7px;font-size:12px;color:var(--slate)">🏠 <b>Адрес:</b> ' + escapeClientHtml(o.address) + '</div>') : '') +
-        (o.msComment ? ('<div style="margin-top:5px;font-size:11.5px;color:var(--muted);background:#F8FAFC;padding:6px 8px;border-radius:8px">💬 Комментарий МС: ' + escapeClientHtml(o.msComment) + '</div>') : '') +
+        ((o.address && o.address !== '-') ? ('<div style="margin-top:4px;font-size:11px;color:var(--slate)">🏠 ' + escapeClientHtml(o.address) + '</div>') : '') +
+        (o.msComment ? ('<div style="margin-top:4px;font-size:11px;color:var(--muted);background:#F8FAFC;padding:4px 7px;border-radius:6px">💬 ' + escapeClientHtml(o.msComment) + '</div>') : '') +
       '</div>';
 
-      // Финансовый светофор (Сумма | Оплачено | Остаток долга)
+      // Полоса действий в стиле МойСклад: Отправка в Telegram / Коллеге / WA / Печать / Копия
+      html += '<div class="m-act-strip">' +
+        '<button type="button" class="m-act-btn primary" onclick="sendOrderToTelegramMiniApp(\'self\')">✈️ В TG</button>' +
+        '<button type="button" class="m-act-btn" onclick="openSendOrderColleagueMiniApp()">👥 Коллеге</button>' +
+        '<button type="button" class="m-act-btn" onclick="sendOrderToWaMiniApp()">💬 WA</button>' +
+        '<button type="button" class="m-act-btn" onclick="printOrderMiniApp()">🖨 Печать</button>' +
+        '<button type="button" class="m-act-btn" onclick="copyOrderInvoiceMiniApp()">📋 Копия</button>' +
+      '</div>' +
+      '<div id="m-oc-tg-box" class="hidden" style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;padding:7px;margin-bottom:7px;font-size:11.5px"></div>';
+
+      // Компактный финансовый светофор (Сумма | Оплачено | Остаток долга)
       const hasDebt = o.debt > 0;
-      html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:10px">' +
-        '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;padding:9px;text-align:center">' +
-          '<div style="font-size:10.5px;color:var(--slate);font-weight:600">Сумма заказа</div>' +
-          '<div style="font-size:13.5px;font-weight:800;color:var(--navy);margin-top:3px">' + fmtSomUi(o.sum) + '</div>' +
+      html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:6px">' +
+        '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:5px 6px;text-align:center">' +
+          '<div style="font-size:10px;color:var(--slate);font-weight:600">Сумма</div>' +
+          '<div style="font-size:12.5px;font-weight:800;color:var(--navy)">' + fmtSomUi(o.sum) + '</div>' +
         '</div>' +
-        '<div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:11px;padding:9px;text-align:center">' +
-          '<div style="font-size:10.5px;color:#047857;font-weight:600">Оплачено</div>' +
-          '<div style="font-size:13.5px;font-weight:800;color:#047857;margin-top:3px">' + fmtSomUi(o.paid) + '</div>' +
-          (!o.isArchivedMsOnly ? ('<div style="font-size:9.5px;color:#065F46;margin-top:2px">Касса: ' + fmtSomUi(o.cashNetPaid) + '</div>') : '') +
+        '<div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:5px 6px;text-align:center">' +
+          '<div style="font-size:10px;color:#047857;font-weight:600">Оплачено</div>' +
+          '<div style="font-size:12.5px;font-weight:800;color:#047857">' + fmtSomUi(o.paid) + '</div>' +
         '</div>' +
-        '<div style="background:' + (hasDebt ? '#FEF2F2' : '#F0FDF4') + ';border:1.5px solid ' + (hasDebt ? '#FCA5A5' : '#86EFAC') + ';border-radius:11px;padding:9px;text-align:center">' +
-          '<div style="font-size:10.5px;color:' + (hasDebt ? '#B91C1C' : '#15803D') + ';font-weight:700">Остаток долга</div>' +
-          '<div style="font-size:13.5px;font-weight:900;color:' + (hasDebt ? '#DC2626' : '#15803D') + ';margin-top:3px">' + (hasDebt ? fmtSomUi(o.debt) : '0 сом ✅') + '</div>' +
+        '<div style="background:' + (hasDebt ? '#FEF2F2' : '#F0FDF4') + ';border:1.5px solid ' + (hasDebt ? '#FCA5A5' : '#86EFAC') + ';border-radius:8px;padding:5px 6px;text-align:center">' +
+          '<div style="font-size:10px;color:' + (hasDebt ? '#B91C1C' : '#15803D') + ';font-weight:700">Долг</div>' +
+          '<div style="font-size:12.5px;font-weight:900;color:' + (hasDebt ? '#DC2626' : '#15803D') + '">' + (hasDebt ? fmtSomUi(o.debt) : '0 ✅') + '</div>' +
         '</div>' +
       '</div>';
+
+      // 2 вкладки карточки заказа: Главная | Связанные документы
+      html += '<div class="m-tabs">' +
+        '<button type="button" class="m-tab active" data-moctab="main" onclick="switchMiniOrderCardTab(\'main\')">Главная</button>' +
+        '<button type="button" class="m-tab" data-moctab="linked" onclick="switchMiniOrderCardTab(\'linked\')">🔗 Связанные (' + linkedCount + ')</button>' +
+      '</div><div id="m-oc-tab-main">';
 
       // ⚡ ВСЕ ПРОВОДКИ ПРЯМО ИЗ КАРТОЧКИ ЗАКАЗА (Касса / Отгрузка / Выкуп / Возврат / Изменение / B2B)
       ORDER_CARD_ACTION_STATE.currentOrder = o;
@@ -8008,8 +8055,7 @@
       '</div>';
 
       // История чеков в База_Касса
-      const pays = Array.isArray(o.payments) ? o.payments : [];
-      html += '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
+      html += '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;margin-bottom:8px">' +
         '<div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:6px">🧾 Оплаты в Кассе бота (' + pays.length + ')</div>' +
         (pays.length === 0
           ? '<div style="font-size:12px;color:var(--muted)">Через Кассу бота оплат по этому заказу пока не проводилось.</div>'
@@ -8028,14 +8074,12 @@
       '</div>';
 
       // Заявки на задаток / оплату (ПД-*)
-      const orderPhotos = Array.isArray(o.orderPhotos) ? o.orderPhotos : [];
       if (orderPhotos.length > 0) {
-        html += '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;padding:9px 12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">' +
-          '<span style="font-size:11.5px;font-weight:800;color:var(--navy)">📎 Фото по заказу:</span>' +
-          orderPhotos.map((u, idx) => '<a href="' + escapeClientHtml(u) + '" target="_blank" rel="noopener" style="color:var(--blue);font-size:12px;font-weight:700">🧾 Фото чека' + (orderPhotos.length > 1 ? (' ' + (idx + 1)) : '') + '</a>').join('') +
+        html += '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:7px 10px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">' +
+          '<span style="font-size:11px;font-weight:800;color:var(--navy)">📎 Фото по заказу:</span>' +
+          orderPhotos.map((u, idx) => '<a href="' + escapeClientHtml(u) + '" target="_blank" rel="noopener" style="color:var(--blue);font-size:11.5px;font-weight:700">🧾 Фото чека' + (orderPhotos.length > 1 ? (' ' + (idx + 1)) : '') + '</a>').join('') +
         '</div>';
       }
-      const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
       if (depReqs.length > 0) {
         html += '<div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
           '<div style="font-size:12px;font-weight:800;color:#92400E;margin-bottom:6px">💳 Заявки на задаток / оплату (ПД-*) — ' + depReqs.length + '</div>' +
@@ -8059,8 +8103,7 @@
       }
 
       // Логистика и доставка
-      const logs = Array.isArray(o.logistics) ? o.logistics : [];
-      html += '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
+      html += '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;margin-bottom:8px">' +
         '<div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:6px">🚚 Логистика и доставка (' + logs.length + ')</div>' +
         (logs.length === 0
           ? '<div style="font-size:12px;color:var(--muted)">Записей об отправке в «База_Логистика» пока нет (статус заказа: <b>' + escapeClientHtml(o.status) + '</b>).</div>'
@@ -8084,7 +8127,6 @@
       '</div>';
 
       // B2B документы (если есть)
-      const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
       if (docs.length > 0) {
         html += '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:6px">' +
           '<div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:6px">📄 Документы B2B (' + docs.length + ')</div>' +
@@ -8111,8 +8153,202 @@
         '</div>';
       }
 
+      // Закрываем вкладку «Главная» и рисуем вкладку «🔗 Связанные документы» (дерево МойСклад)
+      html += '</div><div id="m-oc-tab-linked" class="hidden">' + buildMiniOrderLinkedTreeHtml_(o) + '</div>';
+
       box.innerHTML = html;
       afterRenderOrderCardInlineActions(o);
+    }
+
+    function switchMiniOrderCardTab(tab) {
+      document.querySelectorAll('.m-tab[data-moctab]').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-moctab') === tab);
+      });
+      const m = document.getElementById('m-oc-tab-main');
+      const l = document.getElementById('m-oc-tab-linked');
+      if (m) m.classList.toggle('hidden', tab !== 'main');
+      if (l) l.classList.toggle('hidden', tab !== 'linked');
+    }
+
+    function buildMiniOrderLinkedTreeHtml_(o) {
+      const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
+      const pays = Array.isArray(o.payments) ? o.payments : [];
+      const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
+      const logs = Array.isArray(o.logistics) ? o.logistics : [];
+      const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
+      const rootBar = /отмен|возврат|брак/i.test(o.status || '') ? 'm-bar-r' : (Number(o.debt || 0) <= 0 ? 'm-bar-g' : 'm-bar-o');
+      const mNode = (icon, type, title, meta, sum, barCls, badge, extraHtml) =>
+        '<div class="m-node"><div class="m-node-b">' +
+          '<div style="font-size:10px;font-weight:700;color:var(--muted)">' + icon + ' ' + escapeClientHtml(type) + '</div>' +
+          '<div style="font-weight:800">' + escapeClientHtml(title) + '</div>' +
+          (meta ? ('<div style="font-size:10.5px;color:var(--muted)">' + meta + '</div>') : '') +
+          (sum ? ('<div style="font-weight:800;margin-top:2px">' + sum + '</div>') : '') +
+          (extraHtml || '') +
+        '</div><div class="m-node-bar ' + barCls + '">' + escapeClientHtml(badge) + '</div></div>';
+
+      const grps = [];
+      if (depReqs.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Заявки на оплату (ПД-*, ' + depReqs.length + ')</div>' +
+          depReqs.map(d => mNode(
+            d.status === 'PENDING' ? '⏳' : (d.status === 'APPROVED' ? '✅' : '❌'),
+            'Заявка ПД-*', d.id,
+            escapeClientHtml((d.createdAt || '') + ' • ' + (d.wallet || '')),
+            fmtSomUi(d.amount),
+            d.status === 'APPROVED' ? 'm-bar-g' : (d.status === 'REJECTED' ? 'm-bar-r' : 'm-bar-o'),
+            d.status === 'PENDING' ? 'Ждёт кассира' : (d.status === 'APPROVED' ? 'Подтверждена' : 'Отклонена'),
+            d.receiptUrl ? ('<div style="margin-top:2px"><a href="' + escapeClientHtml(d.receiptUrl) + '" target="_blank" style="color:var(--blue);font-weight:700">🧾 Чек ↗</a></div>') : ''
+          )).join('') + '</div>');
+      }
+      if (pays.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Платежи Кассы (' + pays.length + ')</div>' +
+          pays.map(p => {
+            const isRet = p.article === 'Возврат покупателю';
+            return mNode(
+              p.isStop ? '🚫' : (isRet ? '↩️' : '💰'),
+              isRet ? 'Возврат денег' : 'Входящий платёж',
+              'Стр. ' + p.row + ' • ' + (p.wallet || ''),
+              escapeClientHtml((p.date || '') + (p.author ? (' • ' + p.author) : '')),
+              (isRet ? '−' : '+') + fmtSomUi(p.amount),
+              p.isStop ? 'm-bar-r' : (isRet ? 'm-bar-o' : 'm-bar-g'),
+              p.isStop ? 'СТОП' : (p.article || p.type),
+              p.receiptUrl ? ('<div style="margin-top:2px"><a href="' + escapeClientHtml(p.receiptUrl) + '" target="_blank" style="color:var(--blue);font-weight:700">🧾 Чек ↗</a></div>') : ''
+            );
+          }).join('') + '</div>');
+      }
+      if (moves.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Склад (' + moves.length + ')</div>' +
+          moves.map(m => {
+            const isRet = /возврат/i.test(m.opType || '');
+            return mNode(
+              isRet ? '📦↩️' : '📤',
+              m.opType || 'Движение склада',
+              m.docId || ('Стр. ' + m.row),
+              escapeClientHtml((m.date || '') + ' • ' + (m.branch || '')),
+              escapeClientHtml(m.product) + ' × ' + m.qty,
+              isRet ? 'm-bar-o' : 'm-bar-b',
+              m.sumKgs ? fmtSomUi(m.sumKgs) : (isRet ? 'Возврат' : 'Отгружено')
+            );
+          }).join('') + '</div>');
+      }
+      if (logs.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Логистика (' + logs.length + ')</div>' +
+          logs.map(lg => mNode(
+            '🚚', 'Рейс / доставка', lg.carrier || 'Перевозчик',
+            escapeClientHtml((lg.date || '') + (lg.destination ? (' • ' + lg.destination) : '')),
+            lg.deliveryCost > 0 ? ('Дорога: ' + fmtSomUi(lg.deliveryCost)) : '',
+            /доставлен/i.test(lg.status || '') ? 'm-bar-g' : (/возврат|отмен/i.test(lg.status || '') ? 'm-bar-r' : 'm-bar-b'),
+            lg.status || 'В пути'
+          )).join('') + '</div>');
+      }
+      if (docs.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Документы B2B (' + docs.length + ')</div>' +
+          docs.map(d => mNode(
+            '📄', d.docType || 'Документ B2B', d.docId,
+            escapeClientHtml((d.date || '') + ' • ' + (d.counterparty || '')),
+            fmtSomUi(d.sum), 'm-bar-b', d.docStatus || 'Готов',
+            d.pdfUrl ? ('<div style="margin-top:2px"><a href="' + escapeClientHtml(d.pdfUrl) + '" target="_blank" style="color:var(--blue);font-weight:700">📄 PDF ↗</a></div>') : ''
+          )).join('') + '</div>');
+      }
+
+      return '<div class="m-tree">' +
+        '<div class="m-node m-root"><div class="m-node-b">' +
+          '<div style="font-size:10px;opacity:.85">📦 Заказ покупателя</div>' +
+          '<div style="font-weight:800;font-size:13px">' + escapeClientHtml(o.orderId) + '</div>' +
+          '<div style="font-size:10.5px;color:#CBD5E1">' + escapeClientHtml((o.date || '') + ' • ' + (o.client || '—')) + '</div>' +
+          '<div style="font-weight:800;margin-top:2px">' + fmtSomUi(o.sum) + '</div>' +
+        '</div><div class="m-node-bar ' + rootBar + '">' + escapeClientHtml(o.status || 'Новый') + '</div></div>' +
+        (grps.length ? grps.join('') : '<div class="m-tree-grp"><div class="banner banner-info" style="margin:0">Связанных документов пока нет.</div></div>') +
+      '</div>';
+    }
+
+    function buildMiniOrderPlainText_(o) {
+      if (!o) return '';
+      const its = (o.items || []).map((i, idx) => (idx + 1) + '. ' + i.product + ' — ' + i.qty + ' × ' + Number(i.price || 0).toLocaleString('ru-RU') + ' = ' + fmtSomUi(i.lineSum));
+      return [
+        'ЭЛТОЙ СТРОЙ — Заказ ' + o.orderId,
+        'Дата: ' + (o.date || '—') + ' | ' + (o.status || '—'),
+        'Клиент: ' + (o.client || '—') + (o.phone ? ' (' + o.phone + ')' : ''),
+        (o.address && o.address !== '-') ? ('Адрес: ' + o.address) : '',
+        '',
+        ...its,
+        '',
+        'ИТОГО: ' + fmtSomUi(o.sum),
+        'Оплачено: ' + fmtSomUi(o.paid),
+        'Долг: ' + (Number(o.debt || 0) > 0 ? fmtSomUi(o.debt) : '0 сом')
+      ].filter(Boolean).join('\n');
+    }
+
+    async function sendOrderToTelegramMiniApp(mode, targetFio, note) {
+      const o = ORDER_CARD_ACTION_STATE.currentOrder || ORDER_SEARCH_STATE.currentOrder;
+      if (!o || !o.orderId) return;
+      try {
+        const res = await runGas('sendOrderCardToTelegramV57', APP.uid, { orderId: o.orderId, mode: mode || 'self', targetFio: targetFio || '', note: note || '' });
+        showToast((res && res.message) || 'Готово', (res && res.ok) ? 'ok' : 'err');
+        if (res && res.ok) {
+          const b = document.getElementById('m-oc-tg-box');
+          if (b) b.classList.add('hidden');
+        }
+      } catch (e) { showToast(e.message || 'Ошибка отправки', 'err'); }
+    }
+
+    async function openSendOrderColleagueMiniApp() {
+      const box = document.getElementById('m-oc-tg-box');
+      if (!box) return;
+      box.classList.remove('hidden');
+      box.innerHTML = '⏳ Загружаем сотрудников...';
+      try {
+        const res = await runGas('getTelegramColleaguesV57', APP.uid);
+        if (!res || !res.ok || !(res.colleagues || []).length) {
+          box.innerHTML = '⚠️ ' + escapeClientHtml((res && res.message) || 'Нет сотрудников с Telegram ID.');
+          return;
+        }
+        box.innerHTML = '<div style="font-weight:700;margin-bottom:4px">👥 Отправить карточку коллеге в TG:</div>' +
+          '<select id="m-oc-tg-fio" style="min-height:34px;font-size:12.5px;margin-bottom:5px">' +
+            res.colleagues.map(c => '<option value="' + escapeClientHtml(c.fio) + '">' + escapeClientHtml(c.fio + ' (' + c.role + ')') + '</option>').join('') +
+          '</select>' +
+          '<input id="m-oc-tg-note" type="text" placeholder="Примечание (необяз.)" style="min-height:34px;font-size:12.5px;margin-bottom:5px">' +
+          '<div class="grid-2" style="gap:5px">' +
+            '<button type="button" class="btn btn-primary" style="min-height:34px;font-size:12px" onclick="sendOrderToTelegramMiniApp(\'colleague\',document.getElementById(\'m-oc-tg-fio\').value,document.getElementById(\'m-oc-tg-note\').value)">✈️ Отправить</button>' +
+            '<button type="button" class="btn btn-outline" style="min-height:34px;font-size:12px" onclick="document.getElementById(\'m-oc-tg-box\').classList.add(\'hidden\')">Закрыть</button>' +
+          '</div>';
+      } catch (e) { box.innerHTML = 'Ошибка: ' + escapeClientHtml(e.message || ''); }
+    }
+
+    function sendOrderToWaMiniApp() {
+      const o = ORDER_CARD_ACTION_STATE.currentOrder || ORDER_SEARCH_STATE.currentOrder;
+      if (!o) return;
+      const txt = buildMiniOrderPlainText_(o);
+      const ph = String(o.phone || '').replace(/\D/g, '');
+      const d = ph.length === 10 && ph.startsWith('0') ? '996' + ph.slice(1) : (ph.length === 9 ? '996' + ph : ph);
+      const url = d ? ('https://wa.me/' + d + '?text=' + encodeURIComponent(txt)) : ('https://wa.me/?text=' + encodeURIComponent(txt));
+      window.open(url, '_blank');
+    }
+
+    function printOrderMiniApp() {
+      const o = ORDER_CARD_ACTION_STATE.currentOrder || ORDER_SEARCH_STATE.currentOrder;
+      if (!o) return;
+      const rows = (o.items || []).map((it, i) => '<tr><td>' + (i + 1) + '</td><td>' + escapeClientHtml(it.product) + '</td><td style="text-align:center">' + it.qty + '</td><td style="text-align:right">' + fmtSomUi(it.lineSum) + '</td></tr>').join('');
+      const w = window.open('', '_blank', 'width=720,height=600');
+      if (w) {
+        w.document.open();
+        w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>' + escapeClientHtml(o.orderId) + '</title><style>body{font-family:Arial,sans-serif;padding:18px;font-size:13px}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #cbd5e1;padding:5px 7px}th{background:#f1f5f9}</style></head><body><h2 style="margin:0 0 6px">ЭЛТОЙ СТРОЙ — ' + escapeClientHtml(o.orderId) + '</h2><div>' + escapeClientHtml(o.date || '') + ' • ' + escapeClientHtml(o.client || '') + ' ' + escapeClientHtml(o.phone || '') + '</div><table><thead><tr><th>#</th><th>Товар</th><th>Кол</th><th>Сумма</th></tr></thead><tbody>' + rows + '</tbody></table><b>Итого: ' + fmtSomUi(o.sum) + ' | Оплачено: ' + fmtSomUi(o.paid) + ' | Долг: ' + fmtSomUi(o.debt) + '</b></body></html>');
+        w.document.close();
+        setTimeout(() => { try { w.print(); } catch (e) {} }, 250);
+      } else {
+        copyOrderInvoiceMiniApp();
+        showToast('Печать заблокирована в Telegram — накладная скопирована (или нажмите «✈️ В TG»).', 'ok');
+      }
+    }
+
+    function copyOrderInvoiceMiniApp() {
+      const o = ORDER_CARD_ACTION_STATE.currentOrder || ORDER_SEARCH_STATE.currentOrder;
+      if (!o) return;
+      const txt = buildMiniOrderPlainText_(o);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('✅ Накладная скопирована!', 'ok')).catch(() => prompt('Скопируйте:', txt));
+      } else {
+        prompt('Скопируйте:', txt);
+      }
     }
 
     function renderOrderMatchChip(m, compact) {
