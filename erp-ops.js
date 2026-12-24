@@ -13,7 +13,8 @@ async function renderLogistics(main) {
   window._logistCodCacheV55 = (cod && cod.ok) ? cod : null;
   const toShip = r.toShip || [];
   const active = r.activeShipments || [];
-  const codTotal = active.reduce((s, x) => s + (Number(x.debt) || 0), 0);
+  const archive = r.deliveredArchive || [];
+  const codTotal = active.reduce((s, x) => s + (Number(x.debt || x.codAmount) || 0), 0);
   const codOnHand = (cod && cod.ok) ? Number(cod.totalOnHand || 0) : 0;
   const codPendList = (cod && cod.ok && cod.pendingHandovers) || [];
   const codLogists = (cod && cod.ok && cod.logists) || [];
@@ -64,20 +65,29 @@ async function renderLogistics(main) {
     </div>
     ${codBlockHtml}
     <div class="card"><h3 style="margin-bottom:8px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
-      <div class="table-wrap" style="max-height:34vh"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действие</th></tr></thead><tbody>
-        ${toShip.map(o => `<tr><td><b>${esc(o.orderId || o.id)}</b></td><td><b>${esc(o.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(o.address || o.region || '')}</span></td><td>${esc(o.product)}</td><td>${fmt(o.amount || o.sum)}</td><td style="color:${(o.debt||0)>0?'var(--red)':'var(--green)'};font-weight:700">${fmt(o.debt||0)}</td>
-          <td><button class="btn btn-primary" style="padding:4px 8px;font-size:11.5px" onclick="openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',branch:'${esc(o.branch||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
+      <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действия</th></tr></thead><tbody>
+        ${toShip.map(o => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(o.orderId || o.id)}')"><td><b>${esc(o.orderId || o.id)}</b></td><td><b>${esc(o.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(o.address || o.region || '')}</span></td><td style="max-width:240px">${clampCellHtml(o.product, 2)}</td><td>${fmt(o.amount || o.sum)}</td><td style="color:${(o.debt||0)>0?'var(--red)':'var(--green)'};font-weight:700">${fmt(o.debt||0)}</td>
+          <td onclick="event.stopPropagation()"><button class="btn btn-primary" style="padding:4px 8px;font-size:11.5px" onclick="event.stopPropagation();openOrderShipDrawer({id:'${esc(o.orderId||o.id)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',branch:'${esc(o.branch||'').replace(/'/g,"")}',debt:${Number(o.debt)||0}})">🚚 Отгрузить</button></td></tr>`).join('') || '<tr><td colspan="6">Все заказы отгружены ✅</td></tr>'}
       </tbody></table></div>
     </div>
     <div class="card"><h3 style="margin-bottom:8px">🛣 Активные рейсы и выкупы (${active.length})</h3>
-      <div class="table-wrap" style="max-height:42vh"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
-        ${active.map(s => `<tr><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||s.codAmount||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||s.codAmount||0)}</td>
-          <td style="white-space:nowrap">
-            <button class="cbtn" style="color:#0D8A56" onclick="deliverFromLogUi('${esc(s.orderId)}')">✅ Доставлен</button>
-            <button class="cbtn" style="color:#DC2626" onclick="returnFromLogUi('${esc(s.orderId)}')">↩️ Возврат</button>
-          </td></tr>`).join('') || '<tr><td colspan="6">Активных рейсов нет</td></tr>'}
+      <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
+        ${active.map(s => {
+          const stLow = String(s.status || '').trim().toLowerCase();
+          const isAlreadyDelivered = (stLow === 'доставлен' || stLow === 'доставлен и оплачен' || stLow === 'деньги в кассе');
+          return `<tr class="clickable-row" onclick="openOrderDrawer('${esc(s.orderId)}')"><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||s.codAmount||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||s.codAmount||0)}</td>
+            <td style="white-space:nowrap" onclick="event.stopPropagation()">
+              ${isAlreadyDelivered ? '' : `<button class="cbtn" style="color:#0D8A56" onclick="event.stopPropagation();deliverFromLogUi('${esc(s.orderId)}')">✅ Доставлен</button> `}
+              <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();returnFromLogUi('${esc(s.orderId)}')">↩️ Возврат</button>
+            </td></tr>`;
+        }).join('') || '<tr><td colspan="6">Активных рейсов нет</td></tr>'}
       </tbody></table></div>
-    </div>`;
+    </div>
+    ${archive.length ? `<details class="card"><summary style="cursor:pointer;font-weight:800;font-size:14px">📦 Архив доставленных рейсов (${archive.length})</summary>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:36vh;margin-top:8px"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Долг</th></tr></thead><tbody>
+        ${archive.map(s => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(s.orderId)}')"><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="color:var(--green);font-weight:700">${fmt(s.debt||s.codAmount||0)}</td></tr>`).join('')}
+      </tbody></table></div>
+    </details>` : ''}`;
 }
 
 function openLogistPickupDrawer() {
@@ -102,7 +112,8 @@ async function submitLogistPickupUi() {
 
 function openLogistHandoverDrawer() {
   const cod = window._logistCodCacheV55 || {};
-  const wallets = cod.wallets || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош'];
+  const rawWallets = cod.wallets || (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Магазин №1', 'Наличка Ош', 'Эл. переводы Ош'];
+  const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
   const avail = (cod.myBalance && cod.myBalance.availableForHandover) || '';
   openDrawer(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>💵 Сдача выкупа кассиру</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Сумма сдачи (сом) *<input id="lh-amt" class="inp" type="number" min="1" style="width:100%" value="${avail || ''}"></label>
@@ -191,7 +202,8 @@ async function renderShop(main) {
 }
 async function openShopSaleDrawer() {
   const cat = await ensureCatalogCache();
-  const wallets = (STATE.dicts && STATE.dicts.wallets) || ['Наличка Магазин №1', 'Наличка Бишкек', 'Наличка Ош'];
+  const rawWallets = (STATE.dicts && STATE.dicts.wallets) || ['Наличка Магазин №1', 'Наличка Бишкек', 'Наличка Ош'];
+  const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
   const opts = cat.slice(0, 1200).map(x => `<option value="${esc(x.name || x.search)}">`).join('');
   openDrawer(`
     <div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>🏪 Быстрая офлайн-продажа</h2><button class="btn" onclick="closeDrawer()">✕</button></div>
