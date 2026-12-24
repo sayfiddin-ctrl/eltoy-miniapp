@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=553'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=570'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -42,7 +42,8 @@ const STATE = {
   perms: null,
   dicts: {},
   catalogCache: null,
-  sec: 'dashboard',
+  sec: 'journal',
+  reportsTab: 'dashboard',
   ordersView: 'kanban',
   ordersFilter: { search: '', branch: 'ALL', manager: 'ALL', days: 21 },
   ordersSort: { key: '', dir: -1 },
@@ -241,11 +242,276 @@ function invalidateErpCaches(keys) {
   });
 }
 
-function openDrawer(html) {
-  document.getElementById('drawer-body').innerHTML = html;
-  document.getElementById('drawer-wrap').classList.remove('hidden');
+// --- v5.6.0: Единый 100% русский словарь сущностей, событий и ID ---
+const RU_ENTITY_DICT = {
+  ORDER: '📦 Заказ',
+  ORDERS: '📦 Заказ',
+  CASH: '💰 Касса',
+  STOCK: '🏭 Склад',
+  WAREHOUSE: '🏭 Склад',
+  LOGISTICS: '🚚 Логистика',
+  CRM: '👥 CRM',
+  CRM_LEAD: '👤 Лид (CRM)',
+  CLIENT: '👤 Клиент',
+  TRANSFER: '🔁 Перемещение',
+  INVENTORY: '📋 Ревизия',
+  SERVICE: '🔧 Сервис',
+  B2B: '📄 Документ B2B',
+  PURCHASE_REQ: '🛒 Заявка на закуп',
+  PERSONAL_DEBT: '💳 Личный счёт',
+  SALARY: '💵 Зарплата',
+  TABEL: '⏰ Табель',
+  PERIOD: '📅 Период',
+  PAYROLL_BACKUP: '💾 Архив ЗП',
+  ANOMALY: '⚠️ Разбор',
+  WEB_AUTH: '🔐 Вход в кабинет',
+  OTP: '🔑 Код входа',
+  SYSTEM: '⚙️ Система',
+  SETTINGS: '⚙️ Настройки',
+  AUDIT: '🛡️ Аудит',
+  MONTH_CLOSE: '🔒 Закрытие месяца',
+  HIRE_INVITE: '📩 Анкета найма',
+  OPENING_BALANCE: '⚖️ Баланс 01.12',
+  RECEIPT_OCR: '🔍 Проверка чека',
+  PURCHASE_CART: '🛒 Корзина закупа'
+};
+
+const RU_EVENT_DICT = {
+  ADMIN_EDIT: 'Правка',
+  ADMIN_STORNO: 'Сторно',
+  STORNO: 'Сторно',
+  KANBAN_MOVE: 'Смена стадии',
+  KANBAN_MOVE_CUSTOM: 'Своя стадия',
+  CRM_MOVE: 'Этап воронки',
+  CREATE_SKU: 'Новый товар',
+  TRANSFER_CREATE: 'Отправка перемещения',
+  TRANSFER_SENT: 'Отправлено в путь',
+  TRANSFER_RECEIVE: 'Приёмка перемещения',
+  TRANSFER_RECEIVED: 'Принято на склад',
+  TRANSFER_DIFF: 'Расхождение приёмки',
+  TRANSFER_CANCEL: 'Отмена перемещения',
+  TRANSFER_CANCELLED: 'Перемещение отменено',
+  CASH_DUP_OVERRIDE: 'Повтор проведён вручную',
+  PARTIAL_RETURN: 'Частичный возврат',
+  PRE_CLOSE_BACKUP: 'Бэкап перед закрытием',
+  MONTH_CLOSE: 'Закрытие месяца',
+  MONTH_CLOSED: 'Месяц закрыт',
+  WEB_OTP_LOGIN: 'Вход по коду',
+  OTP: 'Вход по коду',
+  ANOMALY_RESOLVED: 'Разобрано / Норма',
+  ANOMALY_REOPEN: 'Возвращено в разбор',
+  ANOMALY_REOPENED: 'Возвращено в разбор',
+  CREATE: 'Создание',
+  UPDATE: 'Обновление',
+  CANCEL: 'Отмена',
+  DELETE: 'Удаление',
+  APPROVE: 'Подтверждено',
+  REJECT: 'Отклонено',
+  INV_APPROVE: 'Утверждение ревизии',
+  EDIT_REQUEST: 'Запрос на правку',
+  HIRE_INVITE_CREATED: 'Анкета отправлена',
+  HIRE_INVITE_CAPTURED: 'TG ID захвачен',
+  HIRE_INVITE_APPROVED: 'Принят в штат',
+  HIRE_INVITE_REJECTED: 'Анкета отклонена',
+  OPENING_BALANCE_BACKUP: 'Бэкап баланса 01.12',
+  OPENING_BALANCE_APPLIED: 'Применён баланс 01.12'
+};
+
+function ruEntityLabel(code) {
+  const k = String(code || '').trim().toUpperCase();
+  return RU_ENTITY_DICT[k] || String(code || '—');
 }
-function closeDrawer() { document.getElementById('drawer-wrap').classList.add('hidden'); }
+
+function ruEventLabel(ev) {
+  const k = String(ev || '').trim().toUpperCase();
+  return RU_EVENT_DICT[k] || String(ev || '—');
+}
+
+function ruDocIdLabel(id) {
+  return String(id || '—').replace(/\bROW-(\d+)\b/gi, 'Стр. $1');
+}
+
+function clampCellHtml(text, lines = 2) {
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw) return '—';
+  const cls = Number(lines) === 1 ? 'cell-clamp-1' : 'cell-clamp-2';
+  return `<div class="${cls}" title="${esc(raw)}">${esc(raw)}</div>`;
+}
+
+function isInstallmentPayOrWallet(val) {
+  return /зеро|мадал|рассроч|ab\s*business|абанк/i.test(String(val || ''));
+}
+
+function cleanFormWallets(list, keepValOpt) {
+  const arr = Array.isArray(list) ? list.filter(Boolean) : [];
+  const keepLow = String(keepValOpt || '').trim().toLowerCase();
+  const hasAb = arr.some(w => String(w || '').trim().toLowerCase() === 'ab business');
+  const out = [];
+  const seen = {};
+  arr.forEach(w => {
+    const clean = String(w || '').trim();
+    const low = clean.toLowerCase();
+    if (low === 'абанк (рассрочка)' && low !== keepLow) {
+      if (!hasAb && !seen['ab business']) {
+        seen['ab business'] = true;
+        out.push('AB Business');
+      }
+      return;
+    }
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(clean);
+    }
+  });
+  return out;
+}
+
+// --- v5.6.0: Плотность строк таблиц + авто-высота контейнеров ---
+const ERP_DENSITY_KEY = 'ELTOY_TABLE_DENSITY_V1';
+const ERP_CARD_MODE_KEY = 'ELTOY_CARD_MODE_V1';
+
+function applyTableDensity() {
+  const mode = localStorage.getItem(ERP_DENSITY_KEY) || 'normal';
+  const isCompact = mode === 'compact';
+  document.body.classList.toggle('density-compact', isCompact);
+  const btn = document.getElementById('density-toggle-btn');
+  if (btn) {
+    btn.textContent = isCompact ? '📏 Обычный' : '📏 Компактно';
+    btn.title = isCompact ? 'Переключить на обычный размер строк' : 'Переключить на компактный режим строк';
+  }
+}
+
+function toggleTableDensity() {
+  const cur = localStorage.getItem(ERP_DENSITY_KEY) || 'normal';
+  const next = cur === 'compact' ? 'normal' : 'compact';
+  try { localStorage.setItem(ERP_DENSITY_KEY, next); } catch (e) {}
+  applyTableDensity();
+  requestAnimationFrame(autoSizeTableWraps);
+}
+
+function autoSizeTableWraps() {
+  const wraps = document.querySelectorAll('#main-content .table-wrap');
+  wraps.forEach(w => {
+    if (w.dataset.userResized === '1' || w.dataset.fixedHeight === '1') return;
+    if (w.closest('details') || w.closest('#drawer-body')) return;
+    const rect = w.getBoundingClientRect();
+    if (rect.width === 0 || rect.top <= 0) return;
+    if (w.style.maxHeight) w.style.maxHeight = '';
+    const avail = Math.floor(window.innerHeight - rect.top - 22);
+    w.style.height = Math.max(260, avail) + 'px';
+  });
+}
+
+// --- v5.6.0: 2 режима карточки документа (На весь экран / Плавающее окно) + сохранение позиции списка ---
+let _savedListScroll = null;
+let _drawerMode = localStorage.getItem(ERP_CARD_MODE_KEY) || 'full';
+
+function applyDrawerModeClass() {
+  const wrap = document.getElementById('drawer-wrap');
+  const body = document.getElementById('drawer-body');
+  if (!wrap || !body) return;
+  wrap.classList.toggle('drawer-mode-full', _drawerMode !== 'float');
+  wrap.classList.toggle('drawer-mode-float', _drawerMode === 'float');
+  if (_drawerMode !== 'float') {
+    body.style.left = ''; body.style.top = ''; body.style.right = '';
+    body.style.width = ''; body.style.height = '';
+  }
+  const modeBtn = document.getElementById('drawer-mode-btn');
+  if (modeBtn) {
+    modeBtn.textContent = _drawerMode === 'float' ? '⛶ На весь экран' : '🗗 В окне';
+  }
+}
+
+function toggleDrawerMode() {
+  _drawerMode = _drawerMode === 'float' ? 'full' : 'float';
+  try { localStorage.setItem(ERP_CARD_MODE_KEY, _drawerMode); } catch (e) {}
+  applyDrawerModeClass();
+}
+
+function bindFloatingDrawerDrag() {
+  const bar = document.getElementById('drawer-topbar');
+  const box = document.getElementById('drawer-body');
+  if (!bar || !box || bar.dataset.dragBound === '1') return;
+  bar.dataset.dragBound = '1';
+  bar.addEventListener('mousedown', (e) => {
+    if (_drawerMode !== 'float' || e.button !== 0) return;
+    if (e.target.closest('button, a, input, select')) return;
+    e.preventDefault();
+    const rect = box.getBoundingClientRect();
+    const startX = e.clientX, startY = e.clientY;
+    const origLeft = rect.left, origTop = rect.top;
+    box.style.right = 'auto';
+    box.style.left = origLeft + 'px';
+    box.style.top = origTop + 'px';
+    const onMove = (mv) => {
+      const nextL = Math.max(8, Math.min(window.innerWidth - 120, origLeft + (mv.clientX - startX)));
+      const nextT = Math.max(48, Math.min(window.innerHeight - 60, origTop + (mv.clientY - startY)));
+      box.style.left = nextL + 'px';
+      box.style.top = nextT + 'px';
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+
+function onDrawerBackdropClick(ev) {
+  if (ev.target !== ev.currentTarget) return;
+  if (_drawerMode === 'float') return;
+  closeDrawer();
+}
+
+function openDrawer(html) {
+  const wrap = document.getElementById('drawer-wrap');
+  const body = document.getElementById('drawer-body');
+  if (!wrap || !body) return;
+  if (wrap.classList.contains('hidden')) {
+    const tblScrolls = [];
+    document.querySelectorAll('#main-content .table-wrap').forEach((el, idx) => {
+      tblScrolls.push({ idx, top: el.scrollTop, left: el.scrollLeft });
+    });
+    _savedListScroll = { winY: window.scrollY || 0, tblScrolls };
+  }
+  const modeLabel = _drawerMode === 'float' ? '⛶ На весь экран' : '🗗 В окне';
+  body.innerHTML = `<div class="drawer-topbar" id="drawer-topbar">
+    <button type="button" class="btn" style="padding:4px 9px;font-size:11.5px" onclick="closeDrawer()">← Назад в список</button>
+    <div style="flex:1"></div>
+    <button type="button" class="btn" id="drawer-mode-btn" style="padding:4px 9px;font-size:11.5px" onclick="toggleDrawerMode()">${modeLabel}</button>
+    <button type="button" class="btn" style="padding:4px 9px;font-size:11.5px" onclick="closeDrawer()" title="Закрыть (Esc)">✕</button>
+  </div><div class="drawer-scroll">${html}</div>`;
+  applyDrawerModeClass();
+  bindFloatingDrawerDrag();
+  wrap.classList.remove('hidden');
+}
+
+function closeDrawer() {
+  const wrap = document.getElementById('drawer-wrap');
+  if (wrap) wrap.classList.add('hidden');
+  if (_savedListScroll) {
+    const s = _savedListScroll;
+    _savedListScroll = null;
+    requestAnimationFrame(() => {
+      window.scrollTo(0, s.winY || 0);
+      const wraps = document.querySelectorAll('#main-content .table-wrap');
+      (s.tblScrolls || []).forEach(it => {
+        if (wraps[it.idx]) { wraps[it.idx].scrollTop = it.top; wraps[it.idx].scrollLeft = it.left; }
+      });
+    });
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const wrap = document.getElementById('drawer-wrap');
+    if (wrap && !wrap.classList.contains('hidden')) {
+      const tag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+      if (tag !== 'SELECT') closeDrawer();
+    }
+  }
+});
 
 // Строгая ролевая матрица всех 7 отделов «Элтой Строй»
 function applyRbacMenu() {
@@ -280,8 +546,17 @@ function applyRbacMenu() {
     salary: true,   // «Моя ЗП» доступна всем сотрудникам
     ms_reconcile: isAdmOrOwn || isAcc || isMgr,
     anomalies: isAdmOrOwn || isAcc || isMgr,
+    opening_balance: isAdmOrOwn || isAcc,
     journal: isAdmOrOwn || isAcc || isMgr,
     audit: isAdmOrOwn || isAcc
+  };
+  allow.reports = Boolean(allow.dashboard || allow.opreport || allow.ms_reconcile || allow.anomalies || allow.opening_balance);
+  STATE.reportsAllow = {
+    dashboard: allow.dashboard,
+    opreport: allow.opreport,
+    ms_reconcile: allow.ms_reconcile,
+    anomalies: allow.anomalies,
+    opening_balance: allow.opening_balance
   };
 
   document.querySelectorAll('#sidebar .nav-item').forEach(el => {
@@ -289,13 +564,18 @@ function applyRbacMenu() {
     el.classList.toggle('hidden', !allow[s]);
   });
   if (!allow[STATE.sec]) {
-    STATE.sec = allow.dashboard ? 'dashboard' : (allow.orders ? 'orders' : (allow.cash ? 'cash' : (allow.stock ? 'stock' : 'salary')));
+    STATE.sec = allow.journal ? 'journal' : (allow.orders ? 'orders' : (allow.cash ? 'cash' : (allow.stock ? 'stock' : (allow.reports ? 'reports' : 'salary'))));
   }
 }
 
 function goSec(sec) {
-  STATE.sec = sec;
-  document.querySelectorAll('#sidebar .nav-item').forEach(el => el.classList.toggle('active', el.dataset.sec === sec));
+  if (['dashboard', 'opreport', 'ms_reconcile', 'anomalies', 'opening_balance'].includes(sec)) {
+    STATE.reportsTab = sec;
+    STATE.sec = 'reports';
+  } else {
+    STATE.sec = sec;
+  }
+  document.querySelectorAll('#sidebar .nav-item').forEach(el => el.classList.toggle('active', el.dataset.sec === STATE.sec));
   refreshCurrentPage();
 }
 
@@ -303,7 +583,8 @@ async function refreshCurrentPage() {
   const main = document.getElementById('main-content');
   main.innerHTML = '<div style="padding:32px;text-align:center;color:#5F6D79">⏳ Загрузка...</div>';
   try {
-    if (STATE.sec === 'dashboard') await renderDashboard(main);
+    if (STATE.sec === 'reports') await renderReportsHub(main);
+    else if (STATE.sec === 'dashboard') await renderDashboard(main);
     else if (STATE.sec === 'orders') await renderOrders(main);
     else if (STATE.sec === 'crm') await renderCrm(main);
     else if (STATE.sec === 'shop') await renderShop(main);
@@ -450,6 +731,30 @@ function matchColFilterValue(cellText, rawQuery) {
   return true;
 }
 
+function updateTableToolsVisibility(table, tableKey, activeFilterCount) {
+  const scopeEl = table.closest('.table-wrap') || table;
+  const resetFltBtn = scopeEl.querySelector('.col-flt-reset-btn');
+  const resetWBtn = scopeEl.querySelector('.col-w-reset-btn');
+  const hasCustomW = table.classList.contains('has-custom-widths');
+  const hasFlt = activeFilterCount > 0;
+  if (resetFltBtn) {
+    resetFltBtn.classList.toggle('is-hidden', !hasFlt);
+    if (hasFlt) {
+      resetFltBtn.textContent = '✕ Сброс фильтров (' + activeFilterCount + ')';
+      resetFltBtn.style.background = '#FEE2E2';
+      resetFltBtn.style.borderColor = '#FCA5A5';
+      resetFltBtn.style.color = '#991B1B';
+      resetFltBtn.title = 'Сбросить активные фильтры столбцов';
+    }
+  }
+  if (resetWBtn) {
+    resetWBtn.classList.toggle('is-hidden', !hasCustomW);
+    resetWBtn.textContent = '↔ Автоширина';
+  }
+  const bar = scopeEl.querySelector('.col-tbl-bar');
+  if (bar) bar.classList.toggle('empty-tools', !hasFlt && !hasCustomW);
+}
+
 function applyTableColFilters(table, tableKey) {
   const flts = window._erpColFilters[tableKey] || {};
   const activeEntries = Object.entries(flts).filter(([, v]) => String(v || '').trim() !== '');
@@ -471,23 +776,7 @@ function applyTableColFilters(table, tableKey) {
       tr.style.display = visible ? '' : 'none';
     });
   }
-  const scopeEl = table.closest('.table-wrap') || table;
-  const resetBtn = scopeEl.querySelector('.col-flt-reset-btn');
-  if (resetBtn) {
-    if (activeEntries.length > 0) {
-      resetBtn.textContent = '✕ ' + activeEntries.length;
-      resetBtn.style.background = '#FEE2E2';
-      resetBtn.style.borderColor = '#FCA5A5';
-      resetBtn.style.color = '#991B1B';
-      resetBtn.title = 'Сбросить фильтры столбцов (' + activeEntries.length + ')';
-    } else {
-      resetBtn.textContent = '✕';
-      resetBtn.style.background = '#fff';
-      resetBtn.style.borderColor = '#CBD5E1';
-      resetBtn.style.color = '#94A3B8';
-      resetBtn.title = 'Сбросить фильтры столбцов';
-    }
-  }
+  updateTableToolsVisibility(table, tableKey, activeEntries.length);
 }
 
 function applySavedColWidths(table, tableKey) {
@@ -523,6 +812,9 @@ function resetTableColWidths(table, tableKey) {
   }
   table.style.width = '';
   table.classList.remove('has-custom-widths');
+  const flts = window._erpColFilters[tableKey] || {};
+  const cnt = Object.values(flts).filter(v => String(v || '').trim() !== '').length;
+  updateTableToolsVisibility(table, tableKey, cnt);
 }
 
 function enhanceSingleTable(table) {
@@ -587,6 +879,9 @@ function enhanceSingleTable(table) {
         all[tableKey] = widths;
         saveColWidths(all);
         window._suppressNextThClickUntil = Date.now() + 260;
+        const flts = window._erpColFilters[tableKey] || {};
+        const cnt = Object.values(flts).filter(v => String(v || '').trim() !== '').length;
+        updateTableToolsVisibility(table, tableKey, cnt);
       };
 
       window.addEventListener('mousemove', onMove);
@@ -609,9 +904,9 @@ function enhanceSingleTable(table) {
     box.className = 'col-flt-tools';
     const resetFltBtn = document.createElement('button');
     resetFltBtn.type = 'button';
-    resetFltBtn.className = 'col-flt-btn col-flt-reset-btn';
-    resetFltBtn.textContent = '✕';
-    resetFltBtn.title = 'Сбросить фильтры столбцов';
+    resetFltBtn.className = 'col-flt-btn col-flt-reset-btn is-hidden';
+    resetFltBtn.textContent = '✕ Сброс фильтров';
+    resetFltBtn.title = 'Сбросить активные фильтры столбцов';
     resetFltBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       window._erpColFilters[tableKey] = {};
@@ -620,9 +915,9 @@ function enhanceSingleTable(table) {
     });
     const resetWBtn = document.createElement('button');
     resetWBtn.type = 'button';
-    resetWBtn.className = 'col-flt-btn';
-    resetWBtn.textContent = '↔';
-    resetWBtn.title = 'Сбросить ширину столбцов';
+    resetWBtn.className = 'col-flt-btn col-w-reset-btn is-hidden';
+    resetWBtn.textContent = '↔ Автоширина';
+    resetWBtn.title = 'Вернуть автоматическую ширину столбцов';
     resetWBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       resetTableColWidths(table, tableKey);
@@ -707,14 +1002,24 @@ function enhanceSingleTable(table) {
   };
 
   const attachObservers = () => {
+    applyTableDensity();
     ['main-content', 'drawer-body'].forEach(id => {
       const el = document.getElementById(id);
       if (el && !el.dataset.tblObs) {
         el.dataset.tblObs = '1';
-        new MutationObserver(scheduleEnhance).observe(el, { childList: true, subtree: true });
+        new MutationObserver(() => {
+          scheduleEnhance();
+          requestAnimationFrame(autoSizeTableWraps);
+        }).observe(el, { childList: true, subtree: true });
       }
     });
+    let rszTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(rszTimer);
+      rszTimer = setTimeout(autoSizeTableWraps, 120);
+    });
     enhanceAllErpTables();
+    requestAnimationFrame(autoSizeTableWraps);
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachObservers);
