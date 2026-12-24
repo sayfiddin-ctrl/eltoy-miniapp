@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=575'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=576'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -630,7 +630,86 @@ async function refreshCurrentPage() {
 async function openGlobalSearch(q) {
   const trimmed = String(q || '').trim();
   if (!trimmed) { const el = document.getElementById('global-search'); if (el) el.focus(); return; }
-  openOrderDrawer(trimmed);
+  openDrawer(`<div style="padding:18px">⏳ Ищем «<b>${esc(trimmed)}</b>» по всей базе заказов...</div>`);
+  let r;
+  try {
+    r = await rpc('searchOrdersQuick', STATE.uid, trimmed);
+  } catch (e) {
+    openDrawer(`<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка поиска:</b> ${esc(e.message)}</div>`);
+    return;
+  }
+  if (!r || !r.ok) {
+    openDrawer(`<div class="card">${esc((r && r.message) || 'Ошибка поиска')}</div>`);
+    return;
+  }
+  const matches = Array.isArray(r.matches) ? r.matches : [];
+  if (!matches.length && !r.order) {
+    window._lastGlobalSearchRes = null;
+    openDrawer(`
+      <h2 style="margin-bottom:8px">🔎 Поиск: «${esc(trimmed)}»</h2>
+      <div class="card" style="background:#FEF2F2;border-color:#FECACA;color:#991B1B;text-align:center;padding:18px">
+        <div style="font-size:15px;font-weight:800;margin-bottom:4px">По запросу «${esc(trimmed)}» заказов не найдено</div>
+        <div style="font-size:12px">Попробуйте номер (<code>2569</code>), имя, телефон, город или сумму.</div>
+      </div>
+      <div class="toolbar" style="margin-top:8px">
+        <input id="gs-retry-inp" class="inp" style="flex:1" value="${esc(trimmed)}" placeholder="Другой запрос..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
+        <button type="button" class="btn btn-primary" onclick="openGlobalSearch(document.getElementById('gs-retry-inp').value)">🔍 Найти</button>
+      </div>
+    `);
+    return;
+  }
+  if ((matches.length === 1 && r.order) || (r.isExactIdMatch && r.order)) {
+    window._lastGlobalSearchRes = null;
+    openOrderDrawer(r.order.orderId, r, { fromSearch: false });
+    return;
+  }
+  window._lastGlobalSearchRes = r;
+  renderGlobalSearchResultsDrawer(r);
+}
+
+function renderGlobalSearchResultsDrawer(res) {
+  const r = res || window._lastGlobalSearchRes;
+  if (!r) return;
+  const matches = Array.isArray(r.matches) ? r.matches : [];
+  const total = Number(r.totalMatches || matches.length) || matches.length;
+  const sumAll = matches.reduce((s, x) => s + (Number(x.sum) || 0), 0);
+  const paidAll = matches.reduce((s, x) => s + (Number(x.paid) || 0), 0);
+  const debtAll = matches.reduce((s, x) => s + (Number(x.debt) || 0), 0);
+
+  openDrawer(`
+    <div class="toolbar" style="margin-bottom:6px">
+      <h2>🔎 Результаты поиска: «${esc(r.query || '')}»</h2>
+      <div style="display:inline-flex;gap:4px;margin-left:auto;align-items:center">
+        <input id="gs-drawer-inp" class="inp" style="width:200px" value="${esc(r.query || '')}" placeholder="Уточнить запрос..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
+        <button type="button" class="btn btn-primary" onclick="openGlobalSearch(document.getElementById('gs-drawer-inp').value)">🔍</button>
+      </div>
+    </div>
+    <div class="stat-strip">
+      <div class="stat-pill"><span class="lbl">Найдено:</span><span class="val">${total}${total > matches.length ? ` (показаны ${matches.length})` : ''}</span></div>
+      <div class="stat-pill"><span class="lbl">Сумма:</span><span class="val">${fmt(sumAll)} с</span></div>
+      <div class="stat-pill"><span class="lbl">Оплачено:</span><span class="val" style="color:var(--green)">${fmt(paidAll)} с</span></div>
+      <div class="stat-pill"><span class="lbl">Долг:</span><span class="val" style="color:${debtAll>0?'var(--red)':'var(--green)'}">${fmt(debtAll)} с</span></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:5px">💡 Нажмите на строку заказа, чтобы открыть карточку (можно вернуться обратно к этому списку).</div>
+    <div class="table-wrap" data-fixed-height="1" style="max-height:calc(100vh - 210px)">
+      <table>
+        <thead><tr><th>ID</th><th>Дата</th><th>Клиент / Телефон</th><th>Товар</th><th>Менеджер</th><th>Сумма</th><th>Оплачено</th><th>Долг</th><th>Статус</th></tr></thead>
+        <tbody>
+          ${matches.map(m => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(m.orderId)}', null, { fromSearch: true })">
+            <td style="white-space:nowrap"><b>${esc(m.orderId)}</b></td>
+            <td style="white-space:nowrap">${esc(m.date || '')}</td>
+            <td><b>${esc(m.client || '—')}</b>${m.phone ? `<br><span style="font-size:11px;color:var(--muted)">${esc(m.phone)}</span>` : ''}</td>
+            <td style="max-width:220px">${clampCellHtml(m.product, 2)}</td>
+            <td style="white-space:nowrap">${esc(m.manager || '')}</td>
+            <td style="white-space:nowrap;font-weight:700">${fmt(m.sum)}</td>
+            <td style="white-space:nowrap;color:var(--green)">${fmt(m.paid)}</td>
+            <td style="white-space:nowrap;color:${Number(m.debt)>0?'var(--red)':'var(--muted)'};font-weight:700">${fmt(m.debt)}</td>
+            <td>${statusPill(m.status)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `);
 }
 
 async function boot() {
