@@ -30,7 +30,7 @@ const _urlSig = params.get('sig') || '';
 if (_urlUid && _urlWsig) {
   const _exp = Number(_urlWsig.split('.')[0]) || 0;
   saveSession(_urlUid, _urlWsig, _exp);
-  try { history.replaceState(null, '', location.pathname + '?v=574'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?v=575'); } catch (e) {}
 }
 const _saved = loadSavedSession() || {};
 
@@ -314,7 +314,8 @@ const RU_EVENT_DICT = {
   HIRE_INVITE_APPROVED: 'Принят в штат',
   HIRE_INVITE_REJECTED: 'Анкета отклонена',
   OPENING_BALANCE_BACKUP: 'Бэкап баланса 01.12',
-  OPENING_BALANCE_APPLIED: 'Применён баланс 01.12'
+  OPENING_BALANCE_APPLIED: 'Применён баланс 01.12',
+  SEND_TELEGRAM: 'Отправлено в Telegram'
 };
 
 function ruEntityLabel(code) {
@@ -520,6 +521,13 @@ document.addEventListener('keydown', (e) => {
       const tag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
       if (tag !== 'SELECT') closeDrawer();
     }
+  }
+});
+
+// Закрытие выпадающих меню .ms-dd при клике вне них
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.ms-dd')) {
+    document.querySelectorAll('.ms-dd.open').forEach(el => el.classList.remove('open'));
   }
 });
 
