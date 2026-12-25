@@ -191,17 +191,18 @@ function applyStockBalancesLocal() {
     ${sorted.slice(0, 350).map(it => {
       const cartQty = getPurchaseCartItemQty(it.name);
       const safeNm = esc(it.name).replace(/'/g, '');
+      const encNm = encodeURIComponent(it.name || '');
       const cartCell = cartQty > 0
         ? `<div style="display:inline-flex;align-items:center;gap:3px"><button class="cbtn" onclick="addToPurchaseCart('${safeNm}',-1)">−</button><b>${cartQty}</b><button class="cbtn" onclick="addToPurchaseCart('${safeNm}',1)">+</button></div>`
         : `<button class="cbtn" onclick="addToPurchaseCart('${safeNm}',1)">🛒 В закуп</button>`;
       return `<tr style="${it.isMinus?'background:#FEF2F2':''}">
-      <td><b>${esc(it.name)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(it.category || '')} ${it.supplier ? '• '+esc(it.supplier) : ''}</div></td>
+      <td><a href="javascript:void(0)" onclick="openEditSkuDrawer(decodeURIComponent('${encNm}'))" style="color:var(--navy);text-decoration:none;font-weight:700" title="Открыть карточку товара">${esc(it.name)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(it.category || '')} ${it.supplier ? '• '+esc(it.supplier) : ''}</div></td>
       <td style="font-size:11px">${esc(it.code)}<br>${esc(it.ean)}</td>
       <td>${it.mag}</td><td>${it.rear}</td><td>${it.osh}</td><td><b>${it.total}</b></td>
       <td>${fmt(it.avgCost)}</td><td style="white-space:nowrap">${fmt(it.min)} / ${fmt(it.max)}</td>
       <td><span style="font-size:11px">${esc(it.status)}</span></td>
       <td style="white-space:nowrap">${cartCell}</td>
-      <td><button class="cbtn" onclick="printLabel('${safeNm}')">🖨 QR</button></td>
+      <td style="white-space:nowrap"><button class="cbtn" onclick="openEditSkuDrawer(decodeURIComponent('${encNm}'))" title="Редактировать товар">✏️</button> <button class="cbtn" onclick="printLabel('${safeNm}')" title="Печать QR">🖨</button></td>
     </tr>`;
     }).join('') || '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено</td></tr>'}</tbody></table></div>`;
 }
@@ -676,6 +677,185 @@ async function saveNewSkuErp() {
     supplier: document.getElementById('d-sup').value, barcode: document.getElementById('d-ean').value
   });
   alert(r.message); if (r.ok) { window._stockOvCache = null; STATE.catalogCache = null; closeDrawer(); refreshCurrentPage(); }
+}
+
+// --- v5.8.5: Карточка редактирования товара (1-в-1 МойСклад) ---
+function recalcEditSkuPricesErp(force) {
+  const buyEl = document.getElementById('es-buy');
+  const minEl = document.getElementById('es-min');
+  const saleEl = document.getElementById('es-sale');
+  const hintEl = document.getElementById('es-price-hint');
+  if (!buyEl || !minEl || !saleEl) return;
+  const p = calcAutoSkuPricesErp(buyEl.value);
+  if (p.min > 0) {
+    if (force) { minEl.value = p.min; saleEl.value = p.sale; minEl.dataset.manual = ''; saleEl.dataset.manual = ''; }
+    if (hintEl) {
+      hintEl.style.display = 'flex';
+      hintEl.innerHTML = `<span>💡 По формуле (+25% / +45%): Мин <b>${fmt(p.min)}</b> • Продажа <b>${fmt(p.sale)}</b> • Безопасн. ≈ <b>${fmt(p.safe)}</b> сом</span>` +
+        `<button type="button" class="cbtn" onclick="recalcEditSkuPricesErp(true)">↻ Подставить</button>`;
+    }
+  } else if (hintEl) {
+    hintEl.style.display = 'none';
+  }
+}
+
+async function openEditSkuDrawer(skuName) {
+  if (!skuName) return;
+  openDrawer('<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка карточки товара...</div>');
+  const [cardRes, ov] = await Promise.all([
+    rpc('getProductSkuCard', STATE.uid, { name: skuName }),
+    ensureStockOverview()
+  ]);
+  if (!cardRes || !cardRes.ok || !cardRes.sku) {
+    openDrawer(`<div class="banner banner-err">${esc((cardRes && cardRes.message) || 'Не удалось загрузить карточку товара')}</div>`);
+    return;
+  }
+  const s = cardRes.sku;
+  const canEdit = Boolean(cardRes.canEdit);
+  const fc = (ov && ov.facets) || { categories: [], brands: [], suppliers: [] };
+  const uniq = (...arrs) => {
+    const seen = Object.create(null), res = [];
+    arrs.forEach(a => (a || []).forEach(v => {
+      const str = String(v || '').trim();
+      if (!str || str === '-') return;
+      const k = str.toLowerCase();
+      if (!seen[k]) { seen[k] = 1; res.push(str); }
+    }));
+    return res.sort((x, y) => x.localeCompare(y, 'ru'));
+  };
+  const brands = uniq(fc.brands, STATE.dicts && STATE.dicts.brands, [s.brand]);
+  const suppliers = uniq(fc.suppliers, STATE.dicts && STATE.dicts.counterparties, [s.supplier]);
+  const categories = uniq(fc.categories, [s.category]);
+  const lbl = 'display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:3px';
+  const dis = canEdit ? '' : 'disabled';
+  const encOld = encodeURIComponent(s.name || '');
+  const safePrint = esc(s.name || '').replace(/'/g, '');
+
+  openDrawer(`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        ${canEdit ? `<button class="btn btn-green" id="es-save-btn" onclick="saveEditSkuErp(decodeURIComponent('${encOld}'))">💾 Сохранить</button>` : ''}
+        <button class="btn" onclick="closeDrawer()">Отмена</button>
+        <button class="btn" onclick="printLabel('${safePrint}')">🖨 Печать QR</button>
+      </div>
+      <span style="font-size:11.5px;color:var(--muted)">Код: <b>${esc(s.code || '—')}</b> • стр. ${s.catRow}</span>
+    </div>
+
+    <div class="stat-strip" style="margin-bottom:10px">
+      <div class="stat-pill"><span class="lbl">Итого:</span><span class="val">${s.total} шт</span></div>
+      <div class="stat-pill"><span class="lbl">Маг №1:</span><span class="val">${s.mag}</span></div>
+      <div class="stat-pill"><span class="lbl">Скл №1:</span><span class="val">${s.rear}</span></div>
+      <div class="stat-pill"><span class="lbl">Ош:</span><span class="val">${s.osh}</span></div>
+      <div class="stat-pill"><span class="lbl">Резерв:</span><span class="val">${s.reserved}</span></div>
+      <div class="stat-pill"><span class="lbl">Доступно:</span><span class="val" style="color:var(--green)">${s.avail}</span></div>
+    </div>
+
+    <datalist id="es-cat-dl">${categories.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="es-br-dl">${brands.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="es-sup-dl">${suppliers.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+
+    <div style="margin-bottom:10px">
+      <label for="es-name" style="${lbl}">* Наименование товара</label>
+      <input id="es-name" class="inp" style="width:100%;font-size:14.5px;font-weight:700" value="${esc(s.name)}" ${dis}>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:8px">
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px">
+        <div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:8px">📋 Общие данные</div>
+        <div style="margin-bottom:7px"><label for="es-brand" style="${lbl}">Марка / Бренд</label><input id="es-brand" class="inp" style="width:100%" list="es-br-dl" value="${esc(s.brand)}" ${dis}></div>
+        <div style="margin-bottom:7px"><label for="es-cat" style="${lbl}">Категория (Группа)</label><input id="es-cat" class="inp" style="width:100%" list="es-cat-dl" value="${esc(s.category)}" ${dis}></div>
+        <div style="margin-bottom:7px"><label for="es-sup" style="${lbl}">Поставщик</label>
+          <div style="display:flex;gap:4px"><input id="es-sup" class="inp" style="flex:1;min-width:0" list="es-sup-dl" value="${esc(s.supplier)}" ${dis}>${canEdit ? `<button class="btn" onclick="inlineAddSupplier('es-sup')" title="Новый поставщик">➕</button>` : ''}</div>
+        </div>
+        <div style="margin-bottom:7px"><label for="es-art" style="${lbl}">Артикул</label><input id="es-art" class="inp" style="width:100%" value="${esc(s.article)}" ${dis}></div>
+        <div style="margin-bottom:7px"><label for="es-ean" style="${lbl}">Штрихкод EAN-13</label>
+          <div style="display:flex;gap:4px"><input id="es-ean" class="inp" style="flex:1;min-width:0" value="${esc(s.barcode)}" ${dis}>${canEdit ? `<button class="btn" onclick="document.getElementById('es-ean').value=genLocalEan13()" title="Сгенерировать">🎲</button>` : ''}</div>
+        </div>
+        <div><label for="es-minstk" style="${lbl}">Мин. остаток (порог «К закупу», шт)</label><input id="es-minstk" class="inp" style="width:100%" type="number" value="${s.minStock}" ${dis}></div>
+      </div>
+
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px">
+        <div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:8px">💰 Цены и маржа</div>
+        <div style="margin-bottom:7px"><label for="es-buy" style="${lbl}">Закупочная цена (сом)</label><input id="es-buy" class="inp" style="width:100%" type="number" value="${s.buyPrice || ''}" oninput="recalcEditSkuPricesErp(false)" ${dis}></div>
+        <div style="margin-bottom:7px"><label for="es-min" style="${lbl}">Минимальная цена (сом) ${s.minPriceIsFormula ? '<span style="color:#0D8A56">• ⚙️ авто</span>' : ''}</label><input id="es-min" class="inp" style="width:100%" type="number" value="${s.minPrice || ''}" placeholder="Пусто = формула +25%" ${dis}></div>
+        <div style="margin-bottom:7px"><label for="es-sale" style="${lbl}">Цена продажи (сом) ${s.salePriceIsFormula ? '<span style="color:#0D8A56">• ⚙️ авто</span>' : ''}</label><input id="es-sale" class="inp" style="width:100%" type="number" value="${s.salePrice || ''}" placeholder="Пусто = формула +45%" ${dis}></div>
+        <div id="es-price-hint" style="display:none;align-items:center;justify-content:space-between;gap:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:6px 8px;font-size:11px;margin-bottom:8px"></div>
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.6;border-top:1px dashed #CBD5E1;padding-top:6px">
+          <div>Ср. себестоимость: <b>${fmt(s.avgCost)} сом</b></div>
+          <div>Безопасная мин. цена: <b>${s.safeMinPrice ? fmt(s.safeMinPrice) + ' сом' : '—'}</b></div>
+          <div>Факт. маржа: <b>${s.marginPct !== null ? s.marginPct + '%' : '—'}</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="font-size:11px;color:var(--muted)">
+      ℹ️ При изменении наименования система автоматически обновит его в Каталоге, Остатках, Справочнике, Складе и Заказах — остатки и себестоимость не потеряются.
+    </div>
+  `);
+  recalcEditSkuPricesErp(false);
+}
+
+async function saveEditSkuErp(oldName) {
+  const btn = document.getElementById('es-save-btn');
+  const newName = (document.getElementById('es-name')?.value || '').trim();
+  if (!newName) { alert('Введите наименование товара'); return; }
+  const minRaw = (document.getElementById('es-min')?.value || '').trim();
+  const saleRaw = (document.getElementById('es-sale')?.value || '').trim();
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Сохраняем...'; }
+  try {
+    const r = await rpc('updateProductSku', STATE.uid, {
+      oldName: oldName,
+      name: newName,
+      brand: (document.getElementById('es-brand')?.value || '').trim(),
+      category: (document.getElementById('es-cat')?.value || '').trim(),
+      supplier: (document.getElementById('es-sup')?.value || '').trim(),
+      article: (document.getElementById('es-art')?.value || '').trim(),
+      barcode: (document.getElementById('es-ean')?.value || '').trim(),
+      buyPrice: Number(document.getElementById('es-buy')?.value) || 0,
+      minPrice: minRaw ? (Number(minRaw) || 0) : 0,
+      salePrice: saleRaw ? (Number(saleRaw) || 0) : 0,
+      useAutoMin: !minRaw,
+      useAutoSale: !saleRaw,
+      minStock: Number(document.getElementById('es-minstk')?.value) || 0
+    });
+    if (!r || !r.ok) { alert((r && r.message) || 'Ошибка сохранения'); return; }
+    // Точечно обновляем кэш (0-мс UX без перезагрузки всей вкладки!)
+    const s = r.sku || {};
+    const oldLow = String(oldName || '').toLowerCase();
+    if (window._stockOvCache && Array.isArray(window._stockOvCache.items)) {
+      const it = window._stockOvCache.items.find(x => String(x.name || '').toLowerCase() === oldLow);
+      if (it) {
+        it.name = s.name || newName;
+        it.search = s.name || newName;
+        it.firm = s.brand || '';
+        it.category = s.category || '';
+        it.supplier = s.supplier || '';
+        it.ean = s.barcode || it.ean;
+        if (s.buyPrice > 0 && !it.avgCost) it.avgCost = s.buyPrice;
+        if (s.minPrice > 0) it.min = s.minPrice;
+        if (s.salePrice > 0) it.max = s.salePrice;
+        it.minStock = s.minStock;
+      }
+    }
+    if (Array.isArray(STATE.catalogCache)) {
+      const c = STATE.catalogCache.find(x => String(x.name || '').toLowerCase() === oldLow);
+      if (c) {
+        c.name = s.name || newName;
+        c.search = s.name || newName;
+        c.firm = s.brand || '';
+        c.category = s.category || '';
+        c.supplier = s.supplier || '';
+        if (s.minPrice > 0) c.min = s.minPrice;
+        if (s.salePrice > 0) c.max = s.salePrice;
+      }
+    }
+    closeDrawer();
+    applyStockBalancesLocal();
+    if (typeof toast === 'function') toast(r.message || '✅ Сохранено');
+    else alert(r.message || '✅ Сохранено');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Сохранить'; }
+  }
 }
 
 async function openBatchReceiptDrawer(prefillSupplier) {
