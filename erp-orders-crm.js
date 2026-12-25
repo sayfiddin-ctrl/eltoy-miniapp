@@ -28,6 +28,7 @@ async function renderOrders(main, forceReload = false) {
   const f = STATE.ordersFilter;
   if (!f.manager) f.manager = 'ALL';
   if (!f.branch) f.branch = 'ALL';
+  if (!f.dispatchGroup) f.dispatchGroup = 'ALL';
 
   const modeBar = `<div class="toolbar">
     <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
@@ -43,6 +44,7 @@ async function renderOrders(main, forceReload = false) {
     <button class="btn btn-primary" onclick="openNewOrderDrawer()">➕ Новый заказ</button>
     ${canCustomStage ? `<button class="btn" onclick="openAddKanbanStagePrompt()">➕ Новая стадия</button>` : ''}
   </div>
+  <div id="ord-dispatch-bar" class="toolbar" style="margin-top:-2px;padding-top:2px;gap:5px"></div>
   <div id="ord-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка заказов...</div></div>`;
 
   if (!document.getElementById('ord-body')) {
@@ -64,6 +66,7 @@ async function switchOrdersView(view) {
 }
 
 async function loadOrdersDataIfNeeded_(forceReload) {
+  const catPromise = ensureCatalogCache().catch(() => []);
   if (STATE.ordersView === 'kanban') {
     if (forceReload || !window._ordersKanbanCache || !window._ordersKanbanCache.ok) {
       const r = await rpc('getKanbanBoard', STATE.uid, { days: STATE.ordersFilter.days, search: '' });
@@ -75,7 +78,84 @@ async function loadOrdersDataIfNeeded_(forceReload) {
       window._ordersTableCache = r;
     }
   }
+  await catPromise;
   fillOrdersFacetSelects_();
+}
+
+// --- Умная классификация отгружаемости заказа (Бишкек / Ош / Смешанный) по остаткам и точке ---
+function buildCatalogStockLookup_() {
+  const map = Object.create(null);
+  const src = (window._stockOvCache && Array.isArray(window._stockOvCache.items) && window._stockOvCache.items.length)
+    ? window._stockOvCache.items
+    : (Array.isArray(STATE.catalogCache) ? STATE.catalogCache : []);
+  for (let i = 0; i < src.length; i++) {
+    const it = src[i];
+    const nm = String(it.name || it.search || '').trim().toLowerCase();
+    if (!nm) continue;
+    const bish = (Number(it.mag) || 0) + (Number(it.rear) || 0);
+    const osh = Number(it.osh) || 0;
+    map[nm] = { bish, osh };
+  }
+  return map;
+}
+
+function classifyOrderDispatchPoint_(ord, catMap) {
+  const brLow = String((ord && ord.branch) || '').toLowerCase();
+  const isOshBranch = brLow.indexOf('ош') !== -1 || brLow.indexOf('склад №2') !== -1;
+  const rawProd = String((ord && ord.product) || '').trim();
+  const parts = rawProd ? rawProd.split(/\s+\+\s+/).map(s => s.trim()).filter(Boolean) : [];
+  let onlyBish = 0, onlyOsh = 0, both = 0, missing = 0, matched = 0;
+
+  for (let i = 0; i < parts.length; i++) {
+    const m = parts[i].match(/^(.+?)\s*[×xх]\s*(\d+(?:[.,]\d+)?)\s*$/i);
+    const pName = (m ? m[1] : parts[i]).trim().toLowerCase();
+    const qty = m ? (Number(String(m[2]).replace(',', '.')) || 1) : 1;
+    const st = catMap[pName];
+    if (!st) continue;
+    matched++;
+    const okB = st.bish >= qty;
+    const okO = st.osh >= qty;
+    if (okB && okO) both++;
+    else if (okB) onlyBish++;
+    else if (okO) onlyOsh++;
+    else missing++;
+  }
+
+  // 1) Смешанный: часть позиций только в Бишкеке, часть только в Оше
+  if (onlyBish > 0 && onlyOsh > 0) {
+    return { code: 'MIXED', label: '🔀 Смешанный', bg: '#FEF3C7', color: '#92400E', order: 2 };
+  }
+  // 2) Все найденные позиции есть только в Оше
+  if (matched > 0 && onlyOsh > 0 && onlyBish === 0) {
+    return { code: 'OSH', label: '🏔 Ош', bg: '#DCFCE7', color: '#166534', order: 1 };
+  }
+  // 3) Все найденные позиции есть только в Бишкеке
+  if (matched > 0 && onlyBish > 0 && onlyOsh === 0) {
+    return { code: 'BISHKEK', label: '📦 Бишкек', bg: '#DBEAFE', color: '#1E40AF', order: 0 };
+  }
+  // 4) Есть в обеих точках или нет остатков — ориентируемся на точку заказа
+  if (isOshBranch) {
+    return { code: 'OSH', label: missing > 0 ? '🏔 Ош (нет ост.)' : '🏔 Ош', bg: '#DCFCE7', color: '#166534', order: 1 };
+  }
+  return { code: 'BISHKEK', label: missing > 0 ? '📦 Бишкек (нет ост.)' : '📦 Бишкек', bg: '#DBEAFE', color: '#1E40AF', order: 0 };
+}
+
+function setOrderDispatchGroup_(grp) {
+  STATE.ordersFilter.dispatchGroup = grp || 'ALL';
+  applyOrdersViewLocal();
+}
+
+function renderOrderDispatchBar_(counts) {
+  const bar = document.getElementById('ord-dispatch-bar');
+  if (!bar) return;
+  const cur = (STATE.ordersFilter && STATE.ordersFilter.dispatchGroup) || 'ALL';
+  const c = counts || { ALL: 0, BISHKEK: 0, OSH: 0, MIXED: 0 };
+  bar.innerHTML =
+    `<span style="font-size:11.5px;color:var(--muted);font-weight:700;margin-right:2px">Отгрузка:</span>` +
+    `<button class="chip ${cur==='ALL'?'active':''}" onclick="setOrderDispatchGroup_('ALL')">🌐 Все (${c.ALL})</button>` +
+    `<button class="chip ${cur==='BISHKEK'?'active':''}" onclick="setOrderDispatchGroup_('BISHKEK')">📦 Бишкек (${c.BISHKEK})</button>` +
+    `<button class="chip ${cur==='OSH'?'active':''}" onclick="setOrderDispatchGroup_('OSH')">🏔 Ош (${c.OSH})</button>` +
+    `<button class="chip ${cur==='MIXED'?'active':''}" style="${c.MIXED>0&&cur!=='MIXED'?'border-color:#F59E0B;color:#92400E;background:#FFFBEB':''}" onclick="setOrderDispatchGroup_('MIXED')">🔀 Смешанный (${c.MIXED})</button>`;
 }
 
 function fillOrdersFacetSelects_() {
@@ -133,6 +213,9 @@ function applyOrdersViewLocal() {
   const q = String(f.search || '').trim().toLowerCase();
   const mgr = f.manager && f.manager !== 'ALL' ? f.manager.toLowerCase() : '';
   const br = f.branch && f.branch !== 'ALL' ? f.branch.toLowerCase() : '';
+  const dg = f.dispatchGroup && f.dispatchGroup !== 'ALL' ? f.dispatchGroup : 'ALL';
+  const catMap = buildCatalogStockLookup_();
+  const dgCounts = { ALL: 0, BISHKEK: 0, OSH: 0, MIXED: 0 };
   const canCustomStage = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isShopManager));
 
   if (STATE.ordersView === 'kanban') {
@@ -141,6 +224,26 @@ function applyOrdersViewLocal() {
     window._kbOrderMap = {};
     const metaByName = {};
     (r.stagesMeta || []).forEach(m => { metaByName[m.name] = m; });
+
+    // Сначала классифицируем и считаем счётчики по точкам отгрузки
+    const stageCardsMap = {};
+    r.stages.forEach(st => {
+      const rawCards = r.columns[st] || [];
+      rawCards.forEach(c => { window._kbOrderMap[c.id] = c; });
+      const baseFiltered = rawCards.filter(c => {
+        if (mgr && String(c.manager || '').toLowerCase() !== mgr) return false;
+        if (br && String(c.branch || '').toLowerCase() !== br) return false;
+        if (q && (String(c.id || '') + ' ' + String(c.client || '') + ' ' + String(c.phone || '') + ' ' + String(c.product || '') + ' ' + String(c.manager || '')).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      stageCardsMap[st] = baseFiltered.filter(c => {
+        c._dg = classifyOrderDispatchPoint_(c, catMap);
+        dgCounts.ALL++;
+        if (dgCounts[c._dg.code] !== undefined) dgCounts[c._dg.code]++;
+        return dg === 'ALL' || c._dg.code === dg;
+      });
+    });
+    renderOrderDispatchBar_(dgCounts);
 
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap">
@@ -151,17 +254,10 @@ function applyOrdersViewLocal() {
         </span>
       </div>
       <div class="kanban-board">${r.stages.map(st => {
-        const rawCards = r.columns[st] || [];
-        const cards = rawCards.filter(c => {
-          if (mgr && String(c.manager || '').toLowerCase() !== mgr) return false;
-          if (br && String(c.branch || '').toLowerCase() !== br) return false;
-          if (q && (String(c.id || '') + ' ' + String(c.client || '') + ' ' + String(c.phone || '') + ' ' + String(c.product || '') + ' ' + String(c.manager || '')).toLowerCase().indexOf(q) === -1) return false;
-          return true;
-        });
+        const cards = stageCardsMap[st] || [];
         const meta = metaByName[st] || { type: 'working', isCustom: false };
         const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
         const gateLbl = meta.type === 'deposit' ? '🔒 оплата' : meta.type === 'ship' ? '🚚 отгрузка' : meta.type === 'deliver' ? '✅ выдача' : meta.type === 'close' ? '🔒 0 долг' : meta.type === 'cancel' ? '⚠️ причина' : '';
-        rawCards.forEach(c => { window._kbOrderMap[c.id] = c; });
         return `<div class="kb-col ${isGate ? 'kb-gate' : ''}" data-stage="${esc(st)}"
             ondragover="event.preventDefault();this.classList.add('drag-over')"
             ondragleave="this.classList.remove('drag-over')"
@@ -179,11 +275,12 @@ function applyOrdersViewLocal() {
               : (c.depositStatus === 'CONFIRMED' && c.depositAmount > 0 && c.debt > 1)
                 ? `<div class="dep-pill dep-ok">✅ Задаток ${fmt(c.depositAmount)} сом</div>`
                 : '';
+            const dgPill = c._dg ? `<span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${c._dg.bg};color:${c._dg.color}">${c._dg.label}</span>` : '';
             return `<div class="kb-card" draggable="true"
                 ondragstart="handleOrderDragStart(event,'${esc(c.id)}',this)"
                 ondragend="this.classList.remove('dragging')"
                 onclick="openOrderDrawer('${esc(c.id)}')">
-              <div style="display:flex;justify-content:space-between"><b>${esc(c.id)}</b><span style="font-size:10.5px;color:${c.ageDays>=3?'#E50347':'#5F6D79'}">${c.ageDays} дн.</span></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><b>${esc(c.id)}</b>${dgPill}<span style="font-size:10.5px;color:${c.ageDays>=3?'#E50347':'#5F6D79'}">${c.ageDays} дн.</span></div>
               <div style="margin:3px 0;font-weight:600">${esc(c.client)}</div>
               <div class="kb-sum">${fmt(c.sum)} сом ${c.debt>0?`<span style="color:#E50347;font-size:11px">(долг ${fmt(c.debt)})</span>`:''}</div>
               ${depPill}
@@ -195,12 +292,19 @@ function applyOrdersViewLocal() {
   } else {
     const r = window._ordersTableCache;
     if (!r || !r.ok) { body.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка загрузки таблицы заказов:</b> ${esc((r && r.message) || 'нет ответа')}</div>`; return; }
-    const rows = (r.rows || []).filter(o => {
+    const baseRows = (r.rows || []).filter(o => {
       if (mgr && String(o.manager || '').toLowerCase() !== mgr) return false;
       if (br && String(o.branch || '').toLowerCase() !== br) return false;
       if (q && (String(o.id || '') + ' ' + String(o.client || '') + ' ' + String(o.phone || '') + ' ' + String(o.product || '') + ' ' + String(o.manager || '')).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
+    const rows = baseRows.filter(o => {
+      o._dg = classifyOrderDispatchPoint_(o, catMap);
+      dgCounts.ALL++;
+      if (dgCounts[o._dg.code] !== undefined) dgCounts[o._dg.code]++;
+      return dg === 'ALL' || o._dg.code === dg;
+    });
+    renderOrderDispatchBar_(dgCounts);
     renderOrdersTableHtml_(body, rows, false);
   }
 }
@@ -209,6 +313,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
   const sorted = sortList(rawRows, STATE.ordersSort, {
     id: x => x.id || '',
     date: x => parseRuDateMs(x.date),
+    dispatch: x => (x._dg ? x._dg.order : 9),
     sum: x => parseMoneyNum(x.sum),
     paid: x => parseMoneyNum(x.paid),
     debt: x => parseMoneyNum(x.debt),
@@ -218,14 +323,15 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
   const st = STATE.ordersSort || { key: '', dir: -1 };
   const q = String(STATE.ordersFilter.search || '').trim();
   body.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px">
-      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Отгрузка','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,(x._dg&&x._dg.label)||'',x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
       <span style="font-size:11px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (вся база)' : ' (из 250)'}</span>
       ${q ? `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
     </div>
     <div class="table-wrap"><table><thead><tr>
       ${thSort('ID', 'id', st, 'toggleOrdersSort')}
       ${thSort('Дата', 'date', st, 'toggleOrdersSort')}
-      <th>Точка</th><th>Менеджер</th><th>Клиент / Связь</th><th>Товар</th>
+      ${thSort('Отгрузка', 'dispatch', st, 'toggleOrdersSort')}
+      <th>Менеджер</th><th>Клиент / Связь</th><th>Товар</th>
       ${thSort('Сумма', 'sum', st, 'toggleOrdersSort')}
       ${thSort('Оплачено', 'paid', st, 'toggleOrdersSort')}
       ${thSort('Долг', 'debt', st, 'toggleOrdersSort')}
@@ -233,7 +339,9 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
       <th>Ввод</th>
     </tr></thead><tbody>
     ${sorted.map(o => `<tr onclick="openOrderDrawer('${esc(o.id)}')" style="cursor:pointer">
-      <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.branch)}</td><td>${esc(o.manager)}</td>
+      <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td>
+      <td style="white-space:nowrap">${o._dg ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:${o._dg.bg};color:${o._dg.color}">${o._dg.label}</span>` : ''}<div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(o.branch)}</div></td>
+      <td>${esc(o.manager)}</td>
       <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td style="max-width:240px">${clampCellHtml(o.product, 2)}</td>
       <td style="white-space:nowrap;font-weight:700">${esc(o.sum)}</td><td style="white-space:nowrap">${esc(o.paid)}</td><td style="white-space:nowrap;color:#E50347">${esc(o.debt)}</td>
       <td>${statusPill(o.status)}</td><td><span style="font-size:11px">${esc(o.input)}</span></td>
