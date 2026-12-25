@@ -586,13 +586,20 @@ function applyRbacMenu() {
   }
 }
 
-function goSec(sec) {
-  if (['dashboard', 'opreport', 'ms_reconcile', 'anomalies', 'opening_balance'].includes(sec)) {
-    STATE.reportsTab = sec;
+function goSec(sec, force) {
+  const isRepSub = ['dashboard', 'opreport', 'ms_reconcile', 'anomalies', 'opening_balance'].includes(sec);
+  const nextSec = isRepSub ? 'reports' : sec;
+  const nextRepTab = isRepSub ? sec : STATE.reportsTab;
+  if (!force && STATE._renderedSec === nextSec && STATE.sec === nextSec && (!isRepSub || STATE.reportsTab === nextRepTab)) {
+    return;
+  }
+  if (isRepSub) {
+    STATE.reportsTab = nextRepTab;
     STATE.sec = 'reports';
   } else {
     STATE.sec = sec;
   }
+  STATE._renderedSec = STATE.sec;
   document.querySelectorAll('#sidebar .nav-item').forEach(el => el.classList.toggle('active', el.dataset.sec === STATE.sec));
   refreshCurrentPage({ hard: true });
 }
