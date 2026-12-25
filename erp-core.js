@@ -224,21 +224,100 @@ function thSort(label, key, sortState, fnCall) {
   return `<th style="cursor:pointer;user-select:none" onclick="${fnCall}('${key}')">${label}<span style="opacity:${active ? 1 : 0.4};font-size:10px">${arrow}</span></th>`;
 }
 
+// --- v6.3.0: Единый SWR-кэш, Keep-Alive вкладки и точечный DOM-патч (0 лишних перерисовок) ---
+window.ERP_SWR_CACHE = window.ERP_SWR_CACHE || {};
+window._erpSecScrollY = window._erpSecScrollY || {};
+window._erpSecLastSync = window._erpSecLastSync || {};
+
+function erpHashStr_(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36) + '_' + s.length;
+}
+
+function patchHtmlIfChanged(el, html) {
+  if (!el) return false;
+  const nextStr = String(html == null ? '' : html);
+  const nextHash = erpHashStr_(nextStr);
+  if (el.dataset && el.dataset._h === nextHash) return false;
+  const wraps = Array.from(el.querySelectorAll('.table-wrap'));
+  const saved = wraps.map(w => ({ t: w.scrollTop || 0, l: w.scrollLeft || 0 }));
+  el.innerHTML = nextStr;
+  if (el.dataset) el.dataset._h = nextHash;
+  if (saved.length) {
+    const newWraps = Array.from(el.querySelectorAll('.table-wrap'));
+    saved.forEach((s, i) => {
+      if (newWraps[i]) { newWraps[i].scrollTop = s.t; newWraps[i].scrollLeft = s.l; }
+    });
+  }
+  return true;
+}
+
+function swrGet(key, maxAgeMs) {
+  const rec = window.ERP_SWR_CACHE[key];
+  if (!rec) return null;
+  if (maxAgeMs && (Date.now() - rec.ts > maxAgeMs)) return null;
+  return rec.data;
+}
+
+function swrSet(key, data) {
+  window.ERP_SWR_CACHE[key] = { data, ts: Date.now() };
+  return data;
+}
+
+function swrClear(key) {
+  if (!key) { window.ERP_SWR_CACHE = {}; return; }
+  delete window.ERP_SWR_CACHE[key];
+}
+
+function markSecDirty_(sec) {
+  const host = document.getElementById('main-content');
+  if (!host) return;
+  const pane = host.querySelector(':scope > .erp-sec-pane[data-sec-pane="' + sec + '"]');
+  if (pane) pane.dataset.dirty = '1';
+  delete window._erpSecLastSync[sec];
+}
+
+function getSecPane(sec) {
+  const host = document.getElementById('main-content');
+  if (!host) return null;
+  const key = sec || STATE.sec || 'orders';
+  let pane = host.querySelector(':scope > .erp-sec-pane[data-sec-pane="' + key + '"]');
+  if (!pane) {
+    pane = document.createElement('div');
+    pane.className = 'erp-sec-pane';
+    pane.dataset.secPane = key;
+    host.appendChild(pane);
+  }
+  return pane;
+}
+
+function resolveSecPane(container, sec) {
+  if (container && container.id !== 'main-content') return container;
+  return getSecPane(sec || STATE.sec);
+}
+
 function invalidateErpCaches(keys) {
   const arr = Array.isArray(keys) ? keys : [keys];
   arr.forEach(k => {
-    if (k === 'crm') window._crmCache = null;
-    else if (k === 'orders') { window._ordersKanbanCache = null; window._ordersTableCache = null; }
-    else if (k === 'stock') { window._stockOvCache = null; STATE.catalogCache = null; }
-    else if (k === 'transfers') window._trfCacheV534 = null;
-    else if (k === 'cash') { window._cashTopCache = null; window._cashLookupCache = null; STATE.cashItems = []; }
-    else if (k === 'salary') window._lastPayroll = null;
-    else if (k === 'debts') { window._oldDebtsCache = null; window._orderDebtsCache = null; }
-    else if (k === 'suppliers') { window._suppliersCache = null; window._otherCreditorsCache = null; }
-    else if (k === 'inv') { if (STATE.inv) { STATE.inv.items = []; STATE.inv.history = null; } }
-    else if (k === 'anomalies') window._anomaliesCacheV55 = null;
-    else if (k === 'journal') window._journalCacheV55 = null;
-    else if (k === 'logistCod') window._logistCodCacheV55 = null;
+    swrClear(k);
+    if (k === 'crm') { window._crmCache = null; markSecDirty_('crm'); }
+    else if (k === 'orders') { window._ordersKanbanCache = null; window._ordersTableCache = null; markSecDirty_('orders'); }
+    else if (k === 'stock') { window._stockOvCache = null; STATE.catalogCache = null; markSecDirty_('stock'); }
+    else if (k === 'transfers') { window._trfCacheV534 = null; markSecDirty_('stock'); }
+    else if (k === 'cash') { window._cashTopCache = null; window._cashLookupCache = null; STATE.cashItems = []; markSecDirty_('cash'); }
+    else if (k === 'salary') { window._lastPayroll = null; markSecDirty_('salary'); }
+    else if (k === 'debts') { window._oldDebtsCache = null; window._orderDebtsCache = null; markSecDirty_('old_debts'); }
+    else if (k === 'suppliers') { window._suppliersCache = null; window._otherCreditorsCache = null; markSecDirty_('suppliers'); }
+    else if (k === 'inv') { if (STATE.inv) { STATE.inv.items = []; STATE.inv.history = null; } markSecDirty_('inventory'); }
+    else if (k === 'anomalies') { window._anomaliesCacheV55 = null; markSecDirty_('reports'); markSecDirty_('anomalies'); }
+    else if (k === 'journal') { window._journalCacheV55 = null; markSecDirty_('journal'); }
+    else if (k === 'logistCod') { window._logistCodCacheV55 = null; markSecDirty_('logistics'); }
+    else { markSecDirty_(k); }
   });
 }
 
@@ -594,6 +673,9 @@ function goSec(sec, force) {
   if (!force && STATE._renderedSec === nextSec && STATE.sec === nextSec && (!isRepSub || STATE.reportsTab === nextRepTab)) {
     return;
   }
+  // Сохраняем позицию прокрутки текущей вкладки
+  if (STATE.sec) window._erpSecScrollY[STATE.sec] = window.scrollY || 0;
+
   if (isRepSub) {
     STATE.reportsTab = nextRepTab;
     STATE.sec = 'reports';
@@ -602,10 +684,33 @@ function goSec(sec, force) {
   }
   STATE._renderedSec = STATE.sec;
   document.querySelectorAll('#sidebar .nav-item').forEach(el => el.classList.toggle('active', el.dataset.sec === STATE.sec));
-  refreshCurrentPage({ hard: true });
+
+  // Keep-Alive переключение (0 мс): показываем уже смонтированную панель без стирания DOM
+  const host = document.getElementById('main-content');
+  if (host) {
+    host.querySelectorAll(':scope > .erp-sec-pane').forEach(p => {
+      p.classList.toggle('hidden', p.dataset.secPane !== STATE.sec);
+    });
+  }
+  const pane = getSecPane(STATE.sec);
+  if (pane) pane.classList.remove('hidden');
+
+  const alreadyMounted = Boolean(pane && pane.dataset.mounted === '1' && pane.children.length > 0);
+  if (alreadyMounted && !force) {
+    const savedY = Number(window._erpSecScrollY[STATE.sec]) || 0;
+    window.scrollTo(0, savedY);
+    const lastTs = Number(window._erpSecLastSync[STATE.sec]) || 0;
+    const isStale = (Date.now() - lastTs) > 25000;
+    if (isRepSub || pane.dataset.dirty === '1' || isStale) {
+      pane.dataset.dirty = '0';
+      refreshCurrentPage({ hard: false, background: true });
+    }
+    return;
+  }
+  refreshCurrentPage({ hard: !alreadyMounted });
 }
 
-// v5.7.14: мягкое обновление без белого экрана «⏳ Загрузка...» и без скачка скролла во всех 18 вкладках
+// v5.7.14 + v6.3.0: мягкое обновление в Keep-Alive панель без белого экрана и скачка скролла
 function setSoftLoadingBar(on) {
   let bar = document.getElementById('erp-soft-bar');
   if (!bar) {
@@ -618,48 +723,65 @@ function setSoftLoadingBar(on) {
 }
 
 async function refreshCurrentPage(opts) {
-  const main = document.getElementById('main-content');
-  const isHard = Boolean((opts && opts.hard) || !main || !main.children.length);
+  const host = document.getElementById('main-content');
+  if (!host) return;
+  const sec = STATE.sec;
+  host.querySelectorAll(':scope > .erp-sec-pane').forEach(p => {
+    p.classList.toggle('hidden', p.dataset.secPane !== sec);
+  });
+  const main = getSecPane(sec);
+  if (!main) return;
+  main.classList.remove('hidden');
+
+  const isHard = Boolean((opts && opts.hard) || main.dataset.mounted !== '1' || !main.children.length);
   const prevScrollY = window.scrollY || 0;
-  const prevWrapScrolls = main ? Array.from(main.querySelectorAll('.table-wrap')).map(el => el.scrollTop || 0) : [];
-  const prevKb = main ? main.querySelector('.kanban-board') : null;
+  const prevWrapScrolls = Array.from(main.querySelectorAll('.table-wrap')).map(el => ({ t: el.scrollTop || 0, l: el.scrollLeft || 0 }));
+  const prevKb = main.querySelector('.kanban-board');
   const prevKbScroll = prevKb ? { top: prevKb.scrollTop || 0, left: prevKb.scrollLeft || 0 } : null;
-  if (isHard) {
+  if (isHard && !main.children.length) {
     main.innerHTML = '<div style="padding:32px;text-align:center;color:#5F6D79">⏳ Загрузка...</div>';
   } else {
     setSoftLoadingBar(true);
   }
   try {
-    if (!isHard && STATE.sec === 'cash' && document.getElementById('cash-j-wrap')) {
+    if (!isHard && sec === 'cash' && document.getElementById('cash-j-wrap')) {
       await loadCashJournalOnly(false);
-    } else if (STATE.sec === 'reports') await renderReportsHub(main);
-    else if (STATE.sec === 'dashboard') await renderDashboard(main);
-    else if (STATE.sec === 'orders') await renderOrders(main);
-    else if (STATE.sec === 'crm') await renderCrm(main);
-    else if (STATE.sec === 'shop') await renderShop(main);
-    else if (STATE.sec === 'opreport') await renderOpReport(main);
-    else if (STATE.sec === 'logistics') await renderLogistics(main);
-    else if (STATE.sec === 'service') await renderService(main);
-    else if (STATE.sec === 'b2b') await renderB2B(main);
-    else if (STATE.sec === 'cash') await renderCash(main);
-    else if (STATE.sec === 'stock') await renderStock(main);
-    else if (STATE.sec === 'inventory') await renderInventory(main);
-    else if (STATE.sec === 'purchase') await renderPurchase(main);
-    else if (STATE.sec === 'old_debts') await renderOldDebts(main);
-    else if (STATE.sec === 'suppliers') await renderSuppliers(main);
-    else if (STATE.sec === 'tabel') await renderTabel(main);
-    else if (STATE.sec === 'salary') await renderSalary(main);
-    else if (STATE.sec === 'ms_reconcile') await renderMsReconcile(main);
-    else if (STATE.sec === 'anomalies') await renderAnomaliesReview(main);
-    else if (STATE.sec === 'journal') await renderUnifiedJournal(main);
-    else if (STATE.sec === 'chat') await renderChatSectionErp(main);
-    else if (STATE.sec === 'audit') await renderAudit(main);
-    if (!isHard) {
+    } else if (sec === 'reports') await renderReportsHub(main);
+    else if (sec === 'dashboard') await renderDashboard(main);
+    else if (sec === 'orders') await renderOrders(main);
+    else if (sec === 'crm') await renderCrm(main);
+    else if (sec === 'shop') await renderShop(main);
+    else if (sec === 'opreport') await renderOpReport(main);
+    else if (sec === 'logistics') await renderLogistics(main);
+    else if (sec === 'service') await renderService(main);
+    else if (sec === 'b2b') await renderB2B(main);
+    else if (sec === 'cash') await renderCash(main);
+    else if (sec === 'stock') await renderStock(main);
+    else if (sec === 'inventory') await renderInventory(main);
+    else if (sec === 'purchase') await renderPurchase(main);
+    else if (sec === 'old_debts') await renderOldDebts(main);
+    else if (sec === 'suppliers') await renderSuppliers(main);
+    else if (sec === 'tabel') await renderTabel(main);
+    else if (sec === 'salary') await renderSalary(main);
+    else if (sec === 'ms_reconcile') await renderMsReconcile(main);
+    else if (sec === 'anomalies') await renderAnomaliesReview(main);
+    else if (sec === 'journal') await renderUnifiedJournal(main);
+    else if (sec === 'chat') await renderChatSectionErp(main);
+    else if (sec === 'audit') await renderAudit(main);
+
+    main.dataset.mounted = '1';
+    main.dataset.dirty = '0';
+    window._erpSecLastSync[sec] = Date.now();
+
+    if (!isHard && STATE.sec === sec) {
       window.scrollTo(0, prevScrollY);
       Array.from(main.querySelectorAll('.table-wrap')).forEach((el, idx) => {
-        if (prevWrapScrolls[idx]) el.scrollTop = prevWrapScrolls[idx];
+        if (prevWrapScrolls[idx]) {
+          el.scrollTop = prevWrapScrolls[idx].t;
+          el.scrollLeft = prevWrapScrolls[idx].l;
+        }
       });
-      if (prevKbScroll && main) {
+      if (prevKbScroll) {
         const kb = main.querySelector('.kanban-board');
         const kh = document.getElementById('kb-heads-row');
         if (kb) { kb.scrollTop = prevKbScroll.top; kb.scrollLeft = prevKbScroll.left; }
@@ -667,7 +789,11 @@ async function refreshCurrentPage(opts) {
       }
     }
   } catch (e) {
-    main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
+    if (isHard) {
+      main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
+    } else {
+      console.error('Background refresh error [' + sec + ']:', e);
+    }
   } finally {
     setSoftLoadingBar(false);
   }
