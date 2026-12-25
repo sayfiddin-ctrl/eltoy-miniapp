@@ -560,6 +560,7 @@ function applyRbacMenu() {
     stock: hasBiz && (isAdmOrOwn || isAcc || isMgr || hasStk || hasOrd || p.isSupplier || tabs.includes('service')),
     inventory: isAdmOrOwn || isAcc || isMgr || p.canManageStock || p.isSupplier,
     purchase: true, // хоз. заявки доступны всем сотрудникам
+    chat: true,     // внутренний чат команды доступен всем активным сотрудникам
     tabel: true,    // свой чекин/табель доступен всем (управляющие/админ видят команду)
     salary: true,   // «Моя ЗП» доступна всем сотрудникам
     ms_reconcile: isAdmOrOwn || isAcc || isMgr,
