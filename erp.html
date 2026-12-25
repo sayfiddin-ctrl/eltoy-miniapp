@@ -87,6 +87,15 @@
     .cp-combo-item:hover { background: #EFF6FF; }
     .cp-combo-item .cp-val { font-weight: 700; color: var(--text); white-space: nowrap; }
     .cp-combo-item .cp-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+    .notif-wrap { position: relative; display: inline-flex; align-items: center; }
+    .notif-bell-btn { position: relative; padding: 3px 8px !important; font-size: 13px !important; background: rgba(255,255,255,0.16) !important; color: #fff !important; border-color: rgba(255,255,255,0.3) !important; }
+    .notif-badge, .btn-corner-badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); pointer-events: none; }
+    .btn-badge-wrap { position: relative; display: inline-flex; }
+    .nav-badge { margin-left: auto; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; }
+    .notif-menu { position: absolute; right: 0; top: calc(100% + 6px); width: 320px; max-height: 380px; overflow-y: auto; background: #fff; color: var(--text); border: 1px solid #CBD5E1; border-radius: 8px; box-shadow: 0 12px 28px rgba(15,23,42,.22); z-index: 500; }
+    .notif-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid #F1F5F9; cursor: pointer; text-align: left; }
+    .notif-item:hover { background: #EFF6FF; }
+    .notif-item:last-child { border-bottom: none; }
     .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
     .btn-primary:hover { background: #0B7CFF; }
     .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
@@ -239,7 +248,7 @@
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.7.7</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.9.0</div>
     <div class="search-box">
       <input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
       <button type="button" class="btn" style="padding:5px 11px;font-size:12px;background:#fff;color:var(--ms-topbar);border:none;font-weight:700;white-space:nowrap" onclick="openGlobalSearch(document.getElementById('global-search').value)">🔍 Найти</button>
@@ -247,7 +256,12 @@
     <div class="user-info">
       <span id="ui-scope" class="badge" style="background:rgba(255,255,255,0.18)">—</span>
       <span id="ui-user">Загрузка...</span>
+      <button id="erp-notif-btn" class="btn" style="position:relative;padding:4px 9px;font-size:12px;background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35)" title="Уведомления и упоминания" onclick="toggleErpNotifPopover(event)">🔔<span id="erp-notif-badge" class="hidden" style="position:absolute;top:-5px;right:-5px;background:#DC2626;color:#fff;font-size:10px;font-weight:800;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:999px;padding:0 4px"></span></button>
       <button id="density-toggle-btn" class="btn" style="padding:4px 8px;font-size:11px;background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3)" title="Плотность строк в таблицах" onclick="toggleTableDensity()">📏 Компактно</button>
+      <div class="notif-wrap">
+        <button id="notif-bell-btn" class="btn notif-bell-btn" title="Уведомления и ожидающие действия" onclick="toggleErpNotifMenu()">🔔<span id="notif-bell-badge" class="notif-badge hidden">0</span></button>
+        <div id="notif-menu" class="notif-menu hidden"></div>
+      </div>
       <button class="btn" style="padding:4px 9px;font-size:11.5px" onclick="refreshCurrentPage()">🔄</button>
       <button class="btn" style="padding:4px 9px;font-size:11.5px;background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3)" title="Выйти" onclick="logoutErp()">🚪</button>
     </div>
@@ -288,13 +302,14 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=583"></script>
-<script src="erp-dash.js?v=583"></script>
-<script src="erp-reports.js?v=583"></script>
-<script src="erp-orders-crm.js?v=583"></script>
-<script src="erp-cash-debts.js?v=583"></script>
-<script src="erp-stock.js?v=583"></script>
-<script src="erp-ops.js?v=583"></script>
-<script src="erp-hr.js?v=583"></script>
+<script src="erp-core.js?v=591"></script>
+<script src="erp-dash.js?v=591"></script>
+<script src="erp-reports.js?v=591"></script>
+<script src="erp-orders-crm.js?v=591"></script>
+<script src="erp-cash-debts.js?v=591"></script>
+<script src="erp-stock.js?v=591"></script>
+<script src="erp-ops.js?v=591"></script>
+<script src="erp-hr.js?v=591"></script>
+<script src="erp-chat.js?v=591"></script>
 </body>
 </html>
