@@ -9731,11 +9731,9 @@
       const delivStatuses = ((APP.dicts && APP.dicts.deliveryStatuses) || ['В пути', 'Доставлен', 'Деньги у курьера (Выкуп)', 'Деньги в кассе']).filter(s => String(s).indexOf('Возврат') === -1);
       const regions = (APP.dicts && APP.dicts.regions) || ['Бишкек', 'Чуйская область', 'Ош', 'Ошская область', 'Джалал-Абадская область', 'Иссык-Кульская область', 'Нарынская область', 'Таласская область', 'Баткенская область'];
       const payTypes = (APP.dicts && APP.dicts.payTypes) || ['Выкуп', 'Наличные', 'Перевод (МБанк / О! / Оптима)', 'Рассрочка / Банк', 'Безнал по р/с (ОсОО / ИП)'];
-      // v5.7.8: текущий статус всегда в списке (иначе «Мадал»/«Зеро» сбрасывались на первый пункт)
-      const allOrderStatuses = [o.status].concat(
-        (APP.dicts && APP.dicts.orderStatuses) || [],
-        ['Новый', 'Предоплата', 'Оплачено', 'Зеро', 'Мадал', 'Отгружен', 'Частично отгружен', 'Доставлен', 'Отмена', 'Возврат / Брак']
-      ).map(s => String(s || '').trim()).filter((s, i, a) => s && a.indexOf(s) === i);
+      const allOrderStatuses = (APP.dicts && APP.dicts.orderStatuses && APP.dicts.orderStatuses.length)
+        ? APP.dicts.orderStatuses
+        : ['Новый', 'Предоплата', 'Оплачено', 'Зеро', 'Мадал', 'Отгружен', 'Доставлен', 'Отмена', 'Возврат / Брак'];
       const leadStatuses = (APP.dicts && APP.dicts.leadStatuses && APP.dicts.leadStatuses.length)
         ? APP.dicts.leadStatuses
         : ['Перезвонить', 'Думает / Ждёт расчёт', 'Заказ оформлен', 'Постоянный клиент'];
