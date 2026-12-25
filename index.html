@@ -12087,18 +12087,18 @@
         V52_CJ.canAdminEdit = Boolean(r.canAdminEdit);
         V52_CJ.hasMore = Boolean(r.hasMore);
         V52_CJ.items = V52_CJ.items.concat(r.items||[]);
+        window.V52_CJ = V52_CJ;
         V52_CJ.offset = V52_CJ.items.length;
         const walSel = document.getElementById('v52cj-wal');
         if(walSel && walSel.options.length<=1 && Array.isArray(r.wallets)){
           r.wallets.forEach(w=>{ const o=document.createElement('option'); o.value=w; o.textContent=w; walSel.appendChild(o); });
         }
         const fmtN = n => Number(n||0).toLocaleString('ru-RU');
-        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_CJ.items.length+' из '+r.total+'</div>' +
-          (V52_CJ.items.map(it=>'<div style="border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
-            '<div style="display:flex;justify-content:space-between;gap:6px"><b>#'+it.row+' • '+escapeClientHtml(it.target||it.article)+'</b><b style="color:'+(it.isStop?'#94A3B8':it.type==='Приход'?'#0D8A56':'#DC2626')+'">'+(it.type==='Приход'?'+':'−')+fmtN(it.amount)+' с</b></div>' +
+        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_CJ.items.length+' из '+r.total+' (нажмите на строку для карточки документа)</div>' +
+          (V52_CJ.items.map(it=>'<div onclick="openMiniCashDocCard('+it.row+')" style="cursor:pointer;border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px"><b>КАС-'+it.row+' • '+escapeClientHtml(it.target||it.article)+'</b><b style="color:'+(it.isStop?'#94A3B8':it.type==='Приход'?'#0D8A56':'#DC2626')+'">'+(it.type==='Приход'?'+':'−')+fmtN(it.amount)+' с</b></div>' +
             '<div style="font-size:10.5px;color:#475569">'+escapeClientHtml(it.date)+' • '+escapeClientHtml(it.wallet)+' • '+escapeClientHtml(it.article)+'</div>' +
             (it.comment?'<div style="font-size:10.5px;color:#64748B;margin-top:2px">'+escapeClientHtml(it.comment)+'</div>':'') +
-            (V52_CJ.canAdminEdit && !it.isStop ? '<div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="v51-cbtn" onclick="v52OpenEditCash('+it.row+')">✏️ Править</button><button type="button" class="v51-cbtn" style="color:#DC2626;border-color:#FCA5A5" onclick="v52StornoCash('+it.row+')">🚫 Сторно</button></div>' : '') +
           '</div>').join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Записей не найдено</div>');
         const more = document.getElementById('v52cj-more');
         if(more) more.classList.toggle('hidden', !V52_CJ.hasMore);
@@ -12169,6 +12169,7 @@
         V52_SJ.canAdminEdit = Boolean(r.canAdminEdit);
         V52_SJ.hasMore = Boolean(r.hasMore);
         V52_SJ.items = V52_SJ.items.concat(r.items||[]);
+        window.V52_SJ = V52_SJ;
         V52_SJ.offset = V52_SJ.items.length;
         const brSel = document.getElementById('v52sj-br');
         if(brSel && brSel.options.length<=1 && Array.isArray(r.branches)){
@@ -12178,13 +12179,12 @@
         if(opSel && opSel.options.length<=1 && Array.isArray(r.opTypes)){
           r.opTypes.forEach(w=>{ const o=document.createElement('option'); o.value=w; o.textContent=w; opSel.appendChild(o); });
         }
-        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_SJ.items.length+' из '+r.total+'</div>' +
-          (V52_SJ.items.map(it=>'<div style="border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
+        listEl.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">Показано '+V52_SJ.items.length+' из '+r.total+' (нажмите на строку для карточки документа)</div>' +
+          (V52_SJ.items.map(it=>'<div onclick="openMiniStockDocCard('+it.row+')" style="cursor:pointer;border:1px solid '+(it.isStop?'#FECACA':'#E2E8F0')+';background:'+(it.isStop?'#FEF2F2':'#fff')+';border-radius:8px;padding:7px;margin-bottom:5px">' +
             '<div style="display:flex;justify-content:space-between;gap:6px"><b>'+escapeClientHtml(it.id)+' • '+escapeClientHtml(it.opType)+'</b><b>'+it.qty+' шт</b></div>' +
             '<div style="font-size:11.5px;font-weight:700;margin-top:2px">'+escapeClientHtml(it.product)+'</div>' +
             '<div style="font-size:10.5px;color:#475569">'+escapeClientHtml(it.date)+' • '+escapeClientHtml(it.branch)+' • '+escapeClientHtml(it.price)+' '+escapeClientHtml(it.currency)+' (= '+Number(it.sumKgs||0).toLocaleString('ru-RU')+' с)</div>' +
             (it.supplier?'<div style="font-size:10.5px;color:#64748B">Пост./Контр.: '+escapeClientHtml(it.supplier)+'</div>':'') +
-            (V52_SJ.canAdminEdit && !it.isStop ? '<div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="v51-cbtn" onclick="v52OpenEditStock('+it.row+')">✏️ Править</button><button type="button" class="v51-cbtn" style="color:#DC2626;border-color:#FCA5A5" onclick="v52StornoStock('+it.row+')">🚫 Сторно</button></div>' : '') +
           '</div>').join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Документов не найдено</div>');
         const more = document.getElementById('v52sj-more');
         if(more) more.classList.toggle('hidden', !V52_SJ.hasMore);
@@ -12988,6 +12988,203 @@
       bar.textContent = 'Итого по накладной: ' + list.length + ' поз. • ' + totalQty + ' шт.' + (hidePrice ? '' : (' • ' + Math.round(totalKgs).toLocaleString('ru-RU') + ' сом'));
       bar.classList.remove('hidden');
       if (btn && !btn.disabled) btn.textContent = '📦 Провести накладную (' + list.length + ' поз.)';
+    };
+
+    // === v6.0.0 (Волна 1): Единый стандарт карточки документа 1С/МойСклад в Mini App (Склад + Касса) ===
+    function renderUnifiedDocShellMini(cfg) {
+      const pfx = cfg.prefix || 'mud';
+      const actions = (cfg.actions || []).map(function(a) {
+        return '<button type="button" class="v51-cbtn" style="' + (a.style || '') + '" onclick="' + a.onClick + '">' + a.label + '</button>';
+      }).join('');
+      const metrics = (cfg.metrics || []).map(function(m) {
+        return '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:5px 7px;text-align:center"><div style="font-size:10px;color:#64748B">' + escapeClientHtml(m.label) + '</div><div style="font-size:12px;font-weight:800;' + (m.color ? ('color:' + m.color) : '') + '">' + m.value + '</div></div>';
+      }).join('');
+      return '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid #E2E8F0">' + actions + '</div>' +
+        (cfg.subtitleHtml ? '<div style="font-size:11.5px;color:#475569;margin-bottom:6px">' + cfg.subtitleHtml + '</div>' : '') +
+        (metrics ? '<div style="display:grid;grid-template-columns:repeat(' + Math.min(3, cfg.metrics.length) + ',1fr);gap:5px;margin-bottom:8px">' + metrics + '</div>' : '') +
+        '<div class="m-tabs" style="margin-bottom:8px">' +
+          '<button type="button" class="m-tab active" data-mudtab="' + pfx + ':main" onclick="switchUnifiedDocTabMini(\'' + pfx + '\',\'main\')">Главная</button>' +
+          '<button type="button" class="m-tab" data-mudtab="' + pfx + ':linked" onclick="switchUnifiedDocTabMini(\'' + pfx + '\',\'linked\')">🔗 Связанные (' + (cfg.linkedCount || 0) + ')</button>' +
+          '<button type="button" class="m-tab" data-mudtab="' + pfx + ':chat" onclick="switchUnifiedDocTabMini(\'' + pfx + '\',\'chat\')">💬 Чат</button>' +
+        '</div>' +
+        '<div id="' + pfx + '-tab-main">' + (cfg.mainHtml || '') + '</div>' +
+        '<div id="' + pfx + '-tab-linked" class="hidden">' + (cfg.linkedHtml || '<div style="padding:12px;color:#64748B;font-size:12px">Связанных документов нет</div>') + '</div>' +
+        '<div id="' + pfx + '-tab-chat" class="hidden" data-ref-type="' + escapeClientHtml(cfg.chatRefType || '') + '" data-ref-id="' + escapeClientHtml(cfg.chatRefId || '') + '" data-ref-title="' + escapeClientHtml(cfg.chatTitle || '') + '"></div>';
+    }
+
+    window.switchUnifiedDocTabMini = function(pfx, tab) {
+      document.querySelectorAll('.m-tab[data-mudtab^="' + pfx + ':"]').forEach(function(el) {
+        el.classList.toggle('active', el.getAttribute('data-mudtab') === pfx + ':' + tab);
+      });
+      ['main', 'linked', 'chat'].forEach(function(t) {
+        const el = document.getElementById(pfx + '-tab-' + t);
+        if (el) el.classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'chat') {
+        const box = document.getElementById(pfx + '-tab-chat');
+        if (box) mountMiniDocChat(pfx + '-tab-chat', box.getAttribute('data-ref-type'), box.getAttribute('data-ref-id'), box.getAttribute('data-ref-title'));
+      }
+    };
+
+    function printHtmlDocumentMini(title, bodyHtml) {
+      const w = window.open('', '_blank');
+      if (!w) { showToast('В Telegram откройте печать через браузер/ПК', 'info'); return; }
+      w.document.write('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>' + escapeClientHtml(title) + '</title><style>body{font-family:Arial,sans-serif;padding:18px;font-size:13px;color:#0F172A}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #94A3B8;padding:6px;text-align:left}th{background:#F1F5F9}</style></head><body>' + bodyHtml + '</body></html>');
+      w.document.close();
+      setTimeout(function() { try { w.print(); } catch (e) {} }, 250);
+    }
+
+    window.openMiniStockDocCard = function(row) {
+      const sj = window.V52_SJ || { items: [], canAdminEdit: false };
+      const it = (sj.items || []).find(function(x) { return x.row === row; });
+      if (!it) return;
+      const canEdit = Boolean(sj.canAdminEdit && !it.isStop);
+      const isPurchase = /приход/i.test(it.opType || '');
+      const om = String(it.supplier || it.comment || '').match(/(МС-\d+|ЗК-\d{2}-\d+|#?[БО]-\d+)/i);
+      const linkedOrder = om ? om[1] : '';
+
+      const actions = [];
+      if (canEdit) actions.push({ label: '💾 Сохранить', style: 'background:#1F75A8;color:#fff;border-color:#1F75A8', onClick: 'saveMiniStockCardEdit(' + row + ')' });
+      if (isPurchase && it.supplier && !it.isStop) {
+        actions.push({ label: '💸 Оплатить поставщику', style: 'background:#0D8A56;color:#fff;border-color:#0D8A56', onClick: 'miniPaySupplierFromStockDoc(\'' + escapeClientHtml(it.supplier) + '\',' + (Number(it.sumKgs) || 0) + ',\'' + escapeClientHtml(it.id) + '\')' });
+      }
+      actions.push({ label: '🖨 Печать', onClick: 'printMiniStockDoc(' + row + ')' });
+      actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'Склад ' + escapeClientHtml(it.id) + ' • ' + escapeClientHtml(it.product) + ' × ' + it.qty + ' шт = ' + Number(it.sumKgs || 0).toLocaleString('ru-RU') + ' с\');showToast(\'Скопировано\',\'ok\')' });
+      if (canEdit) actions.push({ label: '🚫 Сторно', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoStock(' + row + ')' });
+
+      const mainHtml = canEdit
+        ? '<div style="font-size:12px;font-weight:700;margin-bottom:6px">' + escapeClientHtml(it.product) + '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+            '<label style="font-size:10.5px">Кол-во<input id="msd-qty" type="number" step="any" value="' + it.qty + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+            '<label style="font-size:10.5px">Валюта<select id="msd-cur" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"><option value="KGS"' + (it.currency === 'KGS' ? ' selected' : '') + '>KGS</option><option value="USD"' + (it.currency === 'USD' ? ' selected' : '') + '>USD</option></select></label>' +
+            '<label style="font-size:10.5px">Цена<input id="msd-price" type="number" step="any" value="' + it.price + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+            '<label style="font-size:10.5px">Курс<input id="msd-rate" type="number" step="any" value="' + it.rate + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+          '</div>' +
+          '<label style="display:block;font-size:10.5px;margin-bottom:6px">Поставщик<input id="msd-sup" value="' + escapeClientHtml(it.supplier) + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+          '<label style="display:block;font-size:10.5px">Причина правки<input id="msd-reason" placeholder="Причина изменения" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>'
+        : '<div style="font-size:12.5px;line-height:1.5"><b>Товар:</b> ' + escapeClientHtml(it.product) + '<br><b>Склад:</b> ' + escapeClientHtml(it.branch) + '<br><b>Операция:</b> ' + escapeClientHtml(it.opType) + '<br><b>Поставщик:</b> ' + escapeClientHtml(it.supplier || '—') + '<br><b>Оплата:</b> ' + escapeClientHtml(it.payStatus || '—') + '</div>';
+
+      const links = [];
+      if (linkedOrder) links.push('<div onclick="document.getElementById(\'v60-sdoc-modal\')?.remove();document.getElementById(\'v52-sj-modal\')?.remove();openOrderSearchModal(\'' + escapeClientHtml(linkedOrder) + '\')" style="padding:8px;border:1px solid #93C5FD;background:#EFF6FF;border-radius:8px;margin-bottom:6px;cursor:pointer"><b>📦 Заказ ' + escapeClientHtml(linkedOrder) + '</b><div style="font-size:11px;color:#1D4ED8">Нажмите, чтобы открыть карточку заказа</div></div>');
+      if (it.supplier) links.push('<div style="padding:8px;border:1px solid #E2E8F0;background:#F8FAFC;border-radius:8px;margin-bottom:6px"><b>🏭 Поставщик: ' + escapeClientHtml(it.supplier) + '</b><div style="font-size:11px;color:#64748B">Статус: ' + escapeClientHtml(it.payStatus || '—') + '</div></div>');
+
+      openMiniChatModalBox('v60-sdoc-modal', (it.opType || 'Склад') + ' ' + it.id, renderUnifiedDocShellMini({
+        prefix: 'msd',
+        actions: actions,
+        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.branch) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 СТОРНО</b>' : ''),
+        metrics: [
+          { label: 'Кол-во', value: it.qty + ' шт' },
+          { label: 'Цена', value: it.price + ' ' + escapeClientHtml(it.currency || 'KGS') },
+          { label: 'Сумма', value: Number(it.sumKgs || 0).toLocaleString('ru-RU') + ' с', color: '#1F75A8' }
+        ],
+        mainHtml: mainHtml,
+        linkedCount: links.length,
+        linkedHtml: links.join(''),
+        chatRefType: 'stock',
+        chatRefId: it.id || ('СК-стр-' + row),
+        chatTitle: (it.opType || 'Склад') + ' ' + it.id
+      }));
+    };
+
+    window.saveMiniStockCardEdit = async function(row) {
+      const r = await runGas('adminEditStockEntry', APP.uid, {
+        row: row, qty: document.getElementById('msd-qty').value, currency: document.getElementById('msd-cur').value,
+        price: document.getElementById('msd-price').value, rate: document.getElementById('msd-rate').value,
+        supplier: document.getElementById('msd-sup').value, reason: document.getElementById('msd-reason').value
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) { document.getElementById('v60-sdoc-modal')?.remove(); if (typeof v52LoadStockJournal === 'function') v52LoadStockJournal(true); }
+    };
+
+    window.miniPaySupplierFromStockDoc = function(sup, sum, docId) {
+      document.getElementById('v60-sdoc-modal')?.remove();
+      document.getElementById('v52-sj-modal')?.remove();
+      switchTab('cash', true);
+      setTimeout(function() {
+        if (typeof setCashMode === 'function') setCashMode('expense');
+        const cp = document.getElementById('cash-counterparty');
+        const amt = document.getElementById('cash-amount');
+        const cmt = document.getElementById('cash-comment');
+        if (cp) cp.value = sup;
+        if (amt && sum > 0) amt.value = Math.round(sum);
+        if (cmt) cmt.value = 'Оплата поставщику по ' + docId;
+        showToast('Форма оплаты поставщику предзаполнена', 'ok');
+      }, 200);
+    };
+
+    window.printMiniStockDoc = function(row) {
+      const it = ((window.V52_SJ && window.V52_SJ.items) || []).find(function(x) { return x.row === row; });
+      if (!it) return;
+      printHtmlDocumentMini('Накладная ' + it.id, '<h2>' + escapeClientHtml(it.opType) + ' № ' + escapeClientHtml(it.id) + '</h2><p>Дата: ' + escapeClientHtml(it.date) + ' • ' + escapeClientHtml(it.branch) + '<br>Поставщик: <b>' + escapeClientHtml(it.supplier || '—') + '</b></p><table><tr><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Сумма (сом)</th></tr><tr><td>' + escapeClientHtml(it.product) + '</td><td>' + it.qty + '</td><td>' + it.price + ' ' + escapeClientHtml(it.currency) + '</td><td><b>' + Number(it.sumKgs || 0).toLocaleString('ru-RU') + '</b></td></tr></table>');
+    };
+
+    window.openMiniCashDocCard = function(row) {
+      const cj = window.V52_CJ || { items: [], canAdminEdit: false };
+      const it = (cj.items || []).find(function(x) { return x.row === row; });
+      if (!it) return;
+      const canEdit = Boolean(cj.canAdminEdit && !it.isStop);
+      const isInc = it.type === 'Приход';
+      const om = String(it.target || it.comment || '').match(/(МС-\d+|ЗК-\d{2}-\d+|#?[БО]-\d+)/i);
+      const linkedOrder = om ? om[1] : '';
+
+      const actions = [];
+      if (canEdit) actions.push({ label: '💾 Сохранить', style: 'background:#1F75A8;color:#fff;border-color:#1F75A8', onClick: 'saveMiniCashCardEdit(' + row + ')' });
+      actions.push({ label: '🖨 ПКО/РКО', onClick: 'printMiniCashDoc(' + row + ')' });
+      actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'КАС-' + row + ' • ' + escapeClientHtml(it.type) + ' ' + Number(it.amount || 0).toLocaleString('ru-RU') + ' с • ' + escapeClientHtml(it.wallet) + ' • ' + escapeClientHtml(it.target || it.article) + '\');showToast(\'Скопировано\',\'ok\')' });
+      if (canEdit) actions.push({ label: '🚫 Сторно', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoCash(' + row + ')' });
+
+      const wOpts = ((APP.dicts && APP.dicts.allWallets) || (APP.dicts && APP.dicts.wallets) || []).map(function(w) {
+        return '<option value="' + escapeClientHtml(w) + '"' + (w === it.wallet ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>';
+      }).join('');
+
+      const mainHtml = canEdit
+        ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+            '<label style="font-size:10.5px">Сумма<input id="mcd-amt" type="number" step="any" value="' + it.amount + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+            '<label style="font-size:10.5px">Комиссия<input id="mcd-fee" type="number" step="any" value="' + it.bankFee + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+          '</div>' +
+          '<label style="display:block;font-size:10.5px;margin-bottom:6px">Кошелёк<select id="mcd-wal" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px">' + wOpts + '</select></label>' +
+          '<label style="display:block;font-size:10.5px;margin-bottom:6px">Статья<input id="mcd-art" value="' + escapeClientHtml(it.article) + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+          '<label style="display:block;font-size:10.5px;margin-bottom:6px">Контрагент / Заказ<input id="mcd-cp" value="' + escapeClientHtml(it.target) + '" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>' +
+          '<label style="display:block;font-size:10.5px">Причина правки<input id="mcd-reason" placeholder="Причина изменения" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:7px"></label>'
+        : '<div style="font-size:12.5px;line-height:1.5"><b>Кошелёк:</b> ' + escapeClientHtml(it.wallet) + '<br><b>Статья:</b> ' + escapeClientHtml(it.article) + '<br><b>Контрагент:</b> ' + escapeClientHtml(it.target || '—') + '<br><b>Провёл:</b> ' + escapeClientHtml(it.author || '—') + (it.comment ? ('<br><b>Комментарий:</b> ' + escapeClientHtml(it.comment)) : '') + '</div>';
+
+      const links = [];
+      if (linkedOrder) links.push('<div onclick="document.getElementById(\'v60-cdoc-modal\')?.remove();document.getElementById(\'v52-cj-modal\')?.remove();openOrderSearchModal(\'' + escapeClientHtml(linkedOrder) + '\')" style="padding:8px;border:1px solid #93C5FD;background:#EFF6FF;border-radius:8px;margin-bottom:6px;cursor:pointer"><b>📦 Заказ ' + escapeClientHtml(linkedOrder) + '</b><div style="font-size:11px;color:#1D4ED8">Нажмите, чтобы открыть карточку заказа</div></div>');
+      if (it.receiptUrl) links.push('<a href="' + escapeClientHtml(it.receiptUrl) + '" target="_blank" rel="noopener" style="display:block;padding:8px;border:1px solid #86EFAC;background:#F0FDF4;border-radius:8px;text-decoration:none;color:#166534;font-weight:700">🧾 Открыть фото чека (Google Диск)</a>');
+
+      openMiniChatModalBox('v60-cdoc-modal', (isInc ? 'ПКО' : 'РКО') + ' № КАС-' + row, renderUnifiedDocShellMini({
+        prefix: 'mcd',
+        actions: actions,
+        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.wallet) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 СТОРНО</b>' : ''),
+        metrics: [
+          { label: 'Сумма', value: Number(it.amount || 0).toLocaleString('ru-RU') + ' с', color: isInc ? '#0D8A56' : '#DC2626' },
+          { label: 'Комиссия', value: Number(it.bankFee || 0).toLocaleString('ru-RU') + ' с' },
+          { label: 'Нетто', value: Number(it.net || 0).toLocaleString('ru-RU') + ' с' }
+        ],
+        mainHtml: mainHtml,
+        linkedCount: links.length,
+        linkedHtml: links.join(''),
+        chatRefType: 'cash',
+        chatRefId: 'КАС-' + row,
+        chatTitle: 'Касса КАС-' + row + ' (' + (it.target || it.article) + ')'
+      }));
+    };
+
+    window.saveMiniCashCardEdit = async function(row) {
+      const r = await runGas('adminEditCashEntry', APP.uid, {
+        row: row, amount: document.getElementById('mcd-amt').value, bankFee: document.getElementById('mcd-fee').value,
+        wallet: document.getElementById('mcd-wal').value, article: document.getElementById('mcd-art').value,
+        counterparty: document.getElementById('mcd-cp').value, reason: document.getElementById('mcd-reason').value
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) { document.getElementById('v60-cdoc-modal')?.remove(); if (typeof v52LoadCashJournal === 'function') v52LoadCashJournal(true); }
+    };
+
+    window.printMiniCashDoc = function(row) {
+      const it = ((window.V52_CJ && window.V52_CJ.items) || []).find(function(x) { return x.row === row; });
+      if (!it) return;
+      const t = (it.type === 'Приход' ? 'ПРИХОДНЫЙ' : 'РАСХОДНЫЙ') + ' КАССОВЫЙ ОРДЕР № КАС-' + row;
+      printHtmlDocumentMini(t, '<h2>' + t + '</h2><p>Дата: ' + escapeClientHtml(it.date) + ' • Элтой Строй</p><table><tr><th>Кошелёк</th><td>' + escapeClientHtml(it.wallet) + '</td></tr><tr><th>Статья</th><td>' + escapeClientHtml(it.article) + '</td></tr><tr><th>Контрагент</th><td><b>' + escapeClientHtml(it.target || '—') + '</b></td></tr><tr><th>Сумма</th><td><b>' + Number(it.amount || 0).toLocaleString('ru-RU') + ' сом</b></td></tr><tr><th>Комментарий</th><td>' + escapeClientHtml(it.comment || '—') + '</td></tr></table>');
     };
   </script>
 </body>
