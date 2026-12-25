@@ -1377,11 +1377,6 @@
 
           <!-- Режим 2: Приёмка / Перемещение / Возврат (только Склад/Логист/Касса/Админ!) -->
           <div id="stock-move-wrap" class="hidden">
-            <div style="margin-bottom:8px">
-              <button type="button" id="mini-batch-supply-btn" class="btn btn-primary" style="width:100%;min-height:38px;font-size:12.5px;font-weight:800;background:#0F766E" onclick="openMiniBatchSupplyModal()">
-                📥 Приёмка списком (несколько товаров от 1 поставщика)
-              </button>
-            </div>
             <div id="stk-success-box" class="banner banner-success hidden"></div>
             <form id="form-stock-move" onsubmit="handleStockMoveSubmit(event)">
               <div class="grid-2">
@@ -1411,25 +1406,43 @@
 
               <div class="field">
                 <label>Кол-во (шт) <span class="req">*</span></label>
-                <input id="stk-qty" type="number" min="1" step="1" value="1" required>
+                <input id="stk-qty" type="number" min="1" step="1" value="1" required oninput="recalcInlineStockBatchTotals()">
               </div>
 
               <div id="stk-purchase-wrap">
-                <div class="grid-2">
+                <div id="stk-noprice-banner" class="hidden" style="background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;border-radius:8px;padding:7px 9px;font-size:11.5px;margin-bottom:7px">
+                  📦 <b>Приёмка без закупочной цены</b> — товар сразу встанет на остатки, а офис получит уведомление проставить цену и долг поставщику.
+                </div>
+                <div id="stk-price-fields" class="grid-2">
                   <div class="field">
                     <label>Валюта закупа <span class="req">*</span></label>
-                    <select id="stk-currency">
+                    <select id="stk-currency" onchange="onInlineStockCurrencyChange()">
                       <option value="KGS">KGS (сом)</option>
                       <option value="USD">USD ($)</option>
                     </select>
                   </div>
                   <div class="field">
                     <label>Цена закуп (за 1 шт) <span class="req">*</span></label>
-                    <input id="stk-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+                    <input id="stk-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0" oninput="recalcInlineStockBatchTotals()">
                   </div>
                 </div>
 
-                <div class="field">
+                <div class="field hidden" id="stk-usd-rate-wrap">
+                  <label>Курс USD (сом за 1$)</label>
+                  <input id="stk-usd-rate" type="number" step="0.01" value="87.45" oninput="recalcInlineStockBatchTotals()">
+                </div>
+
+                <!-- Дополнительные позиции в этой же накладной (если от 1 поставщика несколько товаров) -->
+                <div id="stk-extra-items-wrap" style="margin-bottom:8px">
+                  <datalist id="stk-extra-prod-dl"></datalist>
+                  <div id="stk-extra-rows"></div>
+                  <button type="button" id="stk-add-extra-btn" class="btn btn-outline" style="width:100%;min-height:36px;font-size:12px;font-weight:700;border-style:dashed" onclick="addExtraStockMoveRow()">
+                    ➕ Добавить ещё позицию товара
+                  </button>
+                  <div id="stk-batch-total-bar" class="hidden" style="margin-top:6px;background:#F0FDFA;border:1px solid #99F6E4;border-radius:8px;padding:6px 9px;font-size:12px;font-weight:800;color:#0F766E"></div>
+                </div>
+
+                <div id="stk-paystatus-wrap" class="field">
                   <label>Оплата / Карыз</label>
                   <select id="stk-paystatus">
                     <option value="Карыз (в долг)">Карыз (в долг)</option>
@@ -5322,7 +5335,63 @@
       document.getElementById('stock-view-wrap').classList.toggle('hidden', m !== 'view');
       document.getElementById('stock-move-wrap').classList.toggle('hidden', m !== 'move');
       if (typeof loadPendingTransfersUi === 'function') loadPendingTransfersUi();
+      if (m === 'move' && typeof loadMiniExpectedSuppliesUi === 'function') loadMiniExpectedSuppliesUi();
     }
+
+    function canSeeMiniSupplyCost_() {
+      const p = (APP && APP.permissions) || {};
+      return Boolean(p.isAdmin || p.isSupplier || p.isAccountant);
+    }
+
+    async function loadMiniExpectedSuppliesUi() {
+      const wrap = document.getElementById('stock-move-wrap');
+      if (!wrap) return;
+      let box = document.getElementById('mini-expected-supplies-box');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'mini-expected-supplies-box';
+        wrap.insertBefore(box, wrap.firstChild);
+      }
+      try {
+        const r = await runGas('getExpectedSuppliesV58', APP.uid);
+        if (!r || !r.ok) { box.innerHTML = ''; return; }
+        const list = (r.pending || []).filter(x => x.canReceive);
+        if (!list.length) { box.innerHTML = ''; return; }
+        box.innerHTML = '<div class="card" style="border-color:#93C5FD;background:#EFF6FF;margin-bottom:8px">' +
+          '<div style="font-size:13px;font-weight:800;color:#1E3A8A;margin-bottom:6px">📥 Ожидают приёмки на ваш склад (' + list.length + ')</div>' +
+          list.map(e => {
+            const itemsHtml = (e.items || []).map((it, idx) =>
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px dashed #BFDBFE">' +
+                '<span style="font-size:12px;font-weight:600;color:#0F172A">' + escapeClientHtml(it.product) + '</span>' +
+                '<span style="white-space:nowrap;font-size:11.5px">План ' + it.planQty + ' → <input id="mexp-fq-' + escapeClientHtml(e.id) + '-' + idx + '" type="number" inputmode="numeric" min="0" value="' + it.planQty + '" style="width:58px;min-height:28px;padding:2px 5px;font-size:12.5px"></span>' +
+              '</div>'
+            ).join('');
+            return '<div style="background:#fff;border:1px solid #BFDBFE;border-radius:10px;padding:8px;margin-bottom:6px">' +
+              '<div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px"><b>' + escapeClientHtml(e.id) + ' • ' + escapeClientHtml(e.supplier) + '</b><span style="color:#64748B">' + escapeClientHtml(e.branch) + '</span></div>' +
+              itemsHtml +
+              '<input id="mexp-cmt-' + escapeClientHtml(e.id) + '" type="text" placeholder="Комментарий (если есть расхождение)..." style="margin-top:6px;min-height:32px;font-size:12px">' +
+              '<button type="button" class="btn btn-success" style="margin-top:6px;min-height:34px;font-size:12.5px" onclick="confirmMiniExpectedSupply(this, \'' + escapeClientHtml(e.id) + '\', ' + (e.items || []).length + ')">✅ Принял на склад</button>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      } catch (_) {}
+    }
+
+    window.confirmMiniExpectedSupply = async function(btn, expId, count) {
+      const factQtys = [];
+      for (let i = 0; i < count; i++) {
+        const el = document.getElementById('mexp-fq-' + expId + '-' + i);
+        factQtys.push(el ? Number(el.value) : 0);
+      }
+      const cmt = (document.getElementById('mexp-cmt-' + expId)?.value || '').trim();
+      btn.disabled = true; btn.textContent = '⏳ Проводим...';
+      try {
+        const r = await runGas('confirmExpectedSupplyV58', APP.uid, { id: expId, factQtys: factQtys, comment: cmt });
+        showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+        if (r && r.ok) { STOCK_STATE.loaded = false; loadMiniExpectedSuppliesUi(); }
+      } catch (e) { showToast('Ошибка: ' + e.message, 'err'); }
+      finally { btn.disabled = false; btn.textContent = '✅ Принял на склад'; }
+    };
 
     function onStockOpChange() {
       const op = (document.getElementById('stk-op').value || '').trim();
@@ -5344,6 +5413,15 @@
       if (toWrap) toWrap.classList.toggle('hidden', !isMove);
       if (purchWrap) purchWrap.classList.toggle('hidden', !isPurchase);
       if (supWrap) supWrap.classList.toggle('hidden', isMove);
+
+      // Завсклад не видит и не заполняет закупочную цену при внеплановом приходе
+      const showCost = canSeeMiniSupplyCost_();
+      const priceFields = document.getElementById('stk-price-fields');
+      const payWrap = document.getElementById('stk-paystatus-wrap');
+      const noPriceBanner = document.getElementById('stk-noprice-banner');
+      if (priceFields) priceFields.classList.toggle('hidden', !showCost);
+      if (payWrap) payWrap.classList.toggle('hidden', !showCost);
+      if (noPriceBanner) noPriceBanner.classList.toggle('hidden', showCost);
 
       if (!isPurchase && priceInp) {
         priceInp.value = '';
@@ -5415,12 +5493,58 @@
         if (!toBranch) { showToast('Выберите склад назначения «Куда»!', 'err'); return; }
         if (toBranch === branch) { showToast('Склад «Откуда» и «Куда» не могут совпадать!', 'err'); return; }
       }
+      const showCost = canSeeMiniSupplyCost_();
       if (isPurchase) {
         if (!supplierVal || supplierVal === '-') { showToast('Выберите поставщика из списка!', 'err'); return; }
-        if (!(priceVal > 0)) { showToast('Укажите закупочную цену больше 0!', 'err'); return; }
+        if (showCost && !(priceVal > 0)) { showToast('Укажите закупочную цену больше 0!', 'err'); return; }
       }
       if (isWriteOff && !supplierVal) {
         showToast('Укажите причину списания / брака!', 'err');
+        return;
+      }
+
+      // Если Приход от поставщика и добавлены доп. позиции — проводим единой многострочной накладной
+      const extraValid = (isPurchase && Array.isArray(window.STK_EXTRA_ITEMS))
+        ? window.STK_EXTRA_ITEMS.filter(x => x && String(x.product || '').trim() && Number(x.qty) > 0)
+        : [];
+      if (isPurchase && extraValid.length > 0) {
+        const allItems = [{ product: product, qty: qty, price: showCost ? priceVal : 0 }].concat(
+          extraValid.map(x => ({ product: String(x.product || '').trim(), qty: Number(x.qty) || 0, price: showCost ? (Number(x.price) || 0) : 0 }))
+        );
+        const cur = showCost ? document.getElementById('stk-currency').value : 'KGS';
+        const rateVal = cur === 'USD' ? (Number((document.getElementById('stk-usd-rate') || {}).value) || 87.45) : 1;
+        await withSubmitLock(btn, '⏳ Провожу накладную (' + allItems.length + ' поз.)...', async () => {
+          try {
+            const res = await runGas('saveBatchSupplyReceipt', APP.uid, {
+              clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('stkb') : ('stkb_' + Date.now())),
+              branch: branch,
+              supplier: supplierVal,
+              currency: cur,
+              rate: rateVal,
+              allowNoPrice: Boolean(!showCost),
+              payStatus: showCost ? document.getElementById('stk-paystatus').value : '⏳ Ждёт цену закупа',
+              comment: document.getElementById('stk-comment').value,
+              items: allItems
+            });
+            if (!res || !res.ok) { showToast((res && res.message) || 'Ошибка', 'err'); return; }
+            const okBox = document.getElementById('stk-success-box');
+            okBox.textContent = '✅ ' + res.message;
+            okBox.classList.remove('hidden');
+            showToast('✅ Приёмка проведена (' + allItems.length + ' поз.)!', 'ok');
+            document.getElementById('stk-product').value = '';
+            document.getElementById('stk-qty').value = '1';
+            document.getElementById('stk-price').value = '';
+            document.getElementById('stk-supplier').value = '';
+            document.getElementById('stk-comment').value = '';
+            window.STK_EXTRA_ITEMS = [];
+            if (typeof renderExtraStockMoveRows === 'function') renderExtraStockMoveRows();
+            clearStockPhoto();
+            STOCK_STATE.loaded = false;
+            if (typeof loadPendingTransfersUi === 'function') loadPendingTransfersUi();
+          } catch (err) {
+            showToast(err.message, 'err');
+          }
+        });
         return;
       }
 
@@ -5431,9 +5555,10 @@
         toBranch: isMove ? toBranch : '',
         product: product,
         qty: qty,
-        currency: isPurchase ? document.getElementById('stk-currency').value : 'KGS',
-        price: isPurchase ? priceVal : 0,
-        payStatus: isPurchase ? document.getElementById('stk-paystatus').value : (isMove ? 'Перемещение' : '-'),
+        currency: (isPurchase && showCost) ? document.getElementById('stk-currency').value : 'KGS',
+        price: (isPurchase && showCost) ? priceVal : 0,
+        allowNoPrice: Boolean(isPurchase && !showCost),
+        payStatus: (isPurchase && showCost) ? document.getElementById('stk-paystatus').value : (isPurchase ? '⏳ Ждёт цену закупа' : (isMove ? 'Перемещение' : '-')),
         supplier: isMove ? '' : supplierVal,
         photoBase64: STK_MOVE_STATE.photoBase64,
         comment: document.getElementById('stk-comment').value
@@ -12766,154 +12891,99 @@
       mountMiniDocChat('m-prc-chat-box', 'purchase', reqIdVal, 'Заявка ' + reqIdVal + (title ? (' — ' + title) : ''));
     };
 
-    // === v5.9.5: Многострочная приёмка от 1 поставщика в Mini App (паритет с Web ERP) ===
-    const MINI_BATCH_SUPPLY = { items: [] };
+    // === v5.9.5: Добавление нескольких позиций прямо внутри формы «Приёмка / Склад» (без лишних окон) ===
+    window.STK_EXTRA_ITEMS = [];
 
-    window.openMiniBatchSupplyModal = function() {
-      const brSel = document.getElementById('stk-branch');
-      const brOpts = brSel && brSel.options && brSel.options.length
-        ? Array.from(brSel.options).filter(function(o) { return o.value; }).map(function(o) {
-            return '<option value="' + escapeClientHtml(o.value) + '"' + (o.selected ? ' selected' : '') + '>' + escapeClientHtml(o.textContent) + '</option>';
-          }).join('')
-        : '<option>Бишкек — Склад №1</option><option>Бишкек — Магазин №1</option><option>Ош — Склад №2</option>';
-
-      const sups = ((APP && APP.dicts && APP.dicts.counterparties) || []).slice(0, 600);
+    function ensureExtraStockProdDatalist() {
+      const dl = document.getElementById('stk-extra-prod-dl');
+      if (!dl || dl.options.length > 0) return;
       const prods = (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items) && STOCK_STATE.items.length)
         ? STOCK_STATE.items.map(function(x) { return x.name || x.product || ''; }).filter(Boolean)
         : (((APP && APP.dicts && APP.dicts.products) || []).slice(0, 1200));
+      dl.innerHTML = prods.map(function(p) { return '<option value="' + escapeClientHtml(p) + '">'; }).join('');
+    }
 
-      MINI_BATCH_SUPPLY.items = [{ product: '', qty: 1, price: 0 }];
-
-      const html =
-        '<datalist id="mbs-sup-dl">' + sups.map(function(s) { return '<option value="' + escapeClientHtml(s) + '">'; }).join('') + '</datalist>' +
-        '<datalist id="mbs-prod-dl">' + prods.map(function(p) { return '<option value="' + escapeClientHtml(p) + '">'; }).join('') + '</datalist>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Склад / Точка *<select id="mbs-br" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px">' + brOpts + '</select></label>' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Валюта *<select id="mbs-cur" onchange="toggleMiniBatchUsdRate()" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px"><option value="KGS">KGS (сом)</option><option value="USD">USD (доллар)</option></select></label>' +
-        '</div>' +
-        '<div id="mbs-rate-wrap" class="hidden" style="margin-bottom:6px">' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Курс USD (сом за 1$)<input id="mbs-rate" type="number" step="0.01" value="87.45" oninput="recalcMiniBatchSupplyTotals()" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px"></label>' +
-        '</div>' +
-        '<div style="margin-bottom:6px">' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Поставщик *<input id="mbs-sup" list="mbs-sup-dl" placeholder="Начните вводить поставщика..." style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px"></label>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Оплата / Карыз<select id="mbs-pay" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px"><option value="Карыз (в долг)">Карыз (в долг)</option><option value="Оплачено">Оплачено</option></select></label>' +
-          '<label style="font-size:11px;font-weight:700;color:#334155">Дата (необяз.)<input id="mbs-date" type="date" style="width:100%;padding:6px;border:1px solid #CBD5E1;border-radius:8px;margin-top:2px"></label>' +
-        '</div>' +
-        '<div style="font-size:12px;font-weight:800;color:#0F172A;margin-bottom:4px">📦 Позиции накладной</div>' +
-        '<div id="mbs-rows"></div>' +
-        '<button type="button" class="btn btn-outline" style="width:100%;min-height:36px;margin-bottom:8px;font-weight:700" onclick="addMiniBatchSupplyRow()">➕ Добавить ещё позицию</button>' +
-        '<div id="mbs-total-bar" style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:800;color:#0F766E;margin-bottom:8px">Итого: 0 поз. • 0 шт. • 0 сом</div>' +
-        '<input id="mbs-comm" placeholder="Комментарий к накладной (необяз.)" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
-        '<button type="button" id="mbs-submit-btn" class="btn btn-primary" style="width:100%;min-height:40px;font-weight:800" onclick="submitMiniBatchSupply()">✅ Провести приёмку</button>';
-
-      openMiniChatModalBox('v59-batch-supply-modal', '📥 Приёмка списком (1 поставщик)', html);
-      renderMiniBatchSupplyRows();
-    };
-
-    window.toggleMiniBatchUsdRate = function() {
-      const cur = (document.getElementById('mbs-cur') || {}).value || 'KGS';
-      const w = document.getElementById('mbs-rate-wrap');
+    window.onInlineStockCurrencyChange = function() {
+      const cur = (document.getElementById('stk-currency') || {}).value || 'KGS';
+      const w = document.getElementById('stk-usd-rate-wrap');
       if (w) w.classList.toggle('hidden', cur !== 'USD');
-      recalcMiniBatchSupplyTotals();
+      recalcInlineStockBatchTotals();
     };
 
-    window.addMiniBatchSupplyRow = function() {
-      MINI_BATCH_SUPPLY.items.push({ product: '', qty: 1, price: 0 });
-      renderMiniBatchSupplyRows();
-      const idx = MINI_BATCH_SUPPLY.items.length - 1;
-      const el = document.getElementById('mbs-prod-' + idx);
+    window.addExtraStockMoveRow = function() {
+      ensureExtraStockProdDatalist();
+      window.STK_EXTRA_ITEMS.push({ product: '', qty: 1, price: 0 });
+      renderExtraStockMoveRows();
+      const idx = window.STK_EXTRA_ITEMS.length - 1;
+      const el = document.getElementById('stk-ex-prod-' + idx);
       if (el) el.focus();
     };
 
-    window.removeMiniBatchSupplyRow = function(idx) {
-      MINI_BATCH_SUPPLY.items.splice(idx, 1);
-      if (!MINI_BATCH_SUPPLY.items.length) MINI_BATCH_SUPPLY.items.push({ product: '', qty: 1, price: 0 });
-      renderMiniBatchSupplyRows();
+    window.removeExtraStockMoveRow = function(idx) {
+      window.STK_EXTRA_ITEMS.splice(idx, 1);
+      renderExtraStockMoveRows();
     };
 
-    window.onMiniBatchProdPick = function(idx, val) {
-      MINI_BATCH_SUPPLY.items[idx].product = val;
+    window.onExtraStockProdPick = function(idx, val) {
+      window.STK_EXTRA_ITEMS[idx].product = val;
       if (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items)) {
         const f = STOCK_STATE.items.find(function(x) { return String(x.name || '').toLowerCase() === String(val || '').trim().toLowerCase(); });
-        if (f && !MINI_BATCH_SUPPLY.items[idx].price && Number(f.avgCost || f.cost || 0) > 0) {
-          MINI_BATCH_SUPPLY.items[idx].price = Number(f.avgCost || f.cost || 0);
-          const pe = document.getElementById('mbs-pr-' + idx);
-          if (pe) pe.value = MINI_BATCH_SUPPLY.items[idx].price;
+        if (f && !window.STK_EXTRA_ITEMS[idx].price && Number(f.avgCost || f.cost || 0) > 0) {
+          window.STK_EXTRA_ITEMS[idx].price = Number(f.avgCost || f.cost || 0);
+          const pe = document.getElementById('stk-ex-pr-' + idx);
+          if (pe) pe.value = window.STK_EXTRA_ITEMS[idx].price;
         }
       }
-      recalcMiniBatchSupplyTotals();
+      recalcInlineStockBatchTotals();
     };
 
-    function renderMiniBatchSupplyRows() {
-      const box = document.getElementById('mbs-rows');
+    window.renderExtraStockMoveRows = function() {
+      const box = document.getElementById('stk-extra-rows');
       if (!box) return;
-      box.innerHTML = MINI_BATCH_SUPPLY.items.map(function(it, i) {
-        return '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:7px;margin-bottom:6px">' +
+      const hidePrice = !!(document.getElementById('stk-price-fields') && document.getElementById('stk-price-fields').classList.contains('hidden'));
+      box.innerHTML = window.STK_EXTRA_ITEMS.map(function(it, i) {
+        return '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:7px;margin-bottom:6px">' +
           '<div style="display:flex;gap:5px;align-items:center;margin-bottom:5px">' +
-            '<span style="font-size:11px;font-weight:800;color:#64748B;min-width:18px">' + (i + 1) + '.</span>' +
-            '<input id="mbs-prod-' + i + '" list="mbs-prod-dl" value="' + escapeClientHtml(it.product) + '" oninput="onMiniBatchProdPick(' + i + ',this.value)" placeholder="Товар из каталога *" style="flex:1;padding:6px 8px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px">' +
-            '<button type="button" onclick="removeMiniBatchSupplyRow(' + i + ')" style="border:none;background:#FEE2E2;color:#B91C1C;border-radius:6px;padding:4px 8px;font-weight:800;cursor:pointer">✕</button>' +
+            '<span style="font-size:11px;font-weight:800;color:#64748B;min-width:18px">' + (i + 2) + '.</span>' +
+            '<input id="stk-ex-prod-' + i + '" list="stk-extra-prod-dl" value="' + escapeClientHtml(it.product) + '" oninput="onExtraStockProdPick(' + i + ',this.value)" placeholder="Товар из каталога *" style="flex:1;padding:6px 8px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px">' +
+            '<button type="button" onclick="removeExtraStockMoveRow(' + i + ')" style="border:none;background:#FEE2E2;color:#B91C1C;border-radius:6px;padding:4px 8px;font-weight:800;cursor:pointer">✕</button>' +
           '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:6px">' +
-            '<label style="font-size:10.5px;color:#475569">Кол-во (шт)<input type="number" min="1" step="any" value="' + it.qty + '" oninput="MINI_BATCH_SUPPLY.items[' + i + '].qty=Number(this.value)||0;recalcMiniBatchSupplyTotals()" style="width:100%;padding:5px 7px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;margin-top:2px"></label>' +
-            '<label style="font-size:10.5px;color:#475569">Цена закупа (за 1 шт)<input id="mbs-pr-' + i + '" type="number" min="0" step="any" value="' + it.price + '" oninput="MINI_BATCH_SUPPLY.items[' + i + '].price=Number(this.value)||0;recalcMiniBatchSupplyTotals()" style="width:100%;padding:5px 7px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;margin-top:2px"></label>' +
+          '<div style="display:grid;grid-template-columns:' + (hidePrice ? '1fr' : '1fr 1.4fr') + ';gap:6px">' +
+            '<label style="font-size:10.5px;color:#475569">Кол-во (шт)<input type="number" min="1" step="any" value="' + it.qty + '" oninput="window.STK_EXTRA_ITEMS[' + i + '].qty=Number(this.value)||0;recalcInlineStockBatchTotals()" style="width:100%;padding:5px 7px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;margin-top:2px"></label>' +
+            (hidePrice ? '' : '<label style="font-size:10.5px;color:#475569">Цена закупа (за 1 шт)<input id="stk-ex-pr-' + i + '" type="number" min="0" step="any" value="' + it.price + '" oninput="window.STK_EXTRA_ITEMS[' + i + '].price=Number(this.value)||0;recalcInlineStockBatchTotals()" style="width:100%;padding:5px 7px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;margin-top:2px"></label>') +
           '</div>' +
         '</div>';
       }).join('');
-      recalcMiniBatchSupplyTotals();
-    }
-
-    window.recalcMiniBatchSupplyTotals = function() {
-      const cur = (document.getElementById('mbs-cur') || {}).value || 'KGS';
-      const rate = cur === 'USD' ? (Number((document.getElementById('mbs-rate') || {}).value) || 87.45) : 1;
-      let validCount = 0, totalQty = 0, totalKgs = 0;
-      MINI_BATCH_SUPPLY.items.forEach(function(it) {
-        if (String(it.product || '').trim() && Number(it.qty) > 0) {
-          validCount++;
-          totalQty += Number(it.qty) || 0;
-          totalKgs += (Number(it.qty) || 0) * (Number(it.price) || 0) * rate;
-        }
-      });
-      const bar = document.getElementById('mbs-total-bar');
-      if (bar) bar.textContent = 'Итого: ' + validCount + ' поз. • ' + totalQty + ' шт. • ' + Math.round(totalKgs).toLocaleString('ru-RU') + ' сом';
-      const btn = document.getElementById('mbs-submit-btn');
-      if (btn && !btn.disabled) btn.textContent = '✅ Провести приёмку' + (validCount ? (' (' + validCount + ' поз.)') : '');
+      recalcInlineStockBatchTotals();
     };
 
-    window.submitMiniBatchSupply = async function() {
-      const btn = document.getElementById('mbs-submit-btn');
-      const sup = String((document.getElementById('mbs-sup') || {}).value || '').trim();
-      const validItems = MINI_BATCH_SUPPLY.items.filter(function(x) { return String(x.product || '').trim() && Number(x.qty) > 0; });
-      if (!sup) { showToast('Укажите поставщика', 'err'); return; }
-      if (!validItems.length) { showToast('Добавьте хотя бы 1 товар с количеством > 0', 'err'); return; }
-      const cur = (document.getElementById('mbs-cur') || {}).value || 'KGS';
-      const rate = cur === 'USD' ? (Number((document.getElementById('mbs-rate') || {}).value) || 87.45) : 1;
-      if (btn) { btn.disabled = true; btn.textContent = '⏳ Проводим приёмку...'; }
-      try {
-        const r = await runGas('saveBatchSupplyReceipt', APP.uid, {
-          clientReqId: 'mbs_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-          branch: (document.getElementById('mbs-br') || {}).value || '',
-          supplier: sup,
-          currency: cur,
-          rate: rate,
-          payStatus: (document.getElementById('mbs-pay') || {}).value || 'Карыз (в долг)',
-          docDateIso: (document.getElementById('mbs-date') || {}).value || '',
-          comment: String((document.getElementById('mbs-comm') || {}).value || '').trim(),
-          items: validItems
-        });
-        showToast((r && r.message) || (r && r.ok ? '✅ Приёмка проведена' : 'Ошибка'), r && r.ok ? 'ok' : 'err');
-        if (r && r.ok) {
-          const m = document.getElementById('v59-batch-supply-modal');
-          if (m) m.remove();
-          if (typeof refreshStockCatalog === 'function') refreshStockCatalog();
-        }
-      } catch (e) {
-        showToast('Ошибка: ' + e.message, 'err');
-      } finally {
-        if (btn) { btn.disabled = false; recalcMiniBatchSupplyTotals(); }
+    window.recalcInlineStockBatchTotals = function() {
+      const bar = document.getElementById('stk-batch-total-bar');
+      const btn = document.getElementById('stk-submit-btn');
+      if (!bar) return;
+      if (!window.STK_EXTRA_ITEMS.length) {
+        bar.classList.add('hidden');
+        if (btn && !btn.disabled) btn.textContent = '📦 Провести по складу';
+        return;
       }
+      const hidePrice = !!(document.getElementById('stk-price-fields') && document.getElementById('stk-price-fields').classList.contains('hidden'));
+      const cur = (document.getElementById('stk-currency') || {}).value || 'KGS';
+      const rate = cur === 'USD' ? (Number((document.getElementById('stk-usd-rate') || {}).value) || 87.45) : 1;
+      const p1 = String((document.getElementById('stk-product') || {}).value || '').trim();
+      const q1 = Number((document.getElementById('stk-qty') || {}).value) || 0;
+      const pr1 = Number((document.getElementById('stk-price') || {}).value) || 0;
+      const list = (p1 && q1 > 0) ? [{ qty: q1, price: pr1 }] : [];
+      window.STK_EXTRA_ITEMS.forEach(function(it) {
+        if (String(it.product || '').trim() && Number(it.qty) > 0) list.push(it);
+      });
+      let totalQty = 0, totalKgs = 0;
+      list.forEach(function(x) {
+        totalQty += Number(x.qty) || 0;
+        totalKgs += (Number(x.qty) || 0) * (Number(x.price) || 0) * rate;
+      });
+      bar.textContent = 'Итого по накладной: ' + list.length + ' поз. • ' + totalQty + ' шт.' + (hidePrice ? '' : (' • ' + Math.round(totalKgs).toLocaleString('ru-RU') + ' сом'));
+      bar.classList.remove('hidden');
+      if (btn && !btn.disabled) btn.textContent = '📦 Провести накладную (' + list.length + ' поз.)';
     };
   </script>
 </body>
