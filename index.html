@@ -3957,6 +3957,7 @@
     }
 
     async function handlePendingDepositDecision(reqId, action, btn) {
+      if (action === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
       await withSubmitLock(btn, '⏳ ...', async () => {
         try {
           const res = await runGas('respondDepositConfirmRequest', APP.uid, reqId, action);
@@ -7655,6 +7656,7 @@
     }
 
     async function approveB2BFromUi(rowNum, act) {
+      if ((act === 'reject' || act === 'rej') && !window.confirm('Вы уверены, что хотите отклонить документ B2B (стр. ' + rowNum + ')?')) return;
       const res = await runGas('approveOrRejectB2BDoc', APP.uid, rowNum, act, true);
       if (!res || !res.ok) {
         showToast((res && res.message) || 'Ошибка обработки заявки', 'err');
