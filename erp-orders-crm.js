@@ -670,9 +670,13 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
       ${btns}
     </div>`;
   }).join('')}</div>` : '';
-  const statuses = (STATE.dicts && STATE.dicts.orderStatuses && STATE.dicts.orderStatuses.length)
-    ? STATE.dicts.orderStatuses
-    : ['Новый','Предоплата','Оплачено','Зеро','Мадал','Отгружен','Доставлен','Отмена','Возврат / Брак'];
+  const baseStatuses = ['Новый','Предоплата','Оплачено','Зеро','Мадал','Отгружен','Частично отгружен','Доставлен','Доставлен и оплачен','Отмена','Возврат / Брак'];
+  const dictStatuses = (STATE.dicts && Array.isArray(STATE.dicts.orderStatuses)) ? STATE.dicts.orderStatuses : [];
+  const statuses = Array.from(new Set([
+    ...(o.status ? [o.status] : []),
+    ...baseStatuses,
+    ...dictStatuses
+  ].filter(Boolean)));
   const payTypes = (STATE.dicts && STATE.dicts.payTypes) || ['Выкуп','Наличные','Перевод (МБанк / О! / Оптима)','Рассрочка (Зеро)','Рассрочка (Мадал)','Безнал по р/с (ОсОО / ИП)'];
   const admHtml = isAdm ? `
     <div class="doc-card doc-edit-card">
