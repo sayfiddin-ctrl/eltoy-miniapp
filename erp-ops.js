@@ -5,6 +5,7 @@
 
 // 1. ЛОГИСТИКА И ВЫКУПЫ (С КОНТУРОМ «ВЫКУПЫ У ЛОГИСТОВ» v5.5)
 async function renderLogistics(main) {
+  main = resolveSecPane(main, 'logistics');
   const [r, cod] = await Promise.all([
     rpc('getLogisticsData', STATE.uid),
     rpc('getLogistCodOverviewV55', STATE.uid).catch(() => ({ ok: false }))
@@ -67,7 +68,7 @@ async function renderLogistics(main) {
           </tbody></table></div></details>` : ''}
       </div>`) : '';
 
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2>🚚 Доставка и выкупы</h2><button class="btn" onclick="renderLogistics(document.getElementById('main-content'))">↻</button>
       <div class="stat-strip" style="margin:0 0 0 auto">
         <div class="stat-pill"><span class="lbl">К отгрузке:</span><span class="val" style="color:var(--orange)">${toShip.length}</span></div>
@@ -100,7 +101,7 @@ async function renderLogistics(main) {
       <div class="table-wrap" data-fixed-height="1" style="max-height:36vh;margin-top:8px"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Долг</th></tr></thead><tbody>
         ${archive.map(s => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(s.orderId)}')"><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="color:var(--green);font-weight:700">${fmt(s.debt||s.codAmount||0)}</td></tr>`).join('')}
       </tbody></table></div>
-    </details>` : ''}`;
+    </details>` : ''}`);
 }
 
 function openLogistPickupDrawer() {
@@ -198,10 +199,11 @@ async function returnFromLogUi(oid) {
 
 // 2. МАГАЗИН (БЫСТРАЯ ОФЛАЙН-ПРОДАЖА)
 async function renderShop(main) {
+  main = resolveSecPane(main, 'shop');
   const r = await rpc('getShopDashboard', STATE.uid, '');
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const k = r.kpi || r.stats || {};
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px">🏪 Магазин (касса)</h2>
       <button class="btn btn-green" onclick="openShopSaleDrawer()">➕ Быстрая продажа</button>
       <button class="btn" onclick="openZReportDrawer()">🧾 Z-отчёт</button>
@@ -211,7 +213,7 @@ async function renderShop(main) {
       <div class="kpi"><div class="lbl">Чеков / заказов сегодня</div><div class="val">${k.todayOrders || r.todayOrders || 0}</div></div>
       <div class="kpi"><div class="lbl">В кассе точки</div><div class="val" style="color:var(--blue)">${fmt(k.cashBalance || r.cashBalance || 0)} сом</div></div>
     </div>
-    <div class="alert-bar" style="font-size:11.5px;color:var(--muted)"><b>Продавец-консультант ≠ Кассир:</b> при оформлении офлайн-продажи укажите, кто продал товар — деньги лягут в вашу кассу, а % начислится нужному консультанту в <code>Расчет_ЗП_Текущий</code>.</div>`;
+    <div class="alert-bar" style="font-size:11.5px;color:var(--muted)"><b>Продавец-консультант ≠ Кассир:</b> при оформлении офлайн-продажи укажите, кто продал товар — деньги лягут в вашу кассу, а % начислится нужному консультанту в <code>Расчет_ЗП_Текущий</code>.</div>`);
 }
 async function openShopSaleDrawer() {
   const cat = await ensureCatalogCache();
@@ -250,15 +252,16 @@ async function submitShopSaleUi() {
 
 // 3. СЕРВИСНЫЙ ЦЕНТР
 async function renderService(main) {
+  main = resolveSecPane(main, 'service');
   const r = await rpc('getServiceTickets', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const items = r.tickets || r.items || [];
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px">🔧 Сервис (ремонт)</h2><button class="btn btn-primary" onclick="openNewServiceDrawer()">➕ Новая заявка</button></div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Клиент / Тел</th><th>Инструмент и проблема</th><th>Мастер</th><th>Итого</th><th>Оплачено</th><th>Статус</th><th>Обновить</th></tr></thead><tbody>
       ${items.map(t => `<tr><td><b>${esc(t.serviceId || t.id)}</b></td><td><b>${esc(t.client)}</b><br>${contactHtml(t.phone)}</td><td>${esc(t.issue)}</td><td>${esc(t.master)}</td><td>${fmt(t.total || ((t.partsCost||0)+(t.workCost||0)))}</td><td>${fmt(t.paid||0)}</td><td>${statusPill(t.status)}</td>
         <td><select class="inp" style="padding:2px 5px;font-size:10.5px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select></td></tr>`).join('') || '<tr><td colspan="8">Заявок нет</td></tr>'}
-    </tbody></table></div>`;
+    </tbody></table></div>`);
 }
 function openNewServiceDrawer() {
   openDrawer(`<h2 style="margin-bottom:8px">➕ Новая заявка сервиса</h2>
@@ -287,18 +290,19 @@ async function updateServiceStUi(row, sid, st) {
 
 // 4. ДОКУМЕНТЫ B2B (СЧЁТ, НАКЛАДНАЯ, ДОГОВОР)
 async function renderB2B(main) {
+  main = resolveSecPane(main, 'b2b');
   const r = await rpc('getB2BDocsInitData', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   window._b2bInit = r;
   const docs = r.recentDocs || r.docs || [];
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px">📄 Счета юрлицам (B2B)</h2>
       <button class="btn" onclick="openB2BCounterpartyDrawer()">➕ Юрлицо</button>
       <button class="btn btn-primary" onclick="openB2BDocDrawer()">➕ Новый документ</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Тип</th><th>Контрагент</th><th>Сумма</th><th>Налог ЕНД</th><th>Статус</th></tr></thead><tbody>
       ${docs.map(d => `<tr><td><b>${esc(d.docId || d.id)}</b></td><td>${esc(d.date)}</td><td>${esc(d.docType || d.type)}</td><td>${esc(d.counterparty)}</td><td><b>${fmt(d.amount || d.sum)}</b></td><td>${fmt(d.tax || 0)}</td><td>${statusPill(d.status || 'Готов')}</td></tr>`).join('') || '<tr><td colspan="7">Документов пока нет</td></tr>'}
-    </tbody></table></div>`;
+    </tbody></table></div>`);
 }
 function openB2BCounterpartyDrawer() {
   openDrawer(`<h2 style="margin-bottom:8px">➕ Новое юрлицо (B2B)</h2>
@@ -369,13 +373,27 @@ async function submitB2BDocUi() {
 
 // 5. ОТЧЁТЫ ОТДЕЛА ПРОДАЖ (ОП)
 async function renderOpReport(main) {
+  main = resolveSecPane(main, 'opreport');
   const r = await rpc('getOpReportsControlV53', STATE.uid, '');
-  if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
+  if (!r || !r.ok) { if (!document.getElementById('op-submitted-wrap')) main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
   const ms = r.myStats || {};
+  const listHtml =
+    (r.canSeeAll && (r.missing||[]).length ? `<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>⚠️ Не сдали отчёт (Жазган жок):</b> ${r.missing.map(m=>esc(m.fio)).join(', ')}</div>` : '') +
+    `<div class="card"><h3 style="margin-bottom:6px">Сданные отчёты (${(r.submitted||[]).length})</h3>
+      <div class="table-wrap"><table><thead><tr><th>Менеджер</th><th>Лиды</th><th>Звонки</th><th>През.</th><th>Перезв.</th><th>Продажи</th><th>Комментарий</th></tr></thead><tbody>
+        ${(r.submitted||[]).map(x=>`<tr><td><b>${esc(x.fio)}</b></td><td>${x.newLeads}</td><td>${x.calls}</td><td>${x.presentations}</td><td>${x.callbacks}</td><td><b>${fmt(x.salesSum)}</b></td><td>${esc(x.comment)}</td></tr>`).join('') || '<tr><td colspan="7">Пока нет отчётов за этот день</td></tr>'}
+      </tbody></table></div>
+    </div>`;
+  if (document.getElementById('op-submitted-wrap')) {
+    const stEl = document.getElementById('op-my-stats-txt');
+    if (stEl) stEl.innerHTML = `<b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b>`;
+    patchHtmlIfChanged(document.getElementById('op-submitted-wrap'), listHtml);
+    return;
+  }
   main.innerHTML = `
     <div class="toolbar"><h2 style="font-size:18px">📝 Вечерние отчёты ОП (${esc(r.dateIso)})</h2></div>
     <div class="card">
-      <b>Сдать мой отчёт за сегодня</b> (продажи подтянутся сами: <b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b>)
+      <b>Сдать мой отчёт за сегодня</b> (продажи подтянутся сами: <span id="op-my-stats-txt"><b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b></span>)
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:5px;margin:5px 0">
         <label style="font-size:10.5px">Новые лиды<input id="op-l" class="inp" type="number" value="0" style="width:100%"></label>
         <label style="font-size:10.5px">Звонки<input id="op-c" class="inp" type="number" value="0" style="width:100%"></label>
@@ -389,12 +407,7 @@ async function renderOpReport(main) {
         <button class="btn btn-green" onclick="submitOpReportUi()">✅ Сдать отчёт</button>
       </div>
     </div>
-    ${r.canSeeAll && (r.missing||[]).length ? `<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>⚠️ Не сдали отчёт (Жазган жок):</b> ${r.missing.map(m=>esc(m.fio)).join(', ')}</div>` : ''}
-    <div class="card"><h3 style="margin-bottom:6px">Сданные отчёты (${(r.submitted||[]).length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>Менеджер</th><th>Лиды</th><th>Звонки</th><th>През.</th><th>Перезв.</th><th>Продажи</th><th>Комментарий</th></tr></thead><tbody>
-        ${(r.submitted||[]).map(x=>`<tr><td><b>${esc(x.fio)}</b></td><td>${x.newLeads}</td><td>${x.calls}</td><td>${x.presentations}</td><td>${x.callbacks}</td><td><b>${fmt(x.salesSum)}</b></td><td>${esc(x.comment)}</td></tr>`).join('') || '<tr><td colspan="7">Пока нет отчётов за этот день</td></tr>'}
-      </tbody></table></div>
-    </div>`;
+    <div id="op-submitted-wrap">${listHtml}</div>`;
 }
 async function submitOpReportUi() {
   const r = await rpc('saveDailyOpReport', STATE.uid, {
@@ -408,13 +421,14 @@ async function submitOpReportUi() {
 
 // 6. ЗАЯВКИ НА ЗАКУП (ТОВАР / ХОЗ. НУЖДЫ — ДОСТУПНО ВСЕМ СОТРУДНИКАМ)
 async function renderPurchase(main) {
+  main = resolveSecPane(main, 'purchase');
   const r = await rpc('getPurchaseRequests', STATE.uid, {});
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">🛒 Заявки на закуп</h2>
+  patchHtmlIfChanged(main, `<div class="toolbar"><h2 style="font-size:18px">🛒 Заявки на закуп</h2>
       <button class="btn btn-primary" onclick="openNewPurchaseDrawer()">➕ Новая заявка</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Тип</th><th>Позиция</th><th>Кол-во</th><th>Регион</th><th>Срочность</th><th>Ответственный</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${(r.items||[]).map(x=>`<tr style="${x.overdue?'background:#FEF2F2':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.type)}</td><td>${esc(x.item)}</td><td><b>${x.qty}</b></td><td>${esc(x.region)}</td><td>${esc(x.urgency)}</td><td>${esc(x.responsible)} (${x.rank})</td><td>${statusPill(x.status)}</td>
-    <td><button class="cbtn" onclick="openPurchaseChatDrawerErp('${esc(x.id)}','${esc(x.item)}')" title="Обсуждение заявки">💬</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Взята в работу')">В работу</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Заказано')">Заказано</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Закрыта')">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`;
+    <td><button class="cbtn" onclick="openPurchaseChatDrawerErp('${esc(x.id)}','${esc(x.item)}')" title="Обсуждение заявки">💬</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Взята в работу')">В работу</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Заказано')">Заказано</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Закрыта')">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`);
 }
 async function updatePurchaseStUi(reqIdVal, status) {
   const x = await rpc('updatePurchaseRequestStatus', STATE.uid, { reqId: reqIdVal, status });
