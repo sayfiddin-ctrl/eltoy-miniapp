@@ -176,6 +176,9 @@ function formatErpChatTextHtml(text) {
   const safe = esc(text || '');
   return safe
     .replace(/(@[А-Яа-яЁёA-Za-z0-9_]+(?:\s+[А-Яа-яЁёA-Za-z0-9_]+)?)/g, '<span style="background:#DBEAFE;color:#1D4ED8;padding:0 4px;border-radius:4px;font-weight:700">$1</span>')
+    .replace(/\b(ЗК-\d{2}-\d+|ZK-\d{2}-\d+|МС-\d+|#[БО]-\d+)\b/gi, function(m) {
+      return '<a href="javascript:void(0)" onclick="if(typeof openOrderDrawer===\'function\')openOrderDrawer(\'' + m + '\')" style="color:#1D4ED8;font-weight:800;text-decoration:underline">' + m + '</a>';
+    })
     .replace(/\n/g, '<br>');
 }
 
