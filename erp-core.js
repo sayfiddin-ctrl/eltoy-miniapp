@@ -622,6 +622,8 @@ async function refreshCurrentPage(opts) {
   const isHard = Boolean((opts && opts.hard) || !main || !main.children.length);
   const prevScrollY = window.scrollY || 0;
   const prevWrapScrolls = main ? Array.from(main.querySelectorAll('.table-wrap')).map(el => el.scrollTop || 0) : [];
+  const prevKb = main ? main.querySelector('.kanban-board') : null;
+  const prevKbScroll = prevKb ? { top: prevKb.scrollTop || 0, left: prevKb.scrollLeft || 0 } : null;
   if (isHard) {
     main.innerHTML = '<div style="padding:32px;text-align:center;color:#5F6D79">⏳ Загрузка...</div>';
   } else {
@@ -657,6 +659,12 @@ async function refreshCurrentPage(opts) {
       Array.from(main.querySelectorAll('.table-wrap')).forEach((el, idx) => {
         if (prevWrapScrolls[idx]) el.scrollTop = prevWrapScrolls[idx];
       });
+      if (prevKbScroll && main) {
+        const kb = main.querySelector('.kanban-board');
+        const kh = document.getElementById('kb-heads-row');
+        if (kb) { kb.scrollTop = prevKbScroll.top; kb.scrollLeft = prevKbScroll.left; }
+        if (kh) kh.scrollLeft = prevKbScroll.left;
+      }
     }
   } catch (e) {
     main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
@@ -665,7 +673,7 @@ async function refreshCurrentPage(opts) {
   }
 }
 
-async function openGlobalSearch(q) {
+async function openGlobalSearch(q, opts) {
   const trimmed = String(q || '').trim();
   if (!trimmed) { const el = document.getElementById('global-search'); if (el) el.focus(); return; }
   openDrawer(`<div style="padding:18px">⏳ Ищем «<b>${esc(trimmed)}</b>»...</div>`);
@@ -696,7 +704,7 @@ async function openGlobalSearch(q) {
   }
   let r;
   try {
-    r = await rpc('searchOrdersQuick', STATE.uid, trimmed);
+    r = await rpc('searchOrdersQuick', STATE.uid, trimmed, opts || {});
   } catch (e) {
     openDrawer(`<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка поиска:</b> ${esc(e.message)}</div>`);
     return;
@@ -708,11 +716,13 @@ async function openGlobalSearch(q) {
   const matches = Array.isArray(r.matches) ? r.matches : [];
   if (!matches.length && !r.order) {
     window._lastGlobalSearchRes = null;
+    const hidCnt = Number(r.hiddenCancelledCount) || 0;
     openDrawer(`
       <h2 style="margin-bottom:8px">🔎 Поиск: «${esc(trimmed)}»</h2>
       <div class="card" style="background:#FEF2F2;border-color:#FECACA;color:#991B1B;text-align:center;padding:18px">
-        <div style="font-size:15px;font-weight:800;margin-bottom:4px">По запросу «${esc(trimmed)}» заказов не найдено</div>
+        <div style="font-size:15px;font-weight:800;margin-bottom:4px">${esc(r.message || ('По запросу «' + trimmed + '» заказов не найдено'))}</div>
         <div style="font-size:12px">Попробуйте номер (<code>2569</code>), имя, телефон, город или сумму.</div>
+        ${hidCnt > 0 ? `<div style="margin-top:10px"><button type="button" class="btn btn-danger" onclick="openGlobalSearch('${esc(trimmed).replace(/'/g, "\\'")}', { includeCancelled: true })">🚫 Показать отменённые (${hidCnt})</button></div>` : ''}
       </div>
       <div class="toolbar" style="margin-top:8px">
         <input id="gs-retry-inp" class="inp" style="flex:1" value="${esc(trimmed)}" placeholder="Другой запрос..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
@@ -742,6 +752,7 @@ function renderGlobalSearchResultsDrawer(res) {
   openDrawer(`
     <div class="toolbar" style="margin-bottom:6px">
       <h2>🔎 Результаты поиска: «${esc(r.query || '')}»</h2>
+      ${(Number(r.hiddenCancelledCount) > 0 || (r.isSalesManagerOnly && r.includeCancelled)) ? `<button type="button" class="chip ${r.includeCancelled ? 'active' : ''}" onclick="openGlobalSearch('${esc(r.query || '').replace(/'/g, "\\'")}', { includeCancelled: ${!r.includeCancelled} })">${r.includeCancelled ? '✅ Скрыть отменённые' : `🚫 Показать отменённые (${Number(r.hiddenCancelledCount) || 0})`}</button>` : ''}
       <div style="display:inline-flex;gap:4px;margin-left:auto;align-items:center">
         <input id="gs-drawer-inp" class="inp" style="width:200px" value="${esc(r.query || '')}" placeholder="Уточнить запрос..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
         <button type="button" class="btn btn-primary" onclick="openGlobalSearch(document.getElementById('gs-drawer-inp').value)">🔍</button>
@@ -808,6 +819,8 @@ function initErpNotifBell() {
   refreshErpNotifications();
   if (window._erpNotifTimer) clearInterval(window._erpNotifTimer);
   window._erpNotifTimer = setInterval(refreshErpNotifications, 60000);
+  if (window._erpAutoJournalTimer) clearInterval(window._erpAutoJournalTimer);
+  window._erpAutoJournalTimer = setInterval(softAutoRefreshActiveJournal_, 60000);
   if (!window._erpNotifClickBound) {
     window._erpNotifClickBound = true;
     document.addEventListener('click', (ev) => {
@@ -916,7 +929,56 @@ function handleErpNotifClick(kind) {
 
 function scrollKanbanBy(deltaX) {
   const b = document.querySelector('.kanban-board');
-  if (b) b.scrollBy({ left: deltaX, behavior: 'smooth' });
+  if (b) {
+    b.scrollBy({ left: deltaX, behavior: 'smooth' });
+    setTimeout(() => {
+      const h = document.getElementById('kb-heads-row');
+      if (h) h.scrollLeft = b.scrollLeft;
+    }, 180);
+  }
+}
+
+// Тихое автообновление только журнала/данных раз в 60 сек без перерисовки верхней шапки и фильтров
+async function softAutoRefreshActiveJournal_() {
+  if (document.hidden || !STATE.uid || window._erpAutoJournalBusy) return;
+  const dw = document.getElementById('drawer-wrap');
+  if (dw && !dw.classList.contains('hidden')) return;
+  const ae = document.activeElement;
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  if (window._dragOrderId || window._dragLeadRow) return;
+
+  window._erpAutoJournalBusy = true;
+  try {
+    if (STATE.sec === 'orders' && typeof loadOrdersDataIfNeeded_ === 'function' && typeof applyOrdersViewLocal === 'function') {
+      const kb = document.querySelector('.kanban-board');
+      const tw = document.querySelector('#ord-body .table-wrap');
+      const sTop = kb ? kb.scrollTop : (tw ? tw.scrollTop : 0);
+      const sLeft = kb ? kb.scrollLeft : (tw ? tw.scrollLeft : 0);
+      await loadOrdersDataIfNeeded_(true);
+      applyOrdersViewLocal();
+      const kb2 = document.querySelector('.kanban-board');
+      const tw2 = document.querySelector('#ord-body .table-wrap');
+      const kh2 = document.getElementById('kb-heads-row');
+      if (kb2) { kb2.scrollTop = sTop; kb2.scrollLeft = sLeft; }
+      if (kh2) kh2.scrollLeft = sLeft;
+      if (tw2) { tw2.scrollTop = sTop; tw2.scrollLeft = sLeft; }
+    } else if (STATE.sec === 'cash' && typeof loadCashJournalOnly === 'function' && document.getElementById('cash-j-wrap')) {
+      const tw = document.querySelector('#cash-j-wrap .table-wrap');
+      const sTop = tw ? tw.scrollTop : 0;
+      await loadCashJournalOnly(false);
+      const tw2 = document.querySelector('#cash-j-wrap .table-wrap');
+      if (tw2) tw2.scrollTop = sTop;
+    } else if (STATE.sec === 'stock' && STATE.stockTab === 'journal' && typeof loadStockJournalOnly === 'function' && document.getElementById('stk-j-wrap')) {
+      const tw = document.querySelector('#stk-j-wrap .table-wrap');
+      const sTop = tw ? tw.scrollTop : 0;
+      await loadStockJournalOnly(false);
+      const tw2 = document.querySelector('#stk-j-wrap .table-wrap');
+      if (tw2) tw2.scrollTop = sTop;
+    }
+  } catch (_) {
+  } finally {
+    window._erpAutoJournalBusy = false;
+  }
 }
 
 (function initKanbanDragToScroll() {
