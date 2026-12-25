@@ -594,14 +594,35 @@ function goSec(sec) {
     STATE.sec = sec;
   }
   document.querySelectorAll('#sidebar .nav-item').forEach(el => el.classList.toggle('active', el.dataset.sec === STATE.sec));
-  refreshCurrentPage();
+  refreshCurrentPage({ hard: true });
 }
 
-async function refreshCurrentPage() {
+// v5.7.14: мягкое обновление без белого экрана «⏳ Загрузка...» и без скачка скролла во всех 18 вкладках
+function setSoftLoadingBar(on) {
+  let bar = document.getElementById('erp-soft-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'erp-soft-bar';
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#0EA5E9,#2563EB,#0EA5E9);z-index:9999;transition:opacity .2s;pointer-events:none;opacity:0';
+    document.body.appendChild(bar);
+  }
+  bar.style.opacity = on ? '1' : '0';
+}
+
+async function refreshCurrentPage(opts) {
   const main = document.getElementById('main-content');
-  main.innerHTML = '<div style="padding:32px;text-align:center;color:#5F6D79">⏳ Загрузка...</div>';
+  const isHard = Boolean((opts && opts.hard) || !main || !main.children.length);
+  const prevScrollY = window.scrollY || 0;
+  const prevWrapScrolls = main ? Array.from(main.querySelectorAll('.table-wrap')).map(el => el.scrollTop || 0) : [];
+  if (isHard) {
+    main.innerHTML = '<div style="padding:32px;text-align:center;color:#5F6D79">⏳ Загрузка...</div>';
+  } else {
+    setSoftLoadingBar(true);
+  }
   try {
-    if (STATE.sec === 'reports') await renderReportsHub(main);
+    if (!isHard && STATE.sec === 'cash' && document.getElementById('cash-j-wrap')) {
+      await loadCashJournalOnly(false);
+    } else if (STATE.sec === 'reports') await renderReportsHub(main);
     else if (STATE.sec === 'dashboard') await renderDashboard(main);
     else if (STATE.sec === 'orders') await renderOrders(main);
     else if (STATE.sec === 'crm') await renderCrm(main);
@@ -622,8 +643,16 @@ async function refreshCurrentPage() {
     else if (STATE.sec === 'anomalies') await renderAnomaliesReview(main);
     else if (STATE.sec === 'journal') await renderUnifiedJournal(main);
     else if (STATE.sec === 'audit') await renderAudit(main);
+    if (!isHard) {
+      window.scrollTo(0, prevScrollY);
+      Array.from(main.querySelectorAll('.table-wrap')).forEach((el, idx) => {
+        if (prevWrapScrolls[idx]) el.scrollTop = prevWrapScrolls[idx];
+      });
+    }
   } catch (e) {
     main.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка:</b> ${esc(e.message)}</div>`;
+  } finally {
+    setSoftLoadingBar(false);
   }
 }
 
