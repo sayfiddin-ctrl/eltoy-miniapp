@@ -255,22 +255,27 @@ function applyOrdersViewLocal() {
           <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
         </span>
       </div>
-      <div class="kanban-board">${r.stages.map(st => {
+      <div id="kb-heads-row" class="kb-heads-row">${r.stages.map(st => {
         const cards = stageCardsMap[st] || [];
         const meta = metaByName[st] || { type: 'working', isCustom: false };
         const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
         const gateLbl = meta.type === 'deposit' ? '🔒 оплата' : meta.type === 'ship' ? '🚚 отгрузка' : meta.type === 'deliver' ? '✅ выдача' : meta.type === 'close' ? '🔒 0 долг' : meta.type === 'cancel' ? '⚠️ причина' : '';
+        return `<div class="kb-col-head-fixed ${isGate ? 'kb-gate' : ''}" data-head-stage="${esc(st)}">
+          <span style="display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(st)} ${gateLbl ? `<span class="kb-gate-tag">${gateLbl}</span>` : ''}</span>
+          <span style="display:flex;gap:4px;align-items:center;flex-shrink:0">
+            <span class="badge" style="background:#fff">${cards.length}</span>
+            ${(meta.isCustom && canCustomStage) ? `<button class="cbtn" title="Удалить стадию" onclick="deleteKanbanStageUi('${esc(st).replace(/'/g, "\\'")}')">×</button>` : ''}
+          </span>
+        </div>`;
+      }).join('')}</div>
+      <div class="kanban-board" onscroll="const h=document.getElementById('kb-heads-row');if(h)h.scrollLeft=this.scrollLeft;">${r.stages.map(st => {
+        const cards = stageCardsMap[st] || [];
+        const meta = metaByName[st] || { type: 'working', isCustom: false };
+        const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
         return `<div class="kb-col ${isGate ? 'kb-gate' : ''}" data-stage="${esc(st)}"
             ondragover="event.preventDefault();this.classList.add('drag-over')"
             ondragleave="this.classList.remove('drag-over')"
             ondrop="handleOrderDrop(event,'${esc(st).replace(/'/g, "\\'")}',this)">
-          <div class="kb-col-head">
-            <span style="display:flex;align-items:center;gap:4px">${esc(st)} ${gateLbl ? `<span class="kb-gate-tag">${gateLbl}</span>` : ''}</span>
-            <span style="display:flex;gap:4px;align-items:center">
-              <span class="badge" style="background:#fff">${cards.length}</span>
-              ${(meta.isCustom && canCustomStage) ? `<button class="cbtn" title="Удалить стадию" onclick="deleteKanbanStageUi('${esc(st).replace(/'/g, "\\'")}')">×</button>` : ''}
-            </span>
-          </div>
           ${cards.map(c => {
             const depPill = c.depositStatus === 'PENDING'
               ? `<div class="dep-pill dep-pend">💳 Задаток ${fmt(c.depositAmount)} • ⏳ ждёт кассира</div>`
@@ -356,7 +361,9 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
 function updateKanbanColBadges() {
   document.querySelectorAll('.kanban-board .kb-col').forEach(col => {
     const cnt = col.querySelectorAll('.kb-card').length;
-    const badge = col.querySelector('.kb-col-head .badge');
+    const st = col.getAttribute('data-stage');
+    const badge = col.querySelector('.kb-col-head .badge') ||
+      (st ? document.querySelector('#kb-heads-row .kb-col-head-fixed[data-head-stage="' + st.replace(/"/g, '\\"') + '"] .badge') : null);
     if (badge) badge.textContent = String(cnt);
   });
 }
