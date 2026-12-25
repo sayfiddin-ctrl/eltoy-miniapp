@@ -787,6 +787,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
     <div class="ms-tabs">
       <button type="button" class="ms-tab active" data-octab="main" onclick="switchOrderCardTabErp('main')">Главная</button>
       <button type="button" class="ms-tab" data-octab="linked" onclick="switchOrderCardTabErp('linked')">🔗 Связанные документы (${linkedCount})</button>
+      <button type="button" class="ms-tab" data-octab="chat" onclick="switchOrderCardTabErp('chat')">💬 Обсуждение<span id="oc-chat-cnt"></span></button>
     </div>
     <div id="oc-tab-main">
       <div class="doc-actions-bar">${stageChips}</div>
@@ -795,7 +796,12 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
     <div id="oc-tab-linked" class="hidden">
       ${linkedTreeHtml}
     </div>
+    <div id="oc-tab-chat" class="hidden" data-order-id="${esc(o.orderId)}" data-order-title="${esc('Заказ ' + o.orderId + (o.client ? (' — ' + o.client) : ''))}"></div>
   `);
+  if (window._pendingOrderCardTab === 'chat') {
+    window._pendingOrderCardTab = null;
+    switchOrderCardTabErp('chat');
+  }
 }
 
 function toggleMsDropdown(btn) {
@@ -814,8 +820,19 @@ function switchOrderCardTabErp(tab) {
   document.querySelectorAll('.ms-tab[data-octab]').forEach(el => el.classList.toggle('active', el.dataset.octab === tab));
   const m = document.getElementById('oc-tab-main');
   const l = document.getElementById('oc-tab-linked');
+  const c = document.getElementById('oc-tab-chat');
   if (m) m.classList.toggle('hidden', tab !== 'main');
   if (l) l.classList.toggle('hidden', tab !== 'linked');
+  if (c) {
+    c.classList.toggle('hidden', tab !== 'chat');
+    if (tab === 'chat' && typeof mountErpDocChat === 'function') {
+      const oid = c.dataset.orderId || '';
+      const ttl = c.dataset.orderTitle || ('Заказ ' + oid);
+      if (oid && (!ERP_CHAT_STATE.activeDoc || ERP_CHAT_STATE.activeDoc.refId !== oid || ERP_CHAT_STATE.activeDoc.containerId !== 'oc-tab-chat')) {
+        mountErpDocChat('oc-tab-chat', 'order', oid, ttl);
+      }
+    }
+  }
 }
 
 function buildOrderLinkedTreeHtmlErp(o, canCash, canReturn) {
