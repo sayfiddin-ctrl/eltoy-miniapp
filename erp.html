@@ -140,7 +140,7 @@
     tr.clickable-row { cursor: pointer; }
     tr:hover td { background: var(--ms-row-hover); }
     .table-wrap { overflow: auto; min-height: 120px; resize: vertical; border: 1px solid var(--border); border-radius: 7px; }
-    .kanban-board { display: flex; gap: 7px; overflow: auto; height: calc(100vh - 158px); padding-bottom: 12px; align-items: stretch; cursor: grab; position: relative; }
+    .kanban-board { display: grid; grid-auto-flow: column; grid-auto-columns: 226px; gap: 7px; overflow: auto; height: calc(100vh - 158px); padding-bottom: 12px; align-items: stretch; cursor: grab; position: relative; }
     .kanban-board.panning { cursor: grabbing !important; user-select: none; }
     .kanban-board.panning * { cursor: grabbing !important; user-select: none; }
     .kb-col { min-width: 226px; max-width: 226px; min-height: 100%; background: #E9EEF5; border-radius: 7px; padding: 0 6px 6px; border: 2px solid transparent; transition: border-color .12s, background .12s; }
