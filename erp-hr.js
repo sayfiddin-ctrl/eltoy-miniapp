@@ -137,18 +137,66 @@ async function loadHireInvitesListUi() {
   const r = await rpc('getHireInvitesListV57', STATE.uid);
   if (!r || !r.ok) { box.innerHTML = ''; return; }
   const list = r.invites || [];
+  window._hireInvitesCache = { list, canApprove: Boolean(r.canApprove) };
   const stMap = { PENDING: '⏳ Ждёт перехода', CAPTURED: '📲 TG ID захвачен', HIRED: '✅ В штате', REJECTED: '❌ Отклонено' };
-  box.innerHTML = list.length ? `<div class="card"><b>Отправленные анкеты (${list.length})</b>
-    ${list.slice(0, 15).map(inv => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #F1F5F9">
+  box.innerHTML = list.length ? `<div class="card"><b>Отправленные анкеты (${list.length}) — нажмите на строку для карточки</b>
+    ${list.slice(0, 15).map(inv => `<div onclick="openHireInviteDocCardErp('${esc(inv.code)}')" style="cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:7px 4px;border-bottom:1px solid #F1F5F9">
       <div><b>${esc(inv.fio || inv.tgFullName || inv.phone)}</b> • ${esc(inv.phone)} • <span style="font-size:11px">${stMap[inv.status] || esc(inv.status)}</span>
         <div style="font-size:11px;color:var(--muted)">${esc(inv.rolePreset)} • ${esc(inv.branch)}${inv.telegramId ? ` • TG: <b>${esc(inv.telegramId)}</b>` : ''}</div>
       </div>
-      ${(r.canApprove && inv.status === 'CAPTURED') ? `<div style="display:flex;gap:4px">
+      ${(r.canApprove && inv.status === 'CAPTURED') ? `<div style="display:flex;gap:4px" onclick="event.stopPropagation()">
         <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondHireInviteUi('${esc(inv.code)}','approve')">✅ Принять в штат</button>
         <button class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondHireInviteUi('${esc(inv.code)}','reject')">❌</button>
       </div>` : ''}
     </div>`).join('')}
   </div>` : '<div style="font-size:11.5px;color:var(--muted)">Приглашений пока нет.</div>';
+}
+
+function openHireInviteDocCardErp(code) {
+  const cache = window._hireInvitesCache || { list: [], canApprove: false };
+  const inv = (cache.list || []).find(x => String(x.code) === String(code));
+  if (!inv) return;
+  const stMap = { PENDING: '⏳ Ждёт перехода', CAPTURED: '📲 TG ID захвачен', HIRED: '✅ Принят в штат', REJECTED: '❌ Отклонено' };
+  const canDecide = Boolean(cache.canApprove && inv.status === 'CAPTURED');
+  const extraButtons = [];
+  if (canDecide) {
+    extraButtons.push({ label: '✅ Принять в штат', cls: 'btn-green', onClick: `respondHireInviteUi('${esc(inv.code)}','approve')` });
+    extraButtons.push({ label: '❌ Отклонить', cls: 'btn-danger', onClick: `respondHireInviteUi('${esc(inv.code)}','reject')` });
+  }
+  const mainHtml = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">ФИО кандидата</div><b>${esc(inv.fio || inv.tgFullName || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Телефон</div><b>${esc(inv.phone || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Должность / Роль</div><b>${esc(inv.rolePreset || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Филиал / Точка</div><b>${esc(inv.branch || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Telegram ID</div><b>${esc(inv.telegramId || 'Ещё не перешёл по ссылке')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Код приглашения</div><b>${esc(inv.code)}</b></div>
+    </div>
+  `;
+  const linkedHtml = `<div class="ms-tree-nodes" style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 0">
+    <div class="ms-node clickable" onclick="closeDrawer();goSec('tabel')"><div class="ms-node-body"><div class="ms-node-type">⏰ Табель учёта времени</div><div class="ms-node-id">${esc(inv.branch || 'Табель')}</div><div class="ms-node-meta">Открыть табель подразделения</div></div><div class="ms-node-bar ms-bar-blue">Табель</div></div>
+    <div class="ms-node clickable" onclick="closeDrawer();goSec('salary')"><div class="ms-node-body"><div class="ms-node-type">💵 Ведомость ЗП</div><div class="ms-node-id">${esc(inv.fio || 'Сотрудник')}</div><div class="ms-node-meta">Открыть расчёт ЗП</div></div><div class="ms-node-bar ms-bar-green">Зарплата</div></div>
+  </div>`;
+
+  openDrawer(renderUnifiedDocShellErp({
+    prefix: 'hi',
+    title: `Анкета найма № ${inv.code}`,
+    subtitleHtml: `<b>${esc(inv.fio || inv.tgFullName || inv.phone)}</b> • ${stMap[inv.status] || esc(inv.status)}`,
+    metrics: [
+      { label: 'Статус', value: stMap[inv.status] || esc(inv.status), color: inv.status === 'HIRED' ? 'var(--green)' : (inv.status === 'REJECTED' ? 'var(--red)' : 'var(--ms-topbar)') },
+      { label: 'Роль', value: esc(inv.rolePreset || '—') }
+    ],
+    extraButtons: extraButtons,
+    printLabel: '🖨 Печать анкеты',
+    printOnClick: `printHtmlDocumentErp('Анкета найма ${esc(inv.code)}','<h1>Анкета найма № ${esc(inv.code)}</h1><table><tr><th>ФИО</th><td><b>${esc(inv.fio || inv.tgFullName || '—')}</b></td></tr><tr><th>Телефон</th><td>${esc(inv.phone || '—')}</td></tr><tr><th>Должность</th><td>${esc(inv.rolePreset || '—')}</td></tr><tr><th>Филиал</th><td>${esc(inv.branch || '—')}</td></tr><tr><th>Telegram ID</th><td>${esc(inv.telegramId || '—')}</td></tr><tr><th>Статус</th><td><b>${esc(stMap[inv.status] || inv.status)}</b></td></tr></table><div class="signs"><div class="sign">Руководитель: ___________________</div><div class="sign">Сотрудник: ___________________</div></div>')`,
+    copyOnClick: `copyTextErp('Анкета найма ${esc(inv.code)}: ${esc(inv.fio || inv.phone)} (${esc(inv.rolePreset)}, ${esc(inv.branch)}) — ${esc(stMap[inv.status] || inv.status)}', 'Данные анкеты скопированы')`,
+    mainHtml: mainHtml,
+    linkedCount: 2,
+    linkedHtml: linkedHtml,
+    chatRefType: 'hire',
+    chatRefId: inv.code,
+    chatTitle: `Анкета найма: ${inv.fio || inv.phone}`
+  }));
 }
 
 async function respondHireInviteUi(code, action) {
