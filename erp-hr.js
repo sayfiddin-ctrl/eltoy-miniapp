@@ -212,8 +212,8 @@ async function renderSalary(main, fio='') {
   window._lastPayroll = r;
   const s = r.summary || {};
   const mr = r.salesMiniReport || {};
-  const flt = STATE.salaryFilter || 'all';
-  const filteredOrders = (r.orders || []).filter(o => flt === 'all' ? true : o.bucket === flt);
+  const flt = STATE.salaryFilter || 'active';
+  const activeCount = (r.orders || []).filter(o => o.bucket !== 'cancel').length;
   const sel = (r.selectableEmployees||[]).length>1 ? `<select class="inp" onchange="renderSalary(document.getElementById('main-content'),this.value)">${r.selectableEmployees.map(f=>`<option${f===s.fio?' selected':''}>${esc(f)}</option>`).join('')}</select>` : '';
 
   const tableHtml = (r.payrollTable && r.payrollTable.length > 1) ? `
@@ -248,8 +248,8 @@ async function renderSalary(main, fio='') {
     </div>
     <div class="card">
       <div class="toolbar" style="margin-bottom:5px">
-        <h3 style="margin:0 6px 0 0">📋 Все мои продажи за ${esc(r.month)} (${(r.orders||[]).length} шт.)</h3>
-        <button class="chip ${flt==='all'?'active':''}" data-sflt="all" onclick="applySalaryOrdersFilterLocal('all')">Все (${(r.orders||[]).length})</button>
+        <h3 style="margin:0 6px 0 0">📋 Все мои продажи за ${esc(r.month)} (${activeCount} шт.)</h3>
+        <button class="chip ${flt==='active'?'active':''}" data-sflt="active" onclick="applySalaryOrdersFilterLocal('active')">Действующие (${activeCount})</button>
         <button class="chip ${flt==='paid'?'active':''}" data-sflt="paid" onclick="applySalaryOrdersFilterLocal('paid')">Оплачены / в ЗП (${mr.paidInPayrollCount})</button>
         <button class="chip ${flt==='debt'?'active':''}" data-sflt="debt" onclick="applySalaryOrdersFilterLocal('debt')">В долгу (${mr.awaitingCount})</button>
         <button class="chip ${flt==='cancel'?'active':''}" data-sflt="cancel" onclick="applySalaryOrdersFilterLocal('cancel')">Отмена (${mr.cancelledCount})</button>
@@ -265,12 +265,12 @@ async function renderSalary(main, fio='') {
 }
 
 function applySalaryOrdersFilterLocal(flt) {
-  STATE.salaryFilter = flt;
-  document.querySelectorAll('[data-sflt]').forEach(el => el.classList.toggle('active', el.dataset.sflt === flt));
+  STATE.salaryFilter = flt || 'active';
+  document.querySelectorAll('[data-sflt]').forEach(el => el.classList.toggle('active', el.dataset.sflt === STATE.salaryFilter));
   const wrap = document.getElementById('sal-orders-wrap');
   const r = window._lastPayroll;
   if (!wrap || !r) return;
-  const filteredOrders = (r.orders || []).filter(o => flt === 'all' ? true : o.bucket === flt);
+  const filteredOrders = (r.orders || []).filter(o => STATE.salaryFilter === 'active' ? (o.bucket !== 'cancel') : (STATE.salaryFilter === 'all' ? true : o.bucket === STATE.salaryFilter));
   wrap.innerHTML = `<div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>№ заказа</th><th>Дата</th><th>Клиент</th><th>Товар</th><th>Сумма</th><th>Поступило</th><th>Комиссия (сом)</th><th>Статус</th></tr></thead><tbody>
     ${filteredOrders.map(o => `<tr style="cursor:pointer" onclick="openOrderDrawer('${esc(o.id)}')">
       <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td style="max-width:220px">${esc(o.product)}</td>
