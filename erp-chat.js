@@ -20,6 +20,29 @@ function initErpChatNotifications() {
       pollErpChatNotifications();
     }
   }, 25000);
+  // Deep-link из Telegram-бота (?chatRef=order:ЗК-26-00043 или purchase:ЗКП-26-00001)
+  try {
+    const params = new URLSearchParams(location.search);
+    const chatRef = params.get('chatRef');
+    if (chatRef && chatRef.includes(':')) {
+      const idx = chatRef.indexOf(':');
+      const refType = chatRef.slice(0, idx);
+      const refId = chatRef.slice(idx + 1).trim();
+      params.delete('chatRef');
+      const cleanUrl = location.pathname + (params.toString() ? ('?' + params.toString()) : '') + location.hash;
+      history.replaceState(null, '', cleanUrl);
+      if (refId) {
+        setTimeout(() => {
+          if (refType === 'purchase') {
+            openPurchaseChatDrawerErp(refId, 'Заявка ' + refId);
+          } else if (typeof openOrderDrawer === 'function') {
+            window._pendingOrderCardTab = 'chat';
+            openOrderDrawer(refId);
+          }
+        }, 350);
+      }
+    }
+  } catch (e) {}
 }
 
 async function pollErpChatNotifications() {
@@ -135,9 +158,9 @@ async function openErpNotifTarget(notifId, refType, refId, title) {
   }
   if (refType === 'purchase') {
     openPurchaseChatDrawerErp(refId, title || ('Заявка ' + refId));
-  } else if (typeof openOrderCard === 'function') {
+  } else if (typeof openOrderDrawer === 'function') {
     window._pendingOrderCardTab = 'chat';
-    openOrderCard(refId);
+    openOrderDrawer(refId);
   }
 }
 
