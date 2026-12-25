@@ -13050,7 +13050,7 @@
       }
       actions.push({ label: '🖨 Печать', onClick: 'printMiniStockDoc(' + row + ')' });
       actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'Склад ' + escapeClientHtml(it.id) + ' • ' + escapeClientHtml(it.product) + ' × ' + it.qty + ' шт = ' + Number(it.sumKgs || 0).toLocaleString('ru-RU') + ' с\');showToast(\'Скопировано\',\'ok\')' });
-      if (canEdit) actions.push({ label: '🚫 Сторно', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoStock(' + row + ')' });
+      if (canEdit) actions.push({ label: '🚫 Отменить (Сторно)', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoStock(' + row + ')' });
 
       const mainHtml = canEdit
         ? '<div style="font-size:12px;font-weight:700;margin-bottom:6px">' + escapeClientHtml(it.product) + '</div>' +
@@ -13066,7 +13066,7 @@
 
       const links = [];
       if (linkedOrder) links.push('<div onclick="document.getElementById(\'v60-sdoc-modal\')?.remove();document.getElementById(\'v52-sj-modal\')?.remove();openOrderSearchModal(\'' + escapeClientHtml(linkedOrder) + '\')" style="padding:8px;border:1px solid #93C5FD;background:#EFF6FF;border-radius:8px;margin-bottom:6px;cursor:pointer"><b>📦 Заказ ' + escapeClientHtml(linkedOrder) + '</b><div style="font-size:11px;color:#1D4ED8">Нажмите, чтобы открыть карточку заказа</div></div>');
-      if (it.supplier) links.push('<div style="padding:8px;border:1px solid #E2E8F0;background:#F8FAFC;border-radius:8px;margin-bottom:6px"><b>🏭 Поставщик: ' + escapeClientHtml(it.supplier) + '</b><div style="font-size:11px;color:#64748B">Статус: ' + escapeClientHtml(it.payStatus || '—') + '</div></div>');
+      if (it.supplier) links.push('<div onclick="openMiniCounterpartyCard(\'' + escapeClientHtml(it.supplier).replace(/'/g, "\\'") + '\')" style="cursor:pointer;padding:8px;border:1px solid #FDBA74;background:#FFF7ED;border-radius:8px;margin-bottom:6px"><b>🏭 Поставщик: ' + escapeClientHtml(it.supplier) + '</b><div style="font-size:11px;color:#C2410C">Нажмите, чтобы открыть карточку и Акт сверки</div></div>');
 
       openMiniChatModalBox('v60-sdoc-modal', (it.opType || 'Склад') + ' ' + it.id, renderUnifiedDocShellMini({
         prefix: 'msd',
@@ -13131,7 +13131,7 @@
       if (canEdit) actions.push({ label: '💾 Сохранить', style: 'background:#1F75A8;color:#fff;border-color:#1F75A8', onClick: 'saveMiniCashCardEdit(' + row + ')' });
       actions.push({ label: '🖨 ПКО/РКО', onClick: 'printMiniCashDoc(' + row + ')' });
       actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'КАС-' + row + ' • ' + escapeClientHtml(it.type) + ' ' + Number(it.amount || 0).toLocaleString('ru-RU') + ' с • ' + escapeClientHtml(it.wallet) + ' • ' + escapeClientHtml(it.target || it.article) + '\');showToast(\'Скопировано\',\'ok\')' });
-      if (canEdit) actions.push({ label: '🚫 Сторно', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoCash(' + row + ')' });
+      if (canEdit) actions.push({ label: '🚫 Отменить (Сторно)', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoCash(' + row + ')' });
 
       const wOpts = ((APP.dicts && APP.dicts.allWallets) || (APP.dicts && APP.dicts.wallets) || []).map(function(w) {
         return '<option value="' + escapeClientHtml(w) + '"' + (w === it.wallet ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>';
@@ -13185,6 +13185,62 @@
       if (!it) return;
       const t = (it.type === 'Приход' ? 'ПРИХОДНЫЙ' : 'РАСХОДНЫЙ') + ' КАССОВЫЙ ОРДЕР № КАС-' + row;
       printHtmlDocumentMini(t, '<h2>' + t + '</h2><p>Дата: ' + escapeClientHtml(it.date) + ' • Элтой Строй</p><table><tr><th>Кошелёк</th><td>' + escapeClientHtml(it.wallet) + '</td></tr><tr><th>Статья</th><td>' + escapeClientHtml(it.article) + '</td></tr><tr><th>Контрагент</th><td><b>' + escapeClientHtml(it.target || '—') + '</b></td></tr><tr><th>Сумма</th><td><b>' + Number(it.amount || 0).toLocaleString('ru-RU') + ' сом</b></td></tr><tr><th>Комментарий</th><td>' + escapeClientHtml(it.comment || '—') + '</td></tr></table>');
+    };
+
+    // === v6.1.0 (Волна 2): Карточка контрагента / поставщика + Акт сверки в Mini App (1-в-1 с Web ERP) ===
+    window.openMiniCounterpartyCard = async function(supName) {
+      openMiniChatModalBox('v61-sup-modal', '🏭 ' + supName, '<div style="padding:18px;text-align:center;color:#64748B;font-size:12px">⏳ Загружаю карточку контрагента...</div>');
+      try {
+        const r = await runGas('getSupplierHistoryV53', APP.uid, supName);
+        if (!r || !r.ok) { openMiniChatModalBox('v61-sup-modal', '🏭 ' + supName, '<div style="color:#DC2626">' + escapeClientHtml((r && r.message) || 'Ошибка') + '</div>'); return; }
+        const b = r.balance || {};
+        const sups = r.supplies || [];
+        const pays = r.payments || [];
+        window._miniSupCard = { supName: supName, balance: b, supplies: sups, payments: pays };
+        const sEsc = escapeClientHtml(supName).replace(/'/g, "\\'");
+
+        const actions = [
+          { label: '💸 Оплатить', style: 'background:#0D8A56;color:#fff;border-color:#0D8A56', onClick: 'document.getElementById(\'v61-sup-modal\')?.remove();miniPaySupplierFromStockDoc(\'' + sEsc + '\',' + Math.max(0, Math.round(b.debtKgs || 0)) + ',\'Акт сверки\')' },
+          { label: '🖨 Акт сверки', onClick: 'printMiniSupplierReconciliation()' },
+          { label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'Акт сверки ' + sEsc + ': Начислено ' + Math.round(b.accrued || 0).toLocaleString('ru-RU') + ', Оплачено ' + Math.round(b.paid || 0).toLocaleString('ru-RU') + ', Долг ' + Math.round(b.debtKgs || 0).toLocaleString('ru-RU') + ' сом\');showToast(\'Скопировано\',\'ok\')' }
+        ];
+
+        const mainHtml =
+          '<div style="font-weight:800;font-size:12px;margin-bottom:4px">📥 Приходы (' + sups.length + ')</div>' +
+          '<div style="max-height:140px;overflow-y:auto;border:1px solid #E2E8F0;border-radius:8px;padding:6px;margin-bottom:8px;font-size:11.5px">' +
+            (sups.map(function(s) { return '<div style="padding:3px 0;border-bottom:1px solid #F1F5F9"><b>' + escapeClientHtml(s.date) + '</b> ' + escapeClientHtml(s.id) + ' — ' + escapeClientHtml(s.product) + ' × ' + s.qty + ' = <b>' + Number(s.sumKgs || 0).toLocaleString('ru-RU') + ' с</b></div>'; }).join('') || 'Нет приходов') +
+          '</div>' +
+          '<div style="font-weight:800;font-size:12px;margin-bottom:4px">💸 Оплаты (' + pays.length + ')</div>' +
+          '<div style="max-height:140px;overflow-y:auto;border:1px solid #E2E8F0;border-radius:8px;padding:6px;font-size:11.5px">' +
+            (pays.map(function(p) { return '<div style="padding:3px 0;border-bottom:1px solid #F1F5F9"><b>' + escapeClientHtml(p.date) + '</b> — <b style="color:#0D8A56">' + Number(p.amount || 0).toLocaleString('ru-RU') + ' с</b> (' + escapeClientHtml(p.wallet) + ')</div>'; }).join('') || 'Нет оплат') +
+          '</div>';
+
+        openMiniChatModalBox('v61-sup-modal', '🏭 ' + supName, renderUnifiedDocShellMini({
+          prefix: 'msup',
+          actions: actions,
+          subtitleHtml: 'Поставщик (Аласа бересе) • Приходов: ' + sups.length + ' • Оплат: ' + pays.length,
+          metrics: [
+            { label: 'Начислено', value: Number(b.accrued || 0).toLocaleString('ru-RU') + ' с' },
+            { label: 'Оплачено', value: Number(b.paid || 0).toLocaleString('ru-RU') + ' с', color: '#0D8A56' },
+            { label: 'Долг', value: Number(b.debtKgs || 0).toLocaleString('ru-RU') + ' с', color: (b.debtKgs || 0) > 0 ? '#DC2626' : '#0D8A56' }
+          ],
+          mainHtml: mainHtml,
+          linkedCount: sups.length + pays.length,
+          linkedHtml: '<div style="font-size:12px;color:#475569">Приходов на склад: <b>' + sups.length + '</b><br>Оплат из кассы: <b>' + pays.length + '</b></div>',
+          chatRefType: 'counterparty',
+          chatRefId: supName,
+          chatTitle: 'Поставщик: ' + supName
+        }));
+      } catch (e) { showToast('Ошибка: ' + e.message, 'err'); }
+    };
+
+    window.printMiniSupplierReconciliation = function() {
+      const c = window._miniSupCard;
+      if (!c) return;
+      const b = c.balance || {};
+      const rows = (c.supplies || []).map(function(s) { return '<tr><td>' + escapeClientHtml(s.date) + '</td><td>' + escapeClientHtml(s.id) + ' ' + escapeClientHtml(s.product) + '</td><td>' + Number(s.sumKgs || 0).toLocaleString('ru-RU') + '</td><td>—</td></tr>'; })
+        .concat((c.payments || []).map(function(p) { return '<tr><td>' + escapeClientHtml(p.date) + '</td><td>Оплата (' + escapeClientHtml(p.wallet) + ')</td><td>—</td><td>' + Number(p.amount || 0).toLocaleString('ru-RU') + '</td></tr>'; })).join('');
+      printHtmlDocumentMini('Акт сверки ' + c.supName, '<h2>АКТ СВЕРКИ: ' + escapeClientHtml(c.supName) + '</h2><table><tr><th>Дата</th><th>Операция</th><th>Приход</th><th>Оплата</th></tr>' + rows + '<tr><th colspan="2">ДОЛГ ЭЛТОЙ СТРОЙ</th><th colspan="2">' + Number(b.debtKgs || 0).toLocaleString('ru-RU') + ' сом</th></tr></table>');
     };
   </script>
 </body>
