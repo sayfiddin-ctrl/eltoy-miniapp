@@ -414,7 +414,7 @@ async function renderPurchase(main) {
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Тип</th><th>Позиция</th><th>Кол-во</th><th>Регион</th><th>Срочность</th><th>Ответственный</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${(r.items||[]).map(x=>`<tr style="${x.overdue?'background:#FEF2F2':''}"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.type)}</td><td>${esc(x.item)}</td><td><b>${x.qty}</b></td><td>${esc(x.region)}</td><td>${esc(x.urgency)}</td><td>${esc(x.responsible)} (${x.rank})</td><td>${statusPill(x.status)}</td>
-    <td><button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Взята в работу')">В работу</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Заказано')">Заказано</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Закрыта')">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`;
+    <td><button class="cbtn" onclick="openPurchaseChatDrawerErp('${esc(x.id)}','${esc(x.item)}')" title="Обсуждение заявки">💬</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Взята в работу')">В работу</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Заказано')">Заказано</button> <button class="cbtn" onclick="updatePurchaseStUi('${esc(x.id)}','Закрыта')">Закрыть</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 async function updatePurchaseStUi(reqIdVal, status) {
   const x = await rpc('updatePurchaseRequestStatus', STATE.uid, { reqId: reqIdVal, status });
