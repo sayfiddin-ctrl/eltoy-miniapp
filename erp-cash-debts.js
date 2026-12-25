@@ -195,24 +195,23 @@ async function openCashInputDrawer(mode, prefill) {
   const orders = (lookup && lookup.orders) || [];
   const suppliers = (lookup && lookup.suppliers) || (STATE.dicts && STATE.dicts.suppliers) || [];
   const emps = (lookup && lookup.employees) || [];
-  window._cashCpMode = mode;
   const firstArt = pf.article || ((mode==='Приход'?incArts:expArts)[0] || '');
-  const dlOpts = mode === 'Перевод' ? '' : buildCashCpOptionsErp(mode, firstArt, lookup);
+  window._cashCpMode = mode;
 
   openDrawer(`
     <h2 style="margin-bottom:8px">${mode === 'Приход' ? '➕ Приход в Кассу' : mode === 'Расход' ? '➖ Расход из Кассы' : '🔁 Перевод между кошельками'}</h2>
-    <datalist id="cash-cp-dl">${dlOpts}</datalist>
     ${mode === 'Перевод' ? `
       <label style="display:block;margin-bottom:8px;font-weight:700">Откуда<select id="ci-wfrom" class="inp" style="width:100%">${ownWallets.map(w => `<option${w===pf.walletFrom?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
       <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${allWallets.map(w => `<option${(pf.walletTo ? w===pf.walletTo : w===defaultToWallet)?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
     ` : `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
         <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ci-wal','ci-fee')">${activeWallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
-        <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%" onchange="refreshCashCpDatalistErp('cash-cp-dl', window._cashCpMode, this.value)">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ci-cp','ci-cp-menu', window._cashCpMode, this.value)">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
       </div>
-      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Контрагент / № Заказа / Сотрудник *
-        <input id="ci-cp" class="inp" list="cash-cp-dl" style="width:100%" value="${esc(pf.counterparty || '')}" placeholder="Начните вводить...">
-      </label>
+      <div style="margin-bottom:8px">
+        <div style="font-size:11.5px;font-weight:700;margin-bottom:3px">Контрагент / № Заказа / Сотрудник *</div>
+        ${renderCashCpComboHtml('ci-cp', 'ci-cp-menu', pf.counterparty || '', 'Нажмите для выбора или начните вводить...')}
+      </div>
     `}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}"></label>
@@ -235,41 +234,130 @@ async function openCashInputDrawer(mode, prefill) {
   `);
 }
 
-// v5.7.7: выпадающий список «Контрагент / Заказ» в Кассе Web ERP (зависит от статьи, как в Mini App)
-function buildCashCpOptionsErp(mode, article, lookup) {
+// v5.7.7: кастомный выпадающий список «Контрагент / Заказ» в Кассе Web ERP (открывается по клику, зависит от статьи)
+function buildCashCpItemsErp(mode, article, lookup) {
   const lk = lookup || window._cashLookupCache || {};
   const d = STATE.dicts || {};
   const a = String(article || '').toLowerCase();
-  const opt = (v, lbl) => v ? `<option value="${esc(v)}">${esc(lbl || '')}</option>` : '';
+  const seen = new Set();
+  const out = [];
+  const push = (val, sub) => {
+    const v = String(val || '').trim();
+    if (!v) return;
+    const k = v.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ val: v, sub: String(sub || '').trim() });
+  };
   const orders = lk.orders || [];
-  const ordOpt = o => opt(o.orderId || o.id, `${o.client || ''}${o.debt > 0 ? ' • долг ' + fmt(o.debt) : ' • оплачен'}${o.product ? ' • ' + o.product : ''}`);
+  const pushOrd = o => push(o.orderId || o.id, `${o.client || ''}${o.debt > 0 ? ' • долг ' + fmt(o.debt) : ' • оплачен'}${o.product ? ' • ' + o.product : ''}`);
   const emps = (d.employees || []).map(e => (e && e.fio) ? e.fio : e).filter(Boolean);
   const cps = d.counterparties || [];
-  const empOpts = () => emps.map(f => opt(f, 'Сотрудник')).join('');
   const isOrderArt = /оплата заказа|оплата по заказу|задаток|от курьерск|возврат покупат/.test(a);
+
   if (a.indexOf('возврат долга клиента') !== -1) {
-    const unpaid = orders.filter(o => o.debt > 0), paid = orders.filter(o => !(o.debt > 0));
-    return unpaid.map(ordOpt).join('') + (lk.debtors || []).map(x => opt(x.debtId || x.label, x.label || 'Должник')).join('') + paid.map(ordOpt).join('');
+    orders.filter(o => o.debt > 0).forEach(pushOrd);
+    (lk.debtors || []).forEach(x => push(x.debtId || x.label, x.label || 'Должник'));
+    orders.filter(o => !(o.debt > 0)).forEach(pushOrd);
+    return out;
   }
-  if (isOrderArt || (mode === 'Приход' && !a)) return orders.map(ordOpt).join('');
-  if (/зп|аванс|бонус|подотч|штраф|недостач/.test(a)) return empOpts();
-  if (/сервис|ремонт/.test(a)) return (lk.serviceTickets || []).map(t => opt(t.id || t.label, t.label || '')).join('');
-  if (/поставщ|закуп/.test(a)) return cps.map(s => opt(s, 'Поставщик')).join('');
-  if (/логист|достав|транспорт|гсм|авто/.test(a)) return [...(d.couriers || []), ...(d.drivers || []), 'АЗС / Бензин', 'СТО / Запчасти'].map(s => opt(s, 'Доставка / Авто')).join('');
-  if (/учредител|инвестор|займ/.test(a)) return [...(d.employees || []).filter(e => /собствен|админ/i.test(String((e && e.role) || ''))).map(e => e.fio), 'Инвестор'].map(s => opt(s, 'Учредитель')).join('');
-  if (/банк/.test(a)) return (d.allWallets || d.wallets || []).map(s => opt(s, 'Банк / Кошелёк')).join('');
-  if (/реклам|маркетинг/.test(a)) return ['Instagram / Meta Ads', 'TikTok Ads', 'Таргетолог', 'Блогер / SMM', 'Баннер / Полиграфия'].map(s => opt(s, 'Реклама')).join('');
-  if (/аренд/.test(a)) return ['Аренда — Магазин №1 (Бишкек)', 'Аренда — Склад №1', 'Аренда — Склад №2 (Ош)', 'Аренда — Офис'].map(s => opt(s, 'Аренда')).join('');
-  if (/налог/.test(a)) return ['ГНС (Единый налог)', 'Соцфонд', 'Патент', 'Таможня / НДС'].map(s => opt(s, 'Налоги')).join('');
-  if (/связь|\bпо\b/.test(a)) return ['МойСклад', 'О! / Билайн / МегаКом', 'Интернет / Wi-Fi', 'CRM / Бот / Облако', 'IP-телефония'].map(s => opt(s, 'Связь / ПО')).join('');
-  if (/хоз|офис/.test(a)) return ['Globus / Продукты', 'Канцтовары', 'Хозтовары / Уборка', 'Комуслуги (Свет/Вода)', 'Упаковка / Скотч'].map(s => opt(s, 'Хоз. расходы')).join('');
-  if (/благотвор/.test(a)) return ['Благотворительность / Садака', 'Помощь'].map(s => opt(s, '')).join('');
-  return empOpts() + cps.map(s => opt(s, 'Контрагент')).join('') + (mode === 'Приход' ? orders.map(ordOpt).join('') : '');
+  if (isOrderArt || (mode === 'Приход' && !a)) { orders.forEach(pushOrd); return out; }
+  if (/зп|аванс|бонус|подотч|штраф|недостач/.test(a)) { emps.forEach(f => push(f, 'Сотрудник')); return out; }
+  if (/сервис|ремонт/.test(a)) { (lk.serviceTickets || []).forEach(t => push(t.id || t.label, t.label || 'Сервис')); return out; }
+  if (/поставщ|закуп/.test(a)) { cps.forEach(s => push(s, 'Поставщик')); return out; }
+  if (/логист|достав|транспорт|гсм|авто/.test(a)) {
+    [...(d.couriers || []), ...(d.drivers || []), 'АЗС / Бензин', 'СТО / Запчасти'].forEach(s => push(s, 'Доставка / Авто'));
+    orders.forEach(pushOrd);
+    return out;
+  }
+  if (/учредител|инвестор|займ/.test(a)) {
+    [...(d.employees || []).filter(e => /собствен|админ/i.test(String((e && e.role) || ''))).map(e => e.fio), 'Инвестор'].forEach(s => push(s, 'Учредитель'));
+    return out;
+  }
+  if (/банк/.test(a)) { (d.allWallets || d.wallets || []).forEach(s => push(s, 'Банк / Кошелёк')); return out; }
+  if (/реклам|маркетинг/.test(a)) { ['Instagram / Meta Ads', 'TikTok Ads', 'Таргетолог', 'Блогер / SMM', 'Баннер / Полиграфия'].forEach(s => push(s, 'Реклама')); return out; }
+  if (/аренд/.test(a)) { ['Аренда — Магазин №1 (Бишкек)', 'Аренда — Склад №1', 'Аренда — Склад №2 (Ош)', 'Аренда — Офис'].forEach(s => push(s, 'Аренда')); return out; }
+  if (/налог/.test(a)) { ['ГНС (Единый налог)', 'Соцфонд', 'Патент', 'Таможня / НДС'].forEach(s => push(s, 'Налоги')); return out; }
+  if (/связь|\bпо\b/.test(a)) { ['МойСклад', 'О! / Билайн / МегаКом', 'Интернет / Wi-Fi', 'CRM / Бот / Облако', 'IP-телефония'].forEach(s => push(s, 'Связь / ПО')); return out; }
+  if (/хоз|офис/.test(a)) { ['Globus / Продукты', 'Канцтовары', 'Хозтовары / Уборка', 'Комуслуги (Свет/Вода)', 'Упаковка / Скотч'].forEach(s => push(s, 'Хоз. расходы')); return out; }
+  if (/благотвор/.test(a)) { ['Благотворительность / Садака', 'Помощь'].forEach(s => push(s, '')); return out; }
+  emps.forEach(f => push(f, 'Сотрудник'));
+  cps.forEach(s => push(s, 'Контрагент'));
+  if (mode === 'Приход') orders.forEach(pushOrd);
+  return out;
 }
 
-function refreshCashCpDatalistErp(dlId, mode, article) {
-  const dl = document.getElementById(dlId);
-  if (dl) dl.innerHTML = buildCashCpOptionsErp(mode, article, window._cashLookupCache);
+function renderCashCpComboHtml(inputId, menuId, value, placeholder) {
+  return `<div class="cp-combo">
+    <input id="${inputId}" class="inp" style="width:100%;padding-right:30px" autocomplete="off" value="${esc(value || '')}" placeholder="${esc(placeholder || 'Выберите или введите...')}"
+      onfocus="openCashCpMenu('${inputId}','${menuId}',true)"
+      oninput="openCashCpMenu('${inputId}','${menuId}',false)"
+      onblur="setTimeout(()=>closeCashCpMenu('${menuId}'),160)">
+    <button type="button" class="cp-combo-btn" title="Показать список" onmousedown="event.preventDefault();toggleCashCpMenu('${inputId}','${menuId}')">▾</button>
+    <div id="${menuId}" class="cp-combo-menu hidden"></div>
+  </div>`;
+}
+
+function getCashCpContext_(inputId) {
+  if (inputId === 'ce-cp') {
+    return {
+      mode: (document.getElementById('ce-type') || {}).value || 'Расход',
+      article: (document.getElementById('ce-art') || {}).value || ''
+    };
+  }
+  return {
+    mode: window._cashCpMode || 'Приход',
+    article: (document.getElementById('ci-art') || {}).value || ''
+  };
+}
+
+function openCashCpMenu(inputId, menuId, showAll) {
+  const inp = document.getElementById(inputId);
+  const menu = document.getElementById(menuId);
+  if (!inp || !menu) return;
+  const ctx = getCashCpContext_(inputId);
+  const items = buildCashCpItemsErp(ctx.mode, ctx.article, window._cashLookupCache);
+  const q = showAll ? '' : String(inp.value || '').trim().toLowerCase();
+  const filtered = q ? items.filter(it => it.val.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)) : items;
+  const slice = filtered.slice(0, 120);
+  if (!slice.length) {
+    menu.innerHTML = `<div style="padding:7px 10px;font-size:11.5px;color:var(--muted)">${items.length ? 'Совпадений нет — можно ввести вручную' : 'Список пуст — введите значение вручную'}</div>`;
+  } else {
+    menu.innerHTML = slice.map(it => {
+      const vEsc = esc(it.val).replace(/'/g, '&#39;');
+      return `<div class="cp-combo-item" onmousedown="event.preventDefault();pickCashCpItem('${inputId}','${menuId}','${vEsc}')">
+        <span class="cp-val">${esc(it.val)}</span>
+        ${it.sub ? `<span class="cp-sub">${esc(it.sub)}</span>` : ''}
+      </div>`;
+    }).join('') + (filtered.length > 120 ? `<div style="padding:5px 10px;font-size:11px;color:var(--muted);border-top:1px solid #F1F5F9">Показано 120 из ${filtered.length} — уточните по буквам</div>` : '');
+  }
+  menu.classList.remove('hidden');
+}
+
+function toggleCashCpMenu(inputId, menuId) {
+  const menu = document.getElementById(menuId);
+  if (!menu) return;
+  if (!menu.classList.contains('hidden')) { menu.classList.add('hidden'); return; }
+  const inp = document.getElementById(inputId);
+  if (inp) inp.focus();
+  openCashCpMenu(inputId, menuId, true);
+}
+
+function closeCashCpMenu(menuId) {
+  const menu = document.getElementById(menuId);
+  if (menu) menu.classList.add('hidden');
+}
+
+function pickCashCpItem(inputId, menuId, val) {
+  const inp = document.getElementById(inputId);
+  if (inp) { inp.value = val; inp.focus(); }
+  closeCashCpMenu(menuId);
+}
+
+function refreshCashCpComboErp(inputId, menuId, mode, article) {
+  if (inputId === 'ci-cp') window._cashCpMode = mode;
+  const menu = document.getElementById(menuId);
+  if (menu && !menu.classList.contains('hidden')) openCashCpMenu(inputId, menuId, true);
 }
 
 async function ensureCashLookupErp() {
@@ -480,14 +568,16 @@ async function openCashEditDrawer(row, rowDataOpt) {
   const wallets = (it.wallet && !baseWallets.includes(it.wallet)) ? [it.wallet, ...baseWallets] : baseWallets;
   openDrawer(`<h2 style="margin-bottom:8px">✏️ Правка проводки Кассы (стр. ${row})</h2>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label>Тип<select id="ce-type" class="inp" style="width:100%"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
+      <label>Тип<select id="ce-type" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', this.value, document.getElementById('ce-art').value)"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
       <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
       <label>Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
       <label>Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
     </div>
-    <datalist id="ce-cp-dl">${buildCashCpOptionsErp(it.type, it.article, window._cashLookupCache)}</datalist>
-    <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}" onchange="refreshCashCpDatalistErp('ce-cp-dl', document.getElementById('ce-type').value, this.value)"></label>
-    <label style="display:block;margin-bottom:8px">Контрагент / Заказ<input id="ce-cp" class="inp" list="ce-cp-dl" style="width:100%" value="${esc(it.target)}" placeholder="Начните вводить или выберите из списка..."></label>
+    <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', document.getElementById('ce-type').value, this.value)"></label>
+    <div style="margin-bottom:8px">
+      <div style="font-size:12px;margin-bottom:2px">Контрагент / Заказ</div>
+      ${renderCashCpComboHtml('ce-cp', 'ce-cp-menu', it.target || '', 'Нажмите для выбора или начните вводить...')}
+    </div>
     <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
     <label style="display:block;margin-bottom:8px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
     <label style="display:block;margin-bottom:6px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
@@ -497,7 +587,7 @@ async function openCashEditDrawer(row, rowDataOpt) {
       <button class="btn btn-primary" style="flex:1" onclick="saveCashEditErp(${row}, true)">💾 Сохранить и закрыть</button>
       <button class="btn" style="flex:1" onclick="saveCashEditErp(${row}, false)">💾 Сохранить</button>
     </div>`);
-  if (!window._cashLookupCache) ensureCashLookupErp().then(() => refreshCashCpDatalistErp('ce-cp-dl', it.type, (document.getElementById('ce-art') || {}).value || it.article));
+  if (!window._cashLookupCache) ensureCashLookupErp().then(() => refreshCashCpComboErp('ce-cp', 'ce-cp-menu', it.type, (document.getElementById('ce-art') || {}).value || it.article));
 }
 async function saveCashEditErp(row, closeAfter = true) {
   const receiptBase64 = await fileToBase64('ce-file');
