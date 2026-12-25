@@ -434,7 +434,13 @@ async function openStockDocDrawer() {
     </div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:8px">💡 Для прихода от поставщика используйте кнопку <b>📥 Приёмка</b> (с закупочной ценой и курсом USD).</div>
     <label id="sd-to-wrap" style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Точка назначения (куда)<select id="sd-to" class="inp" style="width:100%">${brs.map((b,i)=>`<option${i===2?' selected':''}>${b}</option>`).join('')}</select></label>
-    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Товар *<input id="sd-prod" class="inp" list="stk-prod-dl" style="width:100%"></label>
+    <div style="margin-bottom:8px">
+      <div style="font-size:11.5px;font-weight:700;margin-bottom:3px">Товар *</div>
+      <div style="display:flex;gap:5px">
+        <input id="sd-prod" class="inp" list="stk-prod-dl" style="flex:1" placeholder="Выберите или начните вводить товар...">
+        <button type="button" class="btn" style="white-space:nowrap;padding:4px 8px;font-size:11.5px" onclick="inlineCreateQuickSkuErp((nm)=>{const el=document.getElementById('sd-prod');if(el)el.value=nm;}, (document.getElementById('sd-prod')||{}).value)">➕ Новый товар</button>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label style="font-size:11.5px;font-weight:700">Кол-во *<input id="sd-qty" class="inp" type="number" min="1" value="1" style="width:100%"></label>
       <label style="font-size:11.5px;font-weight:700">Дата (необяз.)<input id="sd-dt" class="inp" type="date" style="width:100%"></label>
@@ -550,13 +556,55 @@ function cloneSimilarSku(i) {
 async function inlineAddSupplier(targetInputId) {
   const nm = prompt('Название нового поставщика:');
   if (!nm || !nm.trim()) return;
-  const r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: nm.trim() });
+  const cleanName = nm.trim();
+  let r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName });
+  if (r && !r.ok && r.isDuplicateWarning) {
+    if (!confirm((r.message || 'Похожий поставщик уже есть.') + '\n\nВсё равно добавить «' + cleanName + '»?')) return;
+    r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName, force: true });
+  }
   alert(r.message || (r.ok ? '✅ Поставщик добавлен' : 'Ошибка'));
   if (r.ok) {
+    STATE.dicts = STATE.dicts || {};
+    if (Array.isArray(r.counterparties) && r.counterparties.length) STATE.dicts.counterparties = r.counterparties;
+    else {
+      const arr = Array.isArray(STATE.dicts.counterparties) ? STATE.dicts.counterparties : [];
+      if (!arr.some(x => String(x || '').toLowerCase() === cleanName.toLowerCase())) arr.push(cleanName);
+      STATE.dicts.counterparties = arr;
+    }
     window._stockOvCache = null;
     const el = document.getElementById(targetInputId);
-    if (el) el.value = nm.trim();
+    if (el) el.value = cleanName;
   }
+}
+
+async function inlineCreateQuickSkuErp(onCreatedCb, defaultName) {
+  const nm = prompt('Название нового товара (сразу добавится в Каталог и Склад):', String(defaultName || '').trim());
+  if (!nm || !nm.trim()) return;
+  const cleanName = nm.trim();
+  const priceRaw = prompt('Розничная цена продажи в сомах (можно оставить 0):', '0');
+  if (priceRaw === null) return;
+  const salePrice = Math.max(0, Number(String(priceRaw).replace(/\s+/g, '').replace(',', '.')) || 0);
+  const r = await rpc('createProductSku', STATE.uid, {
+    clientReqId: reqId('sku'),
+    name: cleanName,
+    salePrice: salePrice,
+    minStock: 1
+  });
+  alert((r && r.message) || (r && r.ok ? '✅ Товар добавлен в каталог' : 'Ошибка создания товара'));
+  if (!r || !r.ok) return;
+  window._stockOvCache = null;
+  if (Array.isArray(STATE.catalogCache)) {
+    STATE.catalogCache.unshift({ name: cleanName, search: cleanName, max: salePrice, min: 0 });
+  }
+  ['erp-cat-list', 'stk-prod-dl'].forEach(dlId => {
+    const dl = document.getElementById(dlId);
+    if (dl) {
+      const opt = document.createElement('option');
+      opt.value = cleanName;
+      dl.insertBefore(opt, dl.firstChild);
+    }
+  });
+  if (typeof onCreatedCb === 'function') onCreatedCb(cleanName, salePrice);
 }
 
 async function saveNewSkuErp() {
