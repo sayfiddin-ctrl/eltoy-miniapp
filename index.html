@@ -98,7 +98,8 @@
     }
     textarea { min-height: 54px; resize: vertical; }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+    .grid-2 > * { min-width: 0; }
 
     /* Segmented mode buttons */
     .seg {
@@ -1419,7 +1420,7 @@
                   </div>
                   <div class="field">
                     <label>Цена закуп (за 1 шт) <span class="req">*</span></label>
-                    <input id="stk-price" type="number" min="0" step="any" placeholder="0">
+                    <input id="stk-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
                   </div>
                 </div>
 
@@ -2617,6 +2618,21 @@
         }
       } catch (e) {}
     }
+
+    // Защита от бага Telegram Desktop WebView2: нативный window.alert() ломает фокус
+    // клавиатуры в input[type=number] (работают только стрелки) и блокирует <select>.
+    (function patchTelegramDesktopAlert() {
+      const nativeAlert = window.alert ? window.alert.bind(window) : null;
+      window.alert = function(msg) {
+        const text = String(msg === undefined || msg === null ? '' : msg).trim();
+        if (typeof showToast === 'function' && document.getElementById('toast')) {
+          const isErr = /ошибк|не удалось|запрещ|❌|⛔|⚠️|сначала|введите/i.test(text);
+          showToast(text || 'Готово', isErr ? 'err' : 'ok');
+          return;
+        }
+        if (nativeAlert) nativeAlert(text);
+      };
+    })();
 
     function copyAuthUid() {
       const val = document.getElementById('auth-uid-val').textContent;
@@ -5209,14 +5225,36 @@
       fillSelect(document.getElementById('stk-branch'), myWhs, '— Выберите склад —', myWhs.length === 1 ? myWhs[0] : '');
       syncStockTargetBranches();
       fillSelect(document.getElementById('stk-op'), APP.dicts.stockOps && APP.dicts.stockOps.length ? APP.dicts.stockOps : ['Приход от поставщика', 'Перемещение между точками', 'Возврат от клиента', 'Выдача по заказу', 'Списание / Брак'], '', 'Приход от поставщика');
-      bindSearchSelect(document.getElementById('stk-product'), document.getElementById('stk-product-dd'), () => APP.dicts.products || [], null, {
+      function applyStockSkuPrefill_(skuName, meta) {
+        const opLow = (document.getElementById('stk-op').value || '').toLowerCase();
+        if (opLow.indexOf('приход') === -1) return;
+        const hint = (APP.priceHints && skuName) ? APP.priceHints[skuName] : null;
+        const buy = Number((meta && meta.buyPrice) || (hint && hint.buy) || 0) || 0;
+        const priceEl = document.getElementById('stk-price');
+        const curEl = document.getElementById('stk-currency');
+        const supEl = document.getElementById('stk-supplier');
+        if (curEl && !curEl.value) curEl.value = 'KGS';
+        if (buy > 0 && priceEl && (meta || !priceEl.value)) {
+          priceEl.value = buy;
+          if (curEl) curEl.value = 'KGS';
+        }
+        if (meta && meta.supplier && supEl && !supEl.value) {
+          supEl.value = meta.supplier;
+        }
+      }
+      bindSearchSelect(document.getElementById('stk-product'), document.getElementById('stk-product-dd'), () => APP.dicts.products || [], function(picked) {
+        applyStockSkuPrefill_(picked, null);
+      }, {
         canAdd: () => true,
         labelPrefix: '➕ Создать новый товар «',
         onAdd: function(typed) {
           if (typeof openV51NewSkuModal === 'function') {
-            openV51NewSkuModal(typed, function(newName) {
+            openV51NewSkuModal(typed, function(newName, skuMeta) {
               const el = document.getElementById('stk-product');
-              if (el) { el.value = newName; el.dispatchEvent(new Event('input')); }
+              const dd = document.getElementById('stk-product-dd');
+              if (el) el.value = newName;
+              if (dd) dd.classList.remove('open');
+              applyStockSkuPrefill_(newName, skuMeta || {});
             });
           }
         }
@@ -11277,9 +11315,9 @@
         '</div>' +
         '<input type="hidden" id="v51p-type" value="Товар">' +
         '<input id="v51p-item" placeholder="Что нужно закупить *" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
-          '<input id="v51p-qty" type="number" min="1" value="1" placeholder="Кол-во" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<select id="v51p-urg" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px"><option>Обычная</option><option>Срочная</option></select>' +
+        '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px">' +
+          '<input id="v51p-qty" type="number" inputmode="numeric" min="1" value="1" placeholder="Кол-во" style="width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+          '<select id="v51p-urg" style="width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #CBD5E1;border-radius:8px"><option>Обычная</option><option>Срочная</option></select>' +
         '</div>' +
         '<select id="v51p-br" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+brOpts+'</select>' +
         '<input id="v51p-reason" placeholder="Причина / заказ клиента (необяз.)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
@@ -11503,24 +11541,32 @@
         const buyP = Number(document.getElementById('sku-buy').value)||0;
         const minP = Number(document.getElementById('sku-min').value)||0;
         const saleP = Number(document.getElementById('sku-sale').value)||0;
+        const brandVal = (document.getElementById('sku-brand').value || '').trim();
+        const supVal = (document.getElementById('sku-sup').value || '').trim();
+        const catVal = (document.getElementById('sku-cat').value || '').trim();
         const r=await runGas('createProductSku', APP.uid, {
           clientReqId: V51_CLIENT_REQ('sku'),
           name: document.getElementById('sku-name').value,
           article: document.getElementById('sku-art').value,
-          brand: document.getElementById('sku-brand').value,
+          brand: brandVal,
           buyPrice: buyP,
           minPrice: minP,
           salePrice: saleP,
           minStock: Number(document.getElementById('sku-minstk').value)||2,
-          supplier: document.getElementById('sku-sup').value,
-          category: document.getElementById('sku-cat').value,
+          supplier: supVal,
+          category: catVal,
           barcode: document.getElementById('sku-ean').value
         });
-        alert(r.message || (r.ok?'✅ Создано':'Ошибка'));
+        if (typeof showToast === 'function') showToast(r.message || (r.ok ? '✅ Товар создан' : 'Ошибка'), r.ok ? 'ok' : 'err');
         if(r.ok && r.sku && r.sku.name){
           const nm = r.sku.name;
           if(APP.dicts && Array.isArray(APP.dicts.products) && APP.dicts.products.indexOf(nm)===-1){
             APP.dicts.products.unshift(nm);
+          }
+          if(window._V51_SKU_FACETS){
+            if(brandVal && Array.isArray(window._V51_SKU_FACETS.brands) && window._V51_SKU_FACETS.brands.indexOf(brandVal)===-1) window._V51_SKU_FACETS.brands.push(brandVal);
+            if(supVal && Array.isArray(window._V51_SKU_FACETS.suppliers) && window._V51_SKU_FACETS.suppliers.indexOf(supVal)===-1) window._V51_SKU_FACETS.suppliers.push(supVal);
+            if(catVal && Array.isArray(window._V51_SKU_FACETS.categories) && window._V51_SKU_FACETS.categories.indexOf(catVal)===-1) window._V51_SKU_FACETS.categories.push(catVal);
           }
           if(!APP.priceHints) APP.priceHints = {};
           APP.priceHints[nm] = { min: minP, max: saleP, buy: buyP, mag: 0, rear: 0, osh: 0, total: 0 };
@@ -11529,11 +11575,11 @@
           if(typeof window._V52_SKU_CREATED_CB === 'function'){
             const cb = window._V52_SKU_CREATED_CB;
             window._V52_SKU_CREATED_CB = null;
-            cb(nm, r.sku);
+            cb(nm, Object.assign({}, r.sku, { buyPrice: buyP, minPrice: minP, salePrice: saleP, supplier: supVal, brand: brandVal, category: catVal }));
           }
         }
-      }catch(e){ alert('Ошибка: '+e.message); }
-      finally{ btn.disabled=false; btn.textContent='✅ Создать товар'; }
+      }catch(e){ if (typeof showToast === 'function') showToast('Ошибка: '+e.message, 'err'); }
+      finally{ btn.disabled=false; btn.textContent='✅ Создать товар (Каталог + Остатки + Справочник)'; }
     };
     window.v51OpenBarcodePrint = function(){
       const name=(document.getElementById('stock-search')?.value||'').trim()||'Товар Элтой';
