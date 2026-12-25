@@ -285,6 +285,10 @@ function markSecDirty_(sec) {
 function getSecPane(sec) {
   const host = document.getElementById('main-content');
   if (!host) return null;
+  // Удаляем стартовый «⏳ Загрузка рабочего места...» и любые узлы вне .erp-sec-pane
+  Array.from(host.children).forEach(ch => {
+    if (!ch.classList || !ch.classList.contains('erp-sec-pane')) ch.remove();
+  });
   const key = sec || STATE.sec || 'orders';
   let pane = host.querySelector(':scope > .erp-sec-pane[data-sec-pane="' + key + '"]');
   if (!pane) {
