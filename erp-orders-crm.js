@@ -69,19 +69,28 @@ async function switchOrdersView(view) {
 
 async function loadOrdersDataIfNeeded_(forceReload) {
   const catPromise = ensureCatalogCache().catch(() => []);
+  const incCanc = Boolean(STATE.ordersFilter && STATE.ordersFilter.includeCancelled);
   if (STATE.ordersView === 'kanban') {
-    if (forceReload || !window._ordersKanbanCache || !window._ordersKanbanCache.ok) {
-      const r = await rpc('getKanbanBoard', STATE.uid, { days: STATE.ordersFilter.days, search: '' });
+    if (forceReload || !window._ordersKanbanCache || !window._ordersKanbanCache.ok || Boolean(window._ordersKanbanCache.includeCancelled) !== incCanc) {
+      const r = await rpc('getKanbanBoard', STATE.uid, { days: STATE.ordersFilter.days, search: '', includeCancelled: incCanc });
       window._ordersKanbanCache = r;
     }
   } else {
-    if (forceReload || !window._ordersTableCache || !window._ordersTableCache.ok) {
-      const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: '' });
+    if (forceReload || !window._ordersTableCache || !window._ordersTableCache.ok || Boolean(window._ordersTableCache.includeCancelled) !== incCanc) {
+      const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: '', includeCancelled: incCanc });
       window._ordersTableCache = r;
     }
   }
   await catPromise;
   fillOrdersFacetSelects_();
+}
+
+async function toggleOrdersIncludeCancelled_() {
+  STATE.ordersFilter.includeCancelled = !STATE.ordersFilter.includeCancelled;
+  window._ordersKanbanCache = null;
+  window._ordersTableCache = null;
+  await loadOrdersDataIfNeeded_(true);
+  applyOrdersViewLocal();
 }
 
 // --- Умная классификация отгружаемости заказа (Бишкек / Ош / Смешанный) по остаткам и точке ---
@@ -152,12 +161,20 @@ function renderOrderDispatchBar_(counts) {
   if (!bar) return;
   const cur = (STATE.ordersFilter && STATE.ordersFilter.dispatchGroup) || 'ALL';
   const c = counts || { ALL: 0, BISHKEK: 0, OSH: 0, MIXED: 0 };
+  const activeCache = STATE.ordersView === 'kanban' ? window._ordersKanbanCache : window._ordersTableCache;
+  const incCanc = Boolean(STATE.ordersFilter && STATE.ordersFilter.includeCancelled);
+  const hidCnt = Number(activeCache && activeCache.hiddenCancelledCount) || 0;
+  const showCancBtn = Boolean(incCanc || hidCnt > 0);
+  const cancBtnHtml = showCancBtn
+    ? `<button class="chip ${incCanc ? 'active' : ''}" style="margin-left:auto;${!incCanc ? 'border-color:#FCA5A5;color:#991B1B;background:#FEF2F2' : ''}" onclick="toggleOrdersIncludeCancelled_()">${incCanc ? '✅ Скрыть отменённые' : `🚫 Показать отменённые (${hidCnt})`}</button>`
+    : '';
   bar.innerHTML =
     `<span style="font-size:11.5px;color:var(--muted);font-weight:700;margin-right:2px">Отгрузка:</span>` +
     `<button class="chip ${cur==='ALL'?'active':''}" onclick="setOrderDispatchGroup_('ALL')">🌐 Все (${c.ALL})</button>` +
     `<button class="chip ${cur==='BISHKEK'?'active':''}" onclick="setOrderDispatchGroup_('BISHKEK')">📦 Бишкек (${c.BISHKEK})</button>` +
     `<button class="chip ${cur==='OSH'?'active':''}" onclick="setOrderDispatchGroup_('OSH')">🏔 Ош (${c.OSH})</button>` +
-    `<button class="chip ${cur==='MIXED'?'active':''}" style="${c.MIXED>0&&cur!=='MIXED'?'border-color:#F59E0B;color:#92400E;background:#FFFBEB':''}" onclick="setOrderDispatchGroup_('MIXED')">🔀 Смешанный (${c.MIXED})</button>`;
+    `<button class="chip ${cur==='MIXED'?'active':''}" style="${c.MIXED>0&&cur!=='MIXED'?'border-color:#F59E0B;color:#92400E;background:#FFFBEB':''}" onclick="setOrderDispatchGroup_('MIXED')">🔀 Смешанный (${c.MIXED})</button>` +
+    cancBtnHtml;
 }
 
 function fillOrdersFacetSelects_() {
@@ -200,7 +217,7 @@ async function searchOrdersServerWide() {
   STATE.ordersFilter.search = q;
   const body = document.getElementById('ord-body');
   if (body) body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Поиск по всей базе заказов...</div>';
-  const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: q });
+  const r = await rpc('getErpRegistryData', STATE.uid, 'orders', { limit: 250, search: q, includeCancelled: Boolean(STATE.ordersFilter && STATE.ordersFilter.includeCancelled) });
   if (!r || !r.ok) {
     if (body) body.innerHTML = `<div class="card" style="border-color:#FCA5A5;background:#FEF2F2;color:#991B1B"><b>Ошибка поиска:</b> ${esc((r && r.message) || 'нет ответа')}</div>`;
     return;
@@ -247,6 +264,10 @@ function applyOrdersViewLocal() {
     });
     renderOrderDispatchBar_(dgCounts);
 
+    const visibleStages = r.stages.filter(st => {
+      if (r.isSalesManagerOnly && !STATE.ordersFilter.includeCancelled && st === 'Отменён / Возврат' && (stageCardsMap[st] || []).length === 0) return false;
+      return true;
+    });
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap">
         <span>💡 Перетаскивайте карточки мышкой (<b>денежные/отгрузочные колонки</b> открывают подтверждение). 🖐 Тяните за <b>пустое место</b> между карточками.</span>
@@ -255,7 +276,7 @@ function applyOrdersViewLocal() {
           <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
         </span>
       </div>
-      <div id="kb-heads-row" class="kb-heads-row">${r.stages.map(st => {
+      <div id="kb-heads-row" class="kb-heads-row">${visibleStages.map(st => {
         const cards = stageCardsMap[st] || [];
         const meta = metaByName[st] || { type: 'working', isCustom: false };
         const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
@@ -268,7 +289,7 @@ function applyOrdersViewLocal() {
           </span>
         </div>`;
       }).join('')}</div>
-      <div class="kanban-board" onscroll="const h=document.getElementById('kb-heads-row');if(h)h.scrollLeft=this.scrollLeft;">${r.stages.map(st => {
+      <div class="kanban-board" onscroll="const h=document.getElementById('kb-heads-row');if(h)h.scrollLeft=this.scrollLeft;">${visibleStages.map(st => {
         const cards = stageCardsMap[st] || [];
         const meta = metaByName[st] || { type: 'working', isCustom: false };
         const isGate = ['deposit', 'ship', 'deliver', 'close', 'cancel'].includes(meta.type);
@@ -837,20 +858,39 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
   const logs = Array.isArray(o.logistics) ? o.logistics : [];
   const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
   const paysArr = Array.isArray(o.payments) ? o.payments : [];
-  const linkedCount = depReqs.length + paysArr.length + moves.length + logs.length + docs.length;
+  const linkedOrders = Array.isArray(o.linkedOrders) ? o.linkedOrders : [];
+  const linkedCount = linkedOrders.length + depReqs.length + paysArr.length + moves.length + logs.length + docs.length;
   const firstItem = (o.items && o.items[0]) || {};
   const b2bPrefillDesc = (o.items || []).map(i => i.product + (i.qty > 1 ? ' × ' + i.qty : '')).join(', ');
-  const payBadge = Number(o.debt || 0) <= 0
-    ? '<span class="st-pill st-paid">🟢 Оплачено</span>'
-    : (Number(o.paid || 0) > 0 ? '<span class="st-pill st-prepay">🟠 Частично</span>' : '<span class="st-pill st-red">🔴 Не оплачено</span>');
+  const isCancSt = /^отмен/i.test(String(o.status || '').trim());
+  const isRetSt = /возврат|брак/i.test(String(o.status || '').trim());
+  const payBadge = isCancSt
+    ? '<span class="st-pill st-red">🚫 Отменён</span>'
+    : (isRetSt
+      ? '<span class="st-pill st-red">↩️ Возврат / Брак</span>'
+      : (Number(o.debt || 0) <= 0
+        ? '<span class="st-pill st-paid">🟢 Оплачено</span>'
+        : (Number(o.paid || 0) > 0 ? '<span class="st-pill st-prepay">🟠 Частично</span>' : '<span class="st-pill st-red">🔴 Не оплачено</span>')));
+
+  const linkedOrdersBannerHtml = linkedOrders.length ? `<div class="doc-card" style="background:#EFF6FF;border-color:#93C5FD">
+    <div class="doc-card-title" style="color:#1E40AF">🔗 Связанные заказы / дубликаты (${linkedOrders.length})</div>
+    ${linkedOrders.map(lo => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #DBEAFE;font-size:12px">
+      <div>
+        <span class="badge" style="background:${lo.isCancelled ? '#FEE2E2' : '#DCFCE7'};color:${lo.isCancelled ? '#991B1B' : '#166534'};margin-right:5px">${esc(lo.relationLabel || 'Связанный заказ')}</span>
+        <b>${esc(lo.orderId)}</b> • ${esc(lo.status || '')} • <b>${fmt(lo.sum)} сом</b>
+        <div style="font-size:11px;color:#475569">${esc(lo.date || '')} • ${esc(lo.client || '')}</div>
+      </div>
+      <button type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11px;white-space:nowrap" onclick="openOrderDrawer('${esc(lo.orderId)}')">Открыть ↗</button>
+    </div>`).join('')}
+  </div>` : '';
 
   const gridHtml = isAdm
     ? `<div class="doc-grid">
-        <div>${depReqHtml}${itemsCardHtml}${infoCardHtml}${paysCardHtml}${partsCardHtml}</div>
+        <div>${linkedOrdersBannerHtml}${depReqHtml}${itemsCardHtml}${infoCardHtml}${paysCardHtml}${partsCardHtml}</div>
         <div>${admHtml}</div>
       </div>`
     : `<div class="doc-grid">
-        <div>${depReqHtml}${itemsCardHtml}${infoCardHtml}</div>
+        <div>${linkedOrdersBannerHtml}${depReqHtml}${itemsCardHtml}${infoCardHtml}</div>
         <div>${paysCardHtml}${partsCardHtml}</div>
       </div>`;
 
@@ -956,6 +996,7 @@ function switchOrderCardTabErp(tab) {
 }
 
 function buildOrderLinkedTreeHtmlErp(o, canCash, canReturn) {
+  const linkedOrders = Array.isArray(o.linkedOrders) ? o.linkedOrders : [];
   const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
   const pays = Array.isArray(o.payments) ? o.payments : [];
   const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
@@ -976,6 +1017,21 @@ function buildOrderLinkedTreeHtmlErp(o, canCash, canReturn) {
     </div>`;
 
   const groups = [];
+  if (linkedOrders.length) {
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Связанные заказы / дубликаты (${linkedOrders.length})</div><div class="ms-tree-nodes">
+      ${linkedOrders.map(lo => nodeCard({
+        icon: lo.isCancelled ? '🚫' : '🔗',
+        type: lo.relationLabel || 'Связанный заказ',
+        title: lo.orderId,
+        meta: `${esc(lo.date || '')} • ${esc(lo.client || '')}`,
+        sum: `${fmt(lo.sum)} сом`,
+        barCls: lo.isCancelled ? 'ms-bar-red' : (Number(lo.debt || 0) <= 0 ? 'ms-bar-green' : 'ms-bar-orange'),
+        badge: lo.status || 'Новый',
+        onClick: `openOrderDrawer('${esc(lo.orderId)}')`,
+        extra: `<div style="margin-top:3px;font-size:10.5px;color:var(--blue);font-weight:700">Открыть заказ ↗</div>`
+      })).join('')}
+    </div></div>`);
+  }
   if (depReqs.length) {
     groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Заявки на задаток / оплату (ПД-*, ${depReqs.length})</div><div class="ms-tree-nodes">
       ${depReqs.map(d => nodeCard({
