@@ -175,6 +175,7 @@ async function submitLogistDeductionUi() {
 }
 
 async function respondLogistCodUi(docId, action) {
+  if ((action === 'rej' || action === 'reject') && !window.confirm('Вы уверены, что хотите отклонить выкуп ' + docId + '?')) return;
   const r = await rpc('respondLogistCodHandoverV55', STATE.uid, docId, action, '');
   alert((r && r.message) || 'Готово');
   if (r && r.ok) { invalidateErpCaches(['logistCod', 'anomalies', 'cash', 'orders']); refreshCurrentPage(); }
