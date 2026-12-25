@@ -457,15 +457,36 @@ const ERP_CHAT_WS = {
 };
 
 async function renderChatSectionErp(main) {
-  if (ERP_CHAT_WS.pollTimer) { clearInterval(ERP_CHAT_WS.pollTimer); ERP_CHAT_WS.pollTimer = null; }
-  main.innerHTML = `<div style="padding:30px;text-align:center;color:#64748B">⏳ Загружаю чат команды...</div>`;
+  main = resolveSecPane(main, 'chat');
+  const alreadyMounted = Boolean(document.getElementById('cws-room-list') && document.getElementById('cws-feed'));
+  if (!alreadyMounted) {
+    if (ERP_CHAT_WS.pollTimer) { clearInterval(ERP_CHAT_WS.pollTimer); ERP_CHAT_WS.pollTimer = null; }
+    main.innerHTML = `<div style="padding:30px;text-align:center;color:#64748B">⏳ Загружаю чат команды...</div>`;
+  }
   const r = await rpc('getChatWorkspaceV59', STATE.uid);
   if (!r || !r.ok) {
-    main.innerHTML = `<div class="card" style="color:#DC2626">${esc((r && r.message) || 'Ошибка загрузки чата')}</div>`;
+    if (!alreadyMounted) main.innerHTML = `<div class="card" style="color:#DC2626">${esc((r && r.message) || 'Ошибка загрузки чата')}</div>`;
     return;
   }
   ERP_CHAT_WS.data = r;
   ERP_CHAT_STATE.colleaguesCache = r.colleagues || [];
+
+  if (alreadyMounted) {
+    renderErpChatWsRoomList();
+    if (window._pendingChatRoomId) {
+      const rid = window._pendingChatRoomId;
+      window._pendingChatRoomId = null;
+      if (rid.startsWith('dm:')) ERP_CHAT_WS.tab = 'dms';
+      else if (rid.startsWith('ch:')) ERP_CHAT_WS.tab = 'channels';
+      else ERP_CHAT_WS.tab = 'docs';
+      document.querySelectorAll('[data-cwtab]').forEach(el => el.classList.toggle('active', el.dataset.cwtab === ERP_CHAT_WS.tab));
+      renderErpChatWsRoomList();
+      openErpChatWsRoom(rid, '', false);
+    } else if (ERP_CHAT_WS.activeRoomId) {
+      refreshErpWsMessages(false);
+    }
+    return;
+  }
 
   main.innerHTML = `
     <div style="display:grid;grid-template-columns:300px 1fr;gap:10px;height:calc(100vh - 68px);min-height:460px">
