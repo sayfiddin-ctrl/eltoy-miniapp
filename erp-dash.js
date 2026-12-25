@@ -4,6 +4,7 @@
  */
 
 async function renderDashboard(main) {
+  main = resolveSecPane(main, 'dashboard');
   const b = await rpc('getErpDashboardBundle', STATE.uid, {});
   if (!b || !b.ok) {
     main.innerHTML = `<div class="card">${esc((b && b.message) || 'Не удалось загрузить показатели')}</div>`;
@@ -150,8 +151,8 @@ async function renderDashboard(main) {
     <tr><td>${i + 1}</td><td><b>${esc(m.manager)}</b></td><td>${m.orders}</td><td><b>${fmt(m.revenue)}</b></td><td style="color:var(--green)">${fmt(m.paid)}</td></tr>`).join('');
   const expBars = renderMiniBars((b.expenseBreakdown || []).map(x => ({ label: x.article, val: x.sum, color: '#64748B' })));
 
-  const inHub = Boolean(main && main.id === 'reports-tab-body');
-  main.innerHTML = `
+  const inHub = Boolean(main && (main.id === 'reports-tab-body' || (main.classList && main.classList.contains('rep-sub-pane'))));
+  patchHtmlIfChanged(main, `
     <div class="toolbar" style="margin-bottom:5px">
       ${inHub ? `<span style="font-size:13px;font-weight:800">ОПиУ — ${esc(b.todayDisplay)}</span>` : `<h2>⚡ Главная (ОПиУ) — ${esc(b.todayDisplay)}</h2>`}
       <span class="badge" style="background:#E4F1FB;color:#036CE5">${esc(b.scope?.label || '')}</span>
@@ -181,7 +182,7 @@ async function renderDashboard(main) {
           : renderMiniBars(Object.entries(b.funnel || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, val: v, color: '#1F75A8', unit: ' зак.' })))}
       </div>
     </div>
-  `;
+  `);
 }
 
 function renderMiniBars(rows) {
