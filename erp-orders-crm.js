@@ -30,21 +30,23 @@ async function renderOrders(main, forceReload = false) {
   if (!f.branch) f.branch = 'ALL';
   if (!f.dispatchGroup) f.dispatchGroup = 'ALL';
 
-  const modeBar = `<div class="toolbar">
-    <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
-    <button class="chip ${STATE.ordersView==='kanban'?'active':''}" data-oview="kanban" onclick="switchOrdersView('kanban')">🧩 Канбан</button>
-    <button class="chip ${STATE.ordersView==='table'?'active':''}" data-oview="table" onclick="switchOrdersView('table')">📊 Таблица</button>
-    <div style="display:inline-flex;gap:4px;align-items:center">
-      <input id="ord-q" class="inp" value="${esc(f.search)}" placeholder="Поиск заказа, клиента, тел..." style="width:195px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;applyOrdersViewLocal()}">
-      <button type="button" class="btn btn-primary" onclick="STATE.ordersFilter.search=document.getElementById('ord-q').value;applyOrdersViewLocal()">🔍 Найти</button>
+  const modeBar = `<div class="sticky-head">
+    <div class="toolbar">
+      <h2 style="font-size:18px;margin-right:6px">📋 Заказы</h2>
+      <button class="chip ${STATE.ordersView==='kanban'?'active':''}" data-oview="kanban" onclick="switchOrdersView('kanban')">🧩 Канбан</button>
+      <button class="chip ${STATE.ordersView==='table'?'active':''}" data-oview="table" onclick="switchOrdersView('table')">📊 Таблица</button>
+      <div style="display:inline-flex;gap:4px;align-items:center">
+        <input id="ord-q" class="inp" value="${esc(f.search)}" placeholder="Поиск заказа, клиента, тел..." style="width:195px" onkeydown="if(event.key==='Enter'){STATE.ordersFilter.search=this.value;applyOrdersViewLocal()}">
+        <button type="button" class="btn btn-primary" onclick="STATE.ordersFilter.search=document.getElementById('ord-q').value;applyOrdersViewLocal()">🔍 Найти</button>
+      </div>
+      <select id="ord-mgr" class="inp" onchange="STATE.ordersFilter.manager=this.value;applyOrdersViewLocal()"><option value="ALL">Все менеджеры</option></select>
+      <select id="ord-br" class="inp" onchange="STATE.ordersFilter.branch=this.value;applyOrdersViewLocal()"><option value="ALL">Все точки</option></select>
+      <button class="btn" onclick="renderOrders(document.getElementById('main-content'), true)">↻ Обновить</button>
+      <button class="btn btn-primary" onclick="openNewOrderDrawer()">➕ Новый заказ</button>
+      ${canCustomStage ? `<button class="btn" onclick="openAddKanbanStagePrompt()">➕ Новая стадия</button>` : ''}
     </div>
-    <select id="ord-mgr" class="inp" onchange="STATE.ordersFilter.manager=this.value;applyOrdersViewLocal()"><option value="ALL">Все менеджеры</option></select>
-    <select id="ord-br" class="inp" onchange="STATE.ordersFilter.branch=this.value;applyOrdersViewLocal()"><option value="ALL">Все точки</option></select>
-    <button class="btn" onclick="renderOrders(document.getElementById('main-content'), true)">↻ Обновить</button>
-    <button class="btn btn-primary" onclick="openNewOrderDrawer()">➕ Новый заказ</button>
-    ${canCustomStage ? `<button class="btn" onclick="openAddKanbanStagePrompt()">➕ Новая стадия</button>` : ''}
+    <div id="ord-dispatch-bar" class="toolbar" style="gap:5px"></div>
   </div>
-  <div id="ord-dispatch-bar" class="toolbar" style="margin-top:-2px;padding-top:2px;gap:5px"></div>
   <div id="ord-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка заказов...</div></div>`;
 
   if (!document.getElementById('ord-body')) {
