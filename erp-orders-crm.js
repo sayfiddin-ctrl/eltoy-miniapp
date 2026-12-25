@@ -527,8 +527,11 @@ function renderNewOrderDrawerHtml() {
     <div class="card" style="background:#F8FAFC">
       <b style="display:block;margin-bottom:6px">📦 Товары (автоподтяжка цен)</b>
       <div id="no-items-box"></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
-        <button class="btn" onclick="window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderItemsOnly()">+ Добавить позицию</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn" onclick="window._newOrderItems.push({product:'',qty:1,price:0});renderNewOrderItemsOnly()">+ Добавить позицию</button>
+          <button class="btn" onclick="inlineCreateQuickSkuErp((nm,pr)=>{const emptyIdx=window._newOrderItems.findIndex(x=>!String(x.product||'').trim());if(emptyIdx!==-1){window._newOrderItems[emptyIdx].product=nm;if(pr>0)window._newOrderItems[emptyIdx].price=pr;}else{window._newOrderItems.push({product:nm,qty:1,price:pr||0});}renderNewOrderItemsOnly();})">➕ Новый товар</button>
+        </div>
         <div id="no-total" style="font-size:15px;font-weight:900">Итого: 0 сом</div>
       </div>
     </div>
