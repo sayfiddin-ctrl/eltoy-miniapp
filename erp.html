@@ -140,13 +140,14 @@
     tr.clickable-row { cursor: pointer; }
     tr:hover td { background: var(--ms-row-hover); }
     .table-wrap { overflow: auto; min-height: 120px; resize: vertical; border: 1px solid var(--border); border-radius: 7px; }
-    .kanban-board { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; min-height: calc(100vh - 170px); cursor: grab; }
+    .kanban-board { display: flex; gap: 7px; overflow: auto; height: calc(100vh - 158px); padding-bottom: 12px; align-items: flex-start; cursor: grab; position: relative; }
     .kanban-board.panning { cursor: grabbing !important; user-select: none; }
     .kanban-board.panning * { cursor: grabbing !important; user-select: none; }
-    .kb-col { min-width: 226px; max-width: 226px; background: #E9EEF5; border-radius: 7px; padding: 6px; border: 2px solid transparent; transition: border-color .12s, background .12s; }
+    .kb-col { min-width: 226px; max-width: 226px; background: #E9EEF5; border-radius: 7px; padding: 0 6px 6px; border: 2px solid transparent; transition: border-color .12s, background .12s; }
     .kb-col.kb-gate { background: #EEF2F7; }
     .kb-col.drag-over { border-color: var(--blue); background: #DBEAFE; }
-    .kb-col-head { font-weight: 800; font-size: 11.5px; padding: 2px 4px 5px; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .kb-col-head { position: sticky; top: 0; z-index: 15; background: #E9EEF5; font-weight: 800; font-size: 11.5px; padding: 7px 4px 6px; margin: 0 -2px 5px; display: flex; justify-content: space-between; align-items: center; gap: 4px; border-bottom: 1px solid #CBD5E1; border-radius: 5px 5px 0 0; box-shadow: 0 2px 4px rgba(15,23,42,0.06); }
+    .kb-col.kb-gate .kb-col-head { background: #EEF2F7; }
     .kb-gate-tag { font-size: 9px; font-weight: 700; color: #64748B; background: #fff; padding: 1px 4px; border-radius: 4px; border: 1px solid #CBD5E1; }
     .kb-card { background: #fff; border: 1px solid #D1D6DF; border-radius: 6px; padding: 6px 8px; margin-bottom: 5px; cursor: grab; box-shadow: 0 1px 2px rgba(0,0,0,0.04); user-select: none; font-size: 11.5px; }
     .kb-card:hover { border-color: var(--blue); }
@@ -258,7 +259,7 @@
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v5.9.0</div>
+    <div class="brand">⚡ ЭЛТОЙ СТРОЙ • Рабочий кабинет v6.2.0</div>
     <div class="search-box">
       <input id="global-search" placeholder="Поиск заказа, клиента, телефона, товара..." onkeydown="if(event.key==='Enter')openGlobalSearch(this.value)">
       <button type="button" class="btn" style="padding:5px 11px;font-size:12px;background:#fff;color:var(--ms-topbar);border:none;font-weight:700;white-space:nowrap" onclick="openGlobalSearch(document.getElementById('global-search').value)">🔍 Найти</button>
@@ -276,6 +277,7 @@
   <nav class="sidebar" id="sidebar">
     <div class="nav-group">Главное</div>
     <div class="nav-item active" data-sec="journal" onclick="goSec('journal')">📜 Общий журнал</div>
+    <div class="nav-item" data-sec="chat" onclick="goSec('chat')">💬 Чат команды</div>
     <div class="nav-item" data-sec="reports" onclick="goSec('reports')">📊 Отчёты и аналитика</div>
     <div class="nav-group">Продажи и клиенты</div>
     <div class="nav-item" data-sec="orders" onclick="goSec('orders')">📋 Заказы</div>
@@ -308,14 +310,14 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=610"></script>
-<script src="erp-dash.js?v=592"></script>
-<script src="erp-reports.js?v=592"></script>
-<script src="erp-orders-crm.js?v=599"></script>
-<script src="erp-cash-debts.js?v=610"></script>
-<script src="erp-stock.js?v=600"></script>
-<script src="erp-ops.js?v=592"></script>
-<script src="erp-hr.js?v=610"></script>
-<script src="erp-chat.js?v=600"></script>
+<script src="erp-core.js?v=620"></script>
+<script src="erp-dash.js?v=620"></script>
+<script src="erp-reports.js?v=620"></script>
+<script src="erp-orders-crm.js?v=620"></script>
+<script src="erp-cash-debts.js?v=620"></script>
+<script src="erp-stock.js?v=620"></script>
+<script src="erp-ops.js?v=620"></script>
+<script src="erp-hr.js?v=620"></script>
+<script src="erp-chat.js?v=620"></script>
 </body>
 </html>
