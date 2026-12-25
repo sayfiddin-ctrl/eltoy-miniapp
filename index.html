@@ -2663,13 +2663,17 @@
     // 3. НАВИГАЦИЯ И ИНИЦИАЛИЗАЦИЯ
     // =========================================================================
 
-    function switchTab(tabKey) {
+    function switchTab(tabKey, force) {
       if (APP.shiftLock && APP.shiftLock.locked) {
         showToast('🔒 Смена ачыла элек! Сначала нажмите «☀️ На работе».', 'err');
         openWorkCheckinModal();
         return;
       }
       if (!APP.permissions || APP.permissions.tabs.indexOf(tabKey) === -1) return;
+      const curPane = document.getElementById('pane-' + tabKey);
+      if (!force && APP.activeTab === tabKey && curPane && curPane.classList.contains('active')) {
+        return;
+      }
       APP.activeTab = tabKey;
 
       document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
