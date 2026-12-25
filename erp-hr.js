@@ -201,6 +201,7 @@ function openHireInviteDocCardErp(code) {
 }
 
 async function respondHireInviteUi(code, action) {
+  if (action === 'reject' && !window.confirm('Вы уверены, что хотите отклонить анкету кандидата ' + code + '?')) return;
   const r = await rpc('respondHireInviteV57', STATE.uid, code, action);
   alert((r && r.message) || 'Готово');
   if (r && r.ok) { loadHireInvitesListUi(); if (typeof refreshErpNotifications === 'function') refreshErpNotifications(); refreshCurrentPage(); }
