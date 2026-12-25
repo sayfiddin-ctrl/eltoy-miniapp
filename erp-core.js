@@ -649,6 +649,7 @@ async function refreshCurrentPage(opts) {
     else if (STATE.sec === 'ms_reconcile') await renderMsReconcile(main);
     else if (STATE.sec === 'anomalies') await renderAnomaliesReview(main);
     else if (STATE.sec === 'journal') await renderUnifiedJournal(main);
+    else if (STATE.sec === 'chat') await renderChatSectionErp(main);
     else if (STATE.sec === 'audit') await renderAudit(main);
     if (!isHard) {
       window.scrollTo(0, prevScrollY);
