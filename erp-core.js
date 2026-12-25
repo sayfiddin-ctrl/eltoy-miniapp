@@ -630,7 +630,32 @@ async function refreshCurrentPage() {
 async function openGlobalSearch(q) {
   const trimmed = String(q || '').trim();
   if (!trimmed) { const el = document.getElementById('global-search'); if (el) el.focus(); return; }
-  openDrawer(`<div style="padding:18px">⏳ Ищем «<b>${esc(trimmed)}</b>» по всей базе заказов...</div>`);
+  openDrawer(`<div style="padding:18px">⏳ Ищем «<b>${esc(trimmed)}</b>»...</div>`);
+  // v5.7.11: поиск по КРД-* (прочая кредиторка: инвесторы, налоги, Зеро) и КРЗ-* (долги)
+  if (/^(крд|крз)[\-\s]?\d*/i.test(trimmed)) {
+    const isKrd = /^крд/i.test(trimmed);
+    const ql = trimmed.toLowerCase();
+    try {
+      const reg = await rpc('getErpRegistryData', STATE.uid, isKrd ? 'suppliers' : 'old_debts', {});
+      const list = isKrd ? ((reg && reg.otherCreditors) || []) : ((reg && reg.rows) || []);
+      const hits = list.filter(x => (String(x.name || '') + ' ' + String(x.category || '') + ' ' + String(x.dueDate || '')).toLowerCase().indexOf(ql) !== -1);
+      if (hits.length) {
+        openDrawer(`
+          <div class="toolbar" style="margin-bottom:8px">
+            <h2>🔎 ${isKrd ? 'Кредиторка (КРД)' : 'Дебиторка (КРЗ)'}: «${esc(trimmed)}»</h2>
+            <button class="btn" style="margin-left:auto" onclick="closeDrawer();navigate('${isKrd ? 'suppliers' : 'debts'}')">Открыть раздел →</button>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Код / Контрагент</th><th>Категория</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th><th>Срок</th><th>Действие</th></tr></thead><tbody>
+          ${hits.map(x => {
+            const nEsc = esc(x.name).replace(/'/g, "\\'");
+            const art = isKrd ? (/зеро|возврат/i.test((x.category || '') + ' ' + (x.name || '')) ? 'Возврат покупателю' : (/налог/i.test(x.name || '') ? 'Налоги' : (/инвест/i.test((x.category || '') + ' ' + (x.name || '')) ? 'Проценты инвестору' : 'Прочие расходы'))) : 'Погашение долга (Дебиторка)';
+            return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.category || '')}</td><td>${fmt(x.sum)}</td><td style="color:var(--green)">${fmt(x.paid)}</td><td style="font-weight:800;color:${x.remaining>0?'var(--red)':'var(--green)'}">${fmt(x.remaining)}</td><td style="font-size:11.5px">${esc(x.dueDate || '')}</td>
+            <td>${x.remaining > 0 ? `<button class="cbtn" style="color:${isKrd?'#DC2626':'#0D8A56'}" onclick="openCashInputDrawer('${isKrd?'Расход':'Приход'}',{article:'${art}',counterparty:'${nEsc}',amount:${Math.round(x.remaining*100)/100}})">${isKrd?'💸 Оплатить':'💵 Принять'}</button>` : '✅ Погашен'}</td></tr>`;
+          }).join('')}</tbody></table></div>`);
+        return;
+      }
+    } catch (_) {}
+  }
   let r;
   try {
     r = await rpc('searchOrdersQuick', STATE.uid, trimmed);
