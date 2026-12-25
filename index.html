@@ -12413,6 +12413,29 @@
           pollMiniChatNotifications();
         }
       }, 28000);
+      // Deep-link из Telegram-бота (?chatRef=order:ЗК-26-00043 или purchase:ЗКП-26-00001)
+      try {
+        const params = new URLSearchParams(location.search);
+        const chatRef = params.get('chatRef');
+        if (chatRef && chatRef.indexOf(':') > 0) {
+          const idx = chatRef.indexOf(':');
+          const refType = chatRef.slice(0, idx);
+          const refId = chatRef.slice(idx + 1).trim();
+          params.delete('chatRef');
+          const cleanUrl = location.pathname + (params.toString() ? ('?' + params.toString()) : '') + location.hash;
+          try { history.replaceState(null, '', cleanUrl); } catch (e2) {}
+          if (refId) {
+            setTimeout(function() {
+              if (refType === 'purchase') {
+                openMiniPurchaseChatModal(refId, 'Заявка ' + refId);
+              } else if (typeof openOrderSearchModal === 'function') {
+                window._pendingMiniOrderTab = 'chat';
+                openOrderSearchModal(refId);
+              }
+            }, 450);
+          }
+        }
+      } catch (e) {}
     }
 
     async function pollMiniChatNotifications() {
@@ -12434,6 +12457,24 @@
       } catch (e) {}
     }
 
+    function openMiniChatModalBox(id, title, bodyHtml) {
+      let el = document.getElementById(id);
+      if (el) el.remove();
+      el = document.createElement('div');
+      el.id = id;
+      el.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:8px';
+      el.onclick = function(ev) { if (ev.target === el) el.remove(); };
+      el.innerHTML =
+        '<div style="background:#fff;width:100%;max-width:540px;max-height:86vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,0.3)">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#F8FAFC;border-bottom:1px solid #E2E8F0">' +
+            '<b style="font-size:14px;color:#0F172A">' + escapeClientHtml(title) + '</b>' +
+            '<button type="button" onclick="document.getElementById(\'' + id + '\').remove()" style="border:none;background:#E2E8F0;color:#0F172A;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer">✕</button>' +
+          '</div>' +
+          '<div style="padding:12px;overflow-y:auto">' + bodyHtml + '</div>' +
+        '</div>';
+      document.body.appendChild(el);
+    }
+
     window.openMiniNotifsModal = function() {
       const items = MINI_CHAT_STATE.notifs || [];
       const unread = MINI_CHAT_STATE.unreadCount || 0;
@@ -12450,7 +12491,7 @@
                 '<div style="font-size:12px;color:#334155;margin-top:2px"><b>' + escapeClientHtml(it.authorName) + ':</b> ' + escapeClientHtml(it.preview) + '</div>' +
               '</div>';
             }).join(''));
-      openV51Modal('v59-notif-modal', '🔔 Уведомления' + (unread > 0 ? (' (' + unread + ')') : ''), body);
+      openMiniChatModalBox('v59-notif-modal', '🔔 Уведомления' + (unread > 0 ? (' (' + unread + ')') : ''), body);
       pollMiniChatNotifications();
     };
 
@@ -12470,14 +12511,9 @@
       runGas('markChatNotificationReadV59', APP.uid, { notifId: notifId }).then(pollMiniChatNotifications).catch(function() {});
       if (refType === 'purchase') {
         openMiniPurchaseChatModal(refId, title || ('Заявка ' + refId));
-      } else if (typeof openOrderCardById === 'function') {
+      } else if (typeof openOrderSearchModal === 'function') {
         window._pendingMiniOrderTab = 'chat';
-        openOrderCardById(refId);
-      } else if (typeof runOrderSearch === 'function') {
-        window._pendingMiniOrderTab = 'chat';
-        const inp = document.getElementById('ord-search-inp');
-        if (inp) inp.value = refId;
-        runOrderSearch(refId);
+        openOrderSearchModal(refId);
       }
     };
 
@@ -12684,7 +12720,7 @@
     };
 
     window.openMiniPurchaseChatModal = function(reqIdVal, title) {
-      openV51Modal('v59-prc-chat-modal', '💬 Заявка ' + reqIdVal, '<div id="m-prc-chat-box"></div>');
+      openMiniChatModalBox('v59-prc-chat-modal', '💬 Заявка ' + reqIdVal, '<div id="m-prc-chat-box"></div>');
       mountMiniDocChat('m-prc-chat-box', 'purchase', reqIdVal, 'Заявка ' + reqIdVal + (title ? (' — ' + title) : ''));
     };
   </script>
