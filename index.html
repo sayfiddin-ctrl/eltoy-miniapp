@@ -11533,7 +11533,8 @@
         const r = await runGas('analyzeReceiptOcrV57', APP.uid, {
           imageBase64: b64,
           expectedAmount: amtEl ? (Number(amtEl.value) || 0) : 0,
-          expectedWallet: walEl ? String(walEl.value || '') : ''
+          expectedWallet: walEl ? String(walEl.value || '') : '',
+          expectedCounterparty: (document.getElementById('cash-cp') || {}).value || ''
         });
         if (!r || !r.ok) { if (box) box.innerHTML = '<span style="color:#991B1B">❌ ' + escapeClientHtml((r && r.message) || 'Ошибка OCR') + '</span>'; return; }
         const p = r.parsed || {}, c = r.comparison || {};
@@ -11542,11 +11543,27 @@
         if (box) {
           box.innerHTML = '<div style="padding:6px 8px;border-radius:7px;background:'+bg+';border:1px solid '+bd+'">' +
             '<b>🧾 ' + escapeClientHtml(p.bank || 'Банк?') + '</b> • <b>' + (p.amount ? (Number(p.amount).toLocaleString('ru-RU') + ' сом') : 'сумма?') + '</b> • ' + escapeClientHtml(p.status || 'UNKNOWN') +
+            ((p.recipientName || p.recipientPhone) ? '<div style="margin-top:2px">👤 Получатель: <b>' + escapeClientHtml(p.recipientName || '—') + '</b>' + (p.recipientPhone ? ' (' + escapeClientHtml(p.recipientPhone) + ')' : '') + '</div>' : '') +
             (c.warnings || []).map(w => '<div style="color:' + (/^ℹ/.test(w) ? '#475569;font-weight:500' : '#991B1B;font-weight:700') + ';margin-top:2px">' + escapeClientHtml(w) + '</div>').join('') +
+            ((p.amount || c.suggestedCounterparty || c.receiptNote) ? '<button type="button" class="btn btn-outline" style="min-height:30px;font-size:11.5px;margin-top:6px" onclick="applyMiniAppOcrToForm()">✨ Подставить из чека</button>' : '') +
             '</div>';
         }
+        window._lastMiniOcr = { amount: Number(p.amount) || 0, cp: c.suggestedCounterparty || '', note: c.receiptNote || '' };
       } catch (e) {
         if (box) box.innerHTML = '<span style="color:#991B1B">Ошибка: ' + escapeClientHtml(e.message) + '</span>';
+      }
+    };
+
+    // v5.7.9: подставить сумму, контрагента (если пусто) и запись «🧾 Чек: …» в комментарий
+    window.applyMiniAppOcrToForm = function(){
+      const o = window._lastMiniOcr || {};
+      const amtEl = document.getElementById('cash-amount');
+      if (amtEl && o.amount > 0) { amtEl.value = o.amount; try { amtEl.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} }
+      const cpEl = document.getElementById('cash-cp');
+      if (cpEl && o.cp && !String(cpEl.value || '').trim()) { cpEl.value = o.cp; try { cpEl.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} }
+      const cmEl = document.getElementById('cash-comment');
+      if (cmEl && o.note && String(cmEl.value || '').indexOf('🧾 Чек:') === -1) {
+        cmEl.value = (String(cmEl.value || '').trim() ? (String(cmEl.value).trim() + ' | ') : '') + o.note;
       }
     };
 
