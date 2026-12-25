@@ -313,7 +313,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.9.0</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v6.2.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -11405,6 +11405,12 @@
           if(r&&r.ok&&r.url) v51OpenUrl(r.url);
         }catch(e){ alert('Ошибка ссылки ERP: '+e.message); }
       };
+      const bChat = document.createElement('button');
+      bChat.id='v62-btn-chat'; bChat.type='button'; bChat.textContent='💬 Чат';
+      bChat.style.cssText='background:#0284C7;color:#fff;border:none;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap';
+      bChat.onclick=function(){ openMiniChatWorkspaceModal(); };
+      top.appendChild(bChat);
+
       top.appendChild(bErp);
       if (typeof initMiniChatNotifications === 'function') initMiniChatNotifications();
     }
@@ -12591,7 +12597,9 @@
           try { history.replaceState(null, '', cleanUrl); } catch (e2) {}
           if (refId) {
             setTimeout(function() {
-              if (refType === 'purchase') {
+              if (refType === 'room') {
+                openMiniChatWorkspaceModal(refId);
+              } else if (refType === 'purchase') {
                 openMiniPurchaseChatModal(refId, 'Заявка ' + refId);
               } else if (typeof openOrderSearchModal === 'function') {
                 window._pendingMiniOrderTab = 'chat';
@@ -12677,7 +12685,9 @@
       const m = document.getElementById('v59-notif-modal');
       if (m) m.remove();
       runGas('markChatNotificationReadV59', APP.uid, { notifId: notifId }).then(pollMiniChatNotifications).catch(function() {});
-      if (refType === 'purchase') {
+      if (refType === 'room') {
+        openMiniChatWorkspaceModal(refId);
+      } else if (refType === 'purchase') {
         openMiniPurchaseChatModal(refId, title || ('Заявка ' + refId));
       } else if (typeof openOrderSearchModal === 'function') {
         window._pendingMiniOrderTab = 'chat';
@@ -13241,6 +13251,179 @@
       const rows = (c.supplies || []).map(function(s) { return '<tr><td>' + escapeClientHtml(s.date) + '</td><td>' + escapeClientHtml(s.id) + ' ' + escapeClientHtml(s.product) + '</td><td>' + Number(s.sumKgs || 0).toLocaleString('ru-RU') + '</td><td>—</td></tr>'; })
         .concat((c.payments || []).map(function(p) { return '<tr><td>' + escapeClientHtml(p.date) + '</td><td>Оплата (' + escapeClientHtml(p.wallet) + ')</td><td>—</td><td>' + Number(p.amount || 0).toLocaleString('ru-RU') + '</td></tr>'; })).join('');
       printHtmlDocumentMini('Акт сверки ' + c.supName, '<h2>АКТ СВЕРКИ: ' + escapeClientHtml(c.supName) + '</h2><table><tr><th>Дата</th><th>Операция</th><th>Приход</th><th>Оплата</th></tr>' + rows + '<tr><th colspan="2">ДОЛГ ЭЛТОЙ СТРОЙ</th><th colspan="2">' + Number(b.debtKgs || 0).toLocaleString('ru-RU') + ' сом</th></tr></table>');
+    };
+
+    // === v6.2.0 (Волна 3 / Чат Шаг 2): Полноценный «💬 Чат команды» в Mini App (1-в-1 с Web ERP) ===
+    const MINI_CHAT_WS = { tab: 'channels', data: null, auditRooms: [], activeRoom: null, messages: [], pendingPhoto: null, selectedMentions: [] };
+
+    window.openMiniChatWorkspaceModal = async function(initialRoomId) {
+      openMiniChatModalBox('v62-chat-ws-modal', '💬 Чат команды', '<div id="mcws-root" style="padding:18px;text-align:center;color:#64748B;font-size:12px">⏳ Загружаю чаты...</div>');
+      try {
+        const r = await runGas('getChatWorkspaceV59', APP.uid);
+        if (!r || !r.ok) {
+          const rt = document.getElementById('mcws-root');
+          if (rt) rt.innerHTML = '<div style="color:#DC2626">' + escapeClientHtml((r && r.message) || 'Ошибка') + '</div>';
+          return;
+        }
+        MINI_CHAT_WS.data = r;
+        MINI_CHAT_STATE.colleaguesCache = r.colleagues || [];
+        renderMiniChatWsShell();
+        if (initialRoomId) {
+          openMiniChatWsRoom(initialRoomId, initialRoomId, false);
+        }
+      } catch (e) { showToast('Ошибка чата: ' + e.message, 'err'); }
+    };
+
+    function renderMiniChatWsShell() {
+      const root = document.getElementById('mcws-root');
+      const d = MINI_CHAT_WS.data;
+      if (!root || !d) return;
+      root.style.cssText = 'text-align:left;padding:0';
+      root.innerHTML =
+        '<div id="mcws-list-view">' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;align-items:center">' +
+            '<button type="button" class="v51-cbtn" style="' + (MINI_CHAT_WS.tab === 'channels' ? 'background:#1F75A8;color:#fff' : '') + '" onclick="switchMiniChatWsTab(\'channels\')">Каналы</button>' +
+            '<button type="button" class="v51-cbtn" style="' + (MINI_CHAT_WS.tab === 'dms' ? 'background:#1F75A8;color:#fff' : '') + '" onclick="switchMiniChatWsTab(\'dms\')">1-на-1</button>' +
+            '<button type="button" class="v51-cbtn" style="' + (MINI_CHAT_WS.tab === 'docs' ? 'background:#1F75A8;color:#fff' : '') + '" onclick="switchMiniChatWsTab(\'docs\')">Документы</button>' +
+            (d.isAuditAdmin ? '<button type="button" class="v51-cbtn" style="' + (MINI_CHAT_WS.tab === 'audit' ? 'background:#B45309;color:#fff' : '') + '" onclick="switchMiniChatWsTab(\'audit\')">🔍 Архив</button>' : '') +
+            '<button type="button" class="v51-cbtn" style="margin-left:auto;background:#0D8A56;color:#fff" onclick="openMiniNewDmPicker()">➕ Личка</button>' +
+          '</div>' +
+          '<div id="mcws-rooms"></div>' +
+        '</div>' +
+        '<div id="mcws-room-view" class="hidden">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #E2E8F0">' +
+            '<button type="button" class="v51-cbtn" onclick="backToMiniChatWsList()">← Чаты</button>' +
+            '<b id="mcws-rtitle" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b>' +
+            '<button type="button" class="v51-cbtn" onclick="refreshMiniChatWsMessages(true)">🔄</button>' +
+          '</div>' +
+          '<div id="mcws-silent-bar" class="hidden" style="background:#FEF3C7;color:#92400E;font-size:11px;font-weight:700;padding:4px 8px;border-radius:6px;margin-bottom:6px">🔒 Тихий просмотр (участникам не видно)</div>' +
+          '<div id="mcws-feed" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;min-height:200px;max-height:44vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>' +
+          '<div id="mcws-composer" style="margin-top:6px">' +
+            '<textarea id="mcws-input" rows="2" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px" placeholder="Сообщение… @Имя — упомянуть коллегу"></textarea>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">' +
+              '<label class="v51-cbtn" style="cursor:pointer;margin:0">📎 Фото<input type="file" accept="image/*" style="display:none" onchange="onMiniWsPhotoPick(this)"></label>' +
+              '<button type="button" id="mcws-send-btn" class="btn btn-primary" style="padding:5px 14px;min-height:32px;font-size:12px" onclick="sendMiniChatWsMsg()">Отправить</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      renderMiniChatWsRoomList();
+    }
+
+    window.switchMiniChatWsTab = async function(tab) {
+      MINI_CHAT_WS.tab = tab;
+      renderMiniChatWsShell();
+      if (tab === 'audit') {
+        const box = document.getElementById('mcws-rooms');
+        if (box) box.innerHTML = '<div style="padding:12px;color:#64748B;font-size:12px">⏳ Загружаю архив...</div>';
+        const r = await runGas('adminListAllChatsV59', APP.uid, {});
+        MINI_CHAT_WS.auditRooms = (r && r.ok && r.rooms) ? r.rooms : [];
+        renderMiniChatWsRoomList();
+      }
+    };
+
+    function renderMiniChatWsRoomList() {
+      const box = document.getElementById('mcws-rooms');
+      const d = MINI_CHAT_WS.data;
+      if (!box || !d) return;
+      const tab = MINI_CHAT_WS.tab;
+      const list = tab === 'channels' ? (d.channels || []) : (tab === 'dms' ? (d.dms || []) : (tab === 'docs' ? (d.docRooms || []) : (MINI_CHAT_WS.auditRooms || [])));
+      const isSilent = tab === 'audit';
+      if (!list.length) {
+        box.innerHTML = '<div style="padding:18px;text-align:center;color:#64748B;font-size:12px">Пусто</div>';
+        return;
+      }
+      box.innerHTML = list.map(function(it) {
+        return '<div onclick="openMiniChatWsRoom(\'' + escapeClientHtml(it.roomId) + '\',\'' + escapeClientHtml(it.title).replace(/'/g, "\\'") + '\',' + isSilent + ')" style="padding:8px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:5px;cursor:pointer;background:#fff">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12.5px">' + escapeClientHtml(it.title) + '</b><span style="font-size:10px;color:#64748B">' + escapeClientHtml((it.lastMsgAt || '').slice(0, 16)) + '</span></div>' +
+          '<div style="font-size:11px;color:#64748B;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeClientHtml(it.lastMsgPreview || it.desc || 'Нет сообщений') + '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    window.openMiniNewDmPicker = function() {
+      const cols = (MINI_CHAT_WS.data && MINI_CHAT_WS.data.colleagues) || [];
+      const box = document.getElementById('mcws-rooms');
+      if (!box) return;
+      box.innerHTML = '<div style="font-weight:800;font-size:12px;margin-bottom:6px">Выберите коллегу (1-на-1):</div>' +
+        cols.map(function(c) {
+          return '<div onclick="startMiniDmWith(\'' + escapeClientHtml(c.uid) + '\',\'' + escapeClientHtml(c.fio).replace(/'/g, "\\'") + '\')" style="padding:8px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:4px;cursor:pointer"><b>' + escapeClientHtml(c.fio) + '</b> <span style="font-size:10.5px;color:#64748B">(' + escapeClientHtml(c.role || '') + ')</span></div>';
+        }).join('');
+    };
+
+    window.startMiniDmWith = function(peerUid, peerFio) {
+      const myUid = (MINI_CHAT_WS.data && MINI_CHAT_WS.data.actorUid) || String(APP.uid);
+      const a = String(myUid), b = String(peerUid);
+      const rid = 'dm:' + (a < b ? (a + '_' + b) : (b + '_' + a));
+      openMiniChatWsRoom(rid, peerFio, false, peerUid);
+    };
+
+    window.backToMiniChatWsList = function() {
+      document.getElementById('mcws-room-view')?.classList.add('hidden');
+      document.getElementById('mcws-list-view')?.classList.remove('hidden');
+    };
+
+    window.openMiniChatWsRoom = async function(roomId, title, silentAudit, peerUid) {
+      MINI_CHAT_WS.activeRoom = { roomId: roomId, title: title, silentAudit: !!silentAudit, peerUid: peerUid || '' };
+      MINI_CHAT_WS.pendingPhoto = null;
+      document.getElementById('mcws-list-view')?.classList.add('hidden');
+      document.getElementById('mcws-room-view')?.classList.remove('hidden');
+      const rt = document.getElementById('mcws-rtitle');
+      if (rt) rt.textContent = title;
+      document.getElementById('mcws-silent-bar')?.classList.toggle('hidden', !silentAudit);
+      document.getElementById('mcws-composer')?.classList.toggle('hidden', !!silentAudit);
+      await refreshMiniChatWsMessages(true);
+    };
+
+    window.refreshMiniChatWsMessages = async function(scrollBottom) {
+      const rm = MINI_CHAT_WS.activeRoom;
+      const feed = document.getElementById('mcws-feed');
+      if (!rm || !feed) return;
+      const r = rm.silentAudit
+        ? await runGas('adminReadChatSilentV59', APP.uid, { roomId: rm.roomId })
+        : await runGas('getChatRoomMessagesV59', APP.uid, { roomId: rm.roomId, peerUid: rm.peerUid, markRead: true });
+      if (!r || !r.ok) { feed.innerHTML = '<div style="color:#DC2626;font-size:12px">' + escapeClientHtml((r && r.message) || 'Ошибка') + '</div>'; return; }
+      MINI_CHAT_WS.messages = r.messages || [];
+      feed.innerHTML = MINI_CHAT_WS.messages.length ? MINI_CHAT_WS.messages.map(function(m) {
+        const mine = !!m.isMine;
+        return '<div style="display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start') + '">' +
+          '<div style="max-width:88%;background:' + (mine ? '#DBEAFE' : '#fff') + ';border:1px solid ' + (mine ? '#93C5FD' : '#E2E8F0') + ';border-radius:9px;padding:6px 8px">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#475569"><b>' + escapeClientHtml(m.authorName) + '</b><span>' + escapeClientHtml(m.createdAt || '') + '</span></div>' +
+            (m.text ? '<div style="font-size:12px;color:#0F172A;margin-top:2px;word-break:break-word">' + formatMiniChatTextHtml(m.text) + '</div>' : '') +
+            (m.attachmentUrl ? '<div style="margin-top:3px"><a href="' + escapeClientHtml(m.attachmentUrl) + '" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#1D4ED8">📎 ' + escapeClientHtml(m.attachmentName || 'Фото') + '</a></div>' : '') +
+          '</div></div>';
+      }).join('') : '<div style="text-align:center;color:#64748B;font-size:12px;padding:20px">Сообщений пока нет</div>';
+      if (scrollBottom) feed.scrollTop = feed.scrollHeight;
+    };
+
+    window.onMiniWsPhotoPick = function(inp) {
+      if (!inp || !inp.files || !inp.files[0]) return;
+      const f = inp.files[0];
+      if (f.size > 3600000) { showToast('Максимум 3.5 МБ', 'err'); inp.value = ''; return; }
+      const rd = new FileReader();
+      rd.onload = function() { MINI_CHAT_WS.pendingPhoto = { base64: rd.result, name: f.name }; showToast('📎 Фото прикреплено: ' + f.name, 'ok'); };
+      rd.readAsDataURL(f);
+    };
+
+    window.sendMiniChatWsMsg = async function() {
+      const rm = MINI_CHAT_WS.activeRoom;
+      const inp = document.getElementById('mcws-input');
+      const btn = document.getElementById('mcws-send-btn');
+      if (!rm || rm.silentAudit || !inp) return;
+      const text = (inp.value || '').trim();
+      const photo = MINI_CHAT_WS.pendingPhoto;
+      if (!text && !photo) return;
+      if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+      try {
+        const r = await runGas('sendChatRoomMessageV59', APP.uid, {
+          roomId: rm.roomId, peerUid: rm.peerUid, title: rm.title, text: text,
+          photoBase64: photo ? photo.base64 : '', photoName: photo ? photo.name : ''
+        });
+        if (!r || !r.ok) { showToast((r && r.message) || 'Ошибка', 'err'); return; }
+        inp.value = '';
+        MINI_CHAT_WS.pendingPhoto = null;
+        await refreshMiniChatWsMessages(true);
+      } catch (e) { showToast('Ошибка: ' + e.message, 'err'); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } }
     };
   </script>
 </body>
