@@ -842,6 +842,9 @@ async function refreshErpNotifications() {
       el.textContent = hc > 99 ? '99+' : String(hc);
       el.classList.toggle('hidden', hc <= 0);
     });
+    if (typeof renderErpNotifBadge === 'function') renderErpNotifBadge();
+    const pop = document.getElementById('erp-notif-popover');
+    if (pop && !pop.classList.contains('hidden') && typeof renderErpNotifPopoverBody === 'function') renderErpNotifPopoverBody();
     const menu = document.getElementById('notif-menu');
     if (menu && !menu.classList.contains('hidden')) renderErpNotifMenuContent();
   } catch (_) {}
