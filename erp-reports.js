@@ -5,6 +5,7 @@
  */
 
 async function renderReportsHub(main) {
+  main = resolveSecPane(main, 'reports');
   const allow = STATE.reportsAllow || { dashboard: true, opreport: true, ms_reconcile: true, anomalies: true, opening_balance: Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant)) };
   const tabs = [
     { id: 'dashboard', label: '📈 Дашборд и ОПиУ', ok: allow.dashboard },
@@ -23,39 +24,62 @@ async function renderReportsHub(main) {
   if (!tabs.some(t => t.id === activeTab)) activeTab = tabs[0].id;
   STATE.reportsTab = activeTab;
 
-  main.innerHTML = `
-    <div class="toolbar" style="margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid var(--border)">
-      <h2>📊 Отчёты и аналитика</h2>
-      <div style="display:flex;flex-wrap:wrap;gap:4px">
-        ${tabs.map(t => `<button class="chip ${t.id === activeTab ? 'active' : ''}" onclick="switchReportsTab('${t.id}')">${t.label}</button>`).join('')}
+  if (!document.getElementById('reports-tab-body')) {
+    main.innerHTML = `
+      <div class="toolbar" style="margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid var(--border)">
+        <h2>📊 Отчёты и аналитика</h2>
+        <div id="reports-tabs-bar" style="display:flex;flex-wrap:wrap;gap:4px">
+          ${tabs.map(t => `<button class="chip ${t.id === activeTab ? 'active' : ''}" data-rtab="${t.id}" onclick="switchReportsTab('${t.id}')">${t.label}</button>`).join('')}
+        </div>
       </div>
-    </div>
-    <div id="reports-tab-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка отчёта...</div></div>`;
+      <div id="reports-tab-body"></div>`;
+  } else {
+    document.querySelectorAll('#reports-tabs-bar [data-rtab]').forEach(el => {
+      el.classList.toggle('active', el.dataset.rtab === activeTab);
+    });
+  }
 
-  const body = document.getElementById('reports-tab-body');
-  if (!body) return;
-  if (activeTab === 'dashboard') await renderDashboard(body);
-  else if (activeTab === 'opreport') await renderOpReport(body);
-  else if (activeTab === 'ms_reconcile') await renderMsReconcile(body);
-  else if (activeTab === 'anomalies') await renderAnomaliesReview(body);
-  else if (activeTab === 'opening_balance') await renderOpeningBalanceTab(body);
+  const host = document.getElementById('reports-tab-body');
+  if (!host) return;
+  host.querySelectorAll(':scope > .rep-sub-pane').forEach(p => {
+    p.classList.toggle('hidden', p.dataset.repPane !== activeTab);
+  });
+  let subPane = host.querySelector(':scope > .rep-sub-pane[data-rep-pane="' + activeTab + '"]');
+  if (!subPane) {
+    subPane = document.createElement('div');
+    subPane.className = 'rep-sub-pane';
+    subPane.dataset.repPane = activeTab;
+    subPane.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка отчёта...</div>';
+    host.appendChild(subPane);
+  } else {
+    subPane.classList.remove('hidden');
+  }
+
+  if (activeTab === 'dashboard') await renderDashboard(subPane);
+  else if (activeTab === 'opreport') await renderOpReport(subPane);
+  else if (activeTab === 'ms_reconcile') await renderMsReconcile(subPane);
+  else if (activeTab === 'anomalies') await renderAnomaliesReview(subPane);
+  else if (activeTab === 'opening_balance') await renderOpeningBalanceTab(subPane);
 }
 
 function switchReportsTab(tabId) {
   STATE.reportsTab = tabId;
-  renderReportsHub(document.getElementById('main-content'));
+  renderReportsHub(getSecPane('reports'));
 }
 
 // --- 5-я вкладка: Комплексное выравнивание вступительного баланса на 01.12.2026 ---
 async function renderOpeningBalanceTab(container) {
   const isSuperAdmin = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
   const asOf = STATE.obAsOf || new Date().toISOString().slice(0, 10);
-  container.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Снимаем срез движений с 01.12.2026...</div>`;
+  if (!container.dataset._obMounted) {
+    container.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted)">⏳ Снимаем срез движений с 01.12.2026...</div>`;
+  }
   const snap = await rpc('getOpeningBalanceSnapshotV57', STATE.uid, asOf);
   if (!snap || !snap.ok) {
     container.innerHTML = `<div class="card">${esc((snap && snap.message) || 'Нет доступа к выравниванию баланса.')}</div>`;
     return;
   }
+  container.dataset._obMounted = '1';
   window._obStateV57 = {
     usdRate: snap.usdRate || 87.45,
     asOfDateIso: snap.asOfDateIso || asOf,
