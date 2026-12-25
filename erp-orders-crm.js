@@ -21,6 +21,7 @@ async function ensureCatalogCache() {
 // ============================================================================
 
 async function renderOrders(main, forceReload = false) {
+  main = resolveSecPane(main, 'orders');
   if (forceReload) {
     invalidateErpCaches(['orders']);
   }
@@ -351,7 +352,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
   window._lastOrdersRows = sorted;
   const st = STATE.ordersSort || { key: '', dir: -1 };
   const q = String(STATE.ordersFilter.search || '').trim();
-  body.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px">
+  const tblHtml = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px">
       <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Отгрузка','Точка','Менеджер','Клиент','Телефон','Адрес доставки','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,(x._dg&&x._dg.label)||'',x.branch,x.manager,x.client,x.phone,x.address||'',x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
       <span style="font-size:11px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (вся база)' : ' (из 250)'}</span>
       ${q ? `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
@@ -377,6 +378,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
       <td style="white-space:nowrap;font-weight:700">${esc(o.sum)}</td><td style="white-space:nowrap">${esc(o.paid)}</td><td style="white-space:nowrap;color:#E50347">${esc(o.debt)}</td>
       <td>${statusPill(o.status)}</td><td><span style="font-size:11px">${esc(o.input)}</span></td>
     </tr>`).join('') || `<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено.${q ? ' Попробуйте кнопку «Искать по всей базе».' : ''}</td></tr>`}</tbody></table></div>`;
+  patchHtmlIfChanged(body, tblHtml);
 }
 
 function updateKanbanColBadges() {
@@ -1351,9 +1353,10 @@ async function moveOrderStage(oid, st) {
 // ============================================================================
 
 async function renderCrm(main, forceReload = false) {
+  main = resolveSecPane(main, 'crm');
   if (forceReload || !window._crmCache || !window._crmCache.ok) {
     const r = await rpc('getCrmBoardV53', STATE.uid, { period: 'all', manager: 'ALL', source: 'ALL', region: 'ALL', status: 'ALL', overdueOnly: false, search: '' });
-    if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка CRM')}</div>`; return; }
+    if (!r || !r.ok) { if (!document.getElementById('crm-body')) main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка CRM')}</div>`; return; }
     window._crmCache = r;
   }
   const r = window._crmCache;
@@ -1362,32 +1365,34 @@ async function renderCrm(main, forceReload = false) {
   window._crmLeadMap = {};
   (r.items || []).forEach(l => { window._crmLeadMap[l.row] = l; });
 
-  main.innerHTML = `
-    <div class="toolbar">
-      <h2 style="font-size:18px;margin-right:6px">👥 Клиенты и заявки (CRM)</h2>
-      <button class="chip ${STATE.crmView==='kanban'?'active':''}" data-cview="kanban" onclick="switchCrmView('kanban')">🧩 Канбан</button>
-      <button class="chip ${STATE.crmView==='table'?'active':''}" data-cview="table" onclick="switchCrmView('table')">📊 Таблица</button>
-      <button class="btn" onclick="renderCrm(document.getElementById('main-content'), true)">↻ Обновить</button>
-      <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
-    </div>
-    <div class="toolbar">
-      <div style="display:inline-flex;gap:4px;align-items:center">
-        <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;applyCrmViewLocal()}">
-        <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;applyCrmViewLocal()">🔍 Найти</button>
+  if (!document.getElementById('crm-body')) {
+    main.innerHTML = `
+      <div class="toolbar">
+        <h2 style="font-size:18px;margin-right:6px">👥 Клиенты и заявки (CRM)</h2>
+        <button class="chip ${STATE.crmView==='kanban'?'active':''}" data-cview="kanban" onclick="switchCrmView('kanban')">🧩 Канбан</button>
+        <button class="chip ${STATE.crmView==='table'?'active':''}" data-cview="table" onclick="switchCrmView('table')">📊 Таблица</button>
+        <button class="btn" onclick="renderCrm(document.getElementById('main-content'), true)">↻ Обновить</button>
+        <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
       </div>
-      <select class="inp" onchange="STATE.crmFilter.period=this.value;applyCrmViewLocal()">
-        <option value="today"${f.period==='today'?' selected':''}>Сегодня</option>
-        <option value="7d"${f.period==='7d'?' selected':''}>7 дней</option>
-        <option value="30d"${f.period==='30d'?' selected':''}>30 дней</option>
-        <option value="all"${f.period==='all'?' selected':''}>Весь период</option>
-      </select>
-      <select class="inp" onchange="STATE.crmFilter.manager=this.value;applyCrmViewLocal()"><option value="ALL">Все менеджеры</option>${(fc.managers||[]).map(m=>`<option value="${esc(m)}"${f.manager===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <select class="inp" onchange="STATE.crmFilter.source=this.value;applyCrmViewLocal()"><option value="ALL">Все источники</option>${(fc.sources||[]).map(m=>`<option value="${esc(m)}"${f.source===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <select class="inp" onchange="STATE.crmFilter.region=this.value;applyCrmViewLocal()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-      <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> Просроч. перезвон</label>
-    </div>
-    <div id="crm-kpi" class="stat-strip"></div>
-    <div id="crm-body"></div>`;
+      <div class="toolbar">
+        <div style="display:inline-flex;gap:4px;align-items:center">
+          <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;applyCrmViewLocal()}">
+          <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;applyCrmViewLocal()">🔍 Найти</button>
+        </div>
+        <select class="inp" onchange="STATE.crmFilter.period=this.value;applyCrmViewLocal()">
+          <option value="today"${f.period==='today'?' selected':''}>Сегодня</option>
+          <option value="7d"${f.period==='7d'?' selected':''}>7 дней</option>
+          <option value="30d"${f.period==='30d'?' selected':''}>30 дней</option>
+          <option value="all"${f.period==='all'?' selected':''}>Весь период</option>
+        </select>
+        <select class="inp" onchange="STATE.crmFilter.manager=this.value;applyCrmViewLocal()"><option value="ALL">Все менеджеры</option>${(fc.managers||[]).map(m=>`<option value="${esc(m)}"${f.manager===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+        <select class="inp" onchange="STATE.crmFilter.source=this.value;applyCrmViewLocal()"><option value="ALL">Все источники</option>${(fc.sources||[]).map(m=>`<option value="${esc(m)}"${f.source===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+        <select class="inp" onchange="STATE.crmFilter.region=this.value;applyCrmViewLocal()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+        <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> Просроч. перезвон</label>
+      </div>
+      <div id="crm-kpi" class="stat-strip"></div>
+      <div id="crm-body"></div>`;
+  }
 
   applyCrmViewLocal();
 }
