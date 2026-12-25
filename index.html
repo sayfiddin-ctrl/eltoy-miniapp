@@ -11542,7 +11542,7 @@
         if (box) {
           box.innerHTML = '<div style="padding:6px 8px;border-radius:7px;background:'+bg+';border:1px solid '+bd+'">' +
             '<b>🧾 ' + escapeClientHtml(p.bank || 'Банк?') + '</b> • <b>' + (p.amount ? (Number(p.amount).toLocaleString('ru-RU') + ' сом') : 'сумма?') + '</b> • ' + escapeClientHtml(p.status || 'UNKNOWN') +
-            (c.warnings || []).map(w => '<div style="color:#991B1B;font-weight:700;margin-top:2px">' + escapeClientHtml(w) + '</div>').join('') +
+            (c.warnings || []).map(w => '<div style="color:' + (/^ℹ/.test(w) ? '#475569;font-weight:500' : '#991B1B;font-weight:700') + ';margin-top:2px">' + escapeClientHtml(w) + '</div>').join('') +
             '</div>';
         }
       } catch (e) {
