@@ -312,7 +312,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.7.6</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v5.9.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -321,6 +321,9 @@
           </button>
           <button type="button" id="topbar-order-search-btn" onclick="openUniversalSearchModal()" style="border:1px solid rgba(255,255,255,0.38);background:#1D4ED8;color:#fff;border-radius:999px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 3px rgba(0,0,0,0.2)">
             🔍 Поиск
+          </button>
+          <button type="button" id="mini-notif-btn" onclick="openMiniNotifsModal()" style="position:relative;border:1px solid rgba(255,255,255,0.38);background:rgba(255,255,255,0.18);color:#fff;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center">
+            🔔<span id="mini-notif-badge" class="hidden" style="position:absolute;top:-5px;right:-4px;background:#DC2626;color:#fff;font-size:9.5px;font-weight:800;min-width:15px;height:15px;line-height:15px;text-align:center;border-radius:999px;padding:0 3px"></span>
           </button>
           <div id="user-role-badge" class="role-badge" style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;padding:2px 6px">—</div>
         </div>
@@ -8040,10 +8043,11 @@
         '</div>' +
       '</div>';
 
-      // 2 вкладки карточки заказа: Главная | Связанные документы
+      // 3 вкладки карточки заказа: Главная | Связанные документы | Обсуждение
       html += '<div class="m-tabs">' +
         '<button type="button" class="m-tab active" data-moctab="main" onclick="switchMiniOrderCardTab(\'main\')">Главная</button>' +
         '<button type="button" class="m-tab" data-moctab="linked" onclick="switchMiniOrderCardTab(\'linked\')">🔗 Связанные (' + linkedCount + ')</button>' +
+        '<button type="button" class="m-tab" data-moctab="chat" onclick="switchMiniOrderCardTab(\'chat\')">💬 Чат<span id="m-oc-chat-cnt"></span></button>' +
       '</div><div id="m-oc-tab-main">';
 
       // ⚡ ВСЕ ПРОВОДКИ ПРЯМО ИЗ КАРТОЧКИ ЗАКАЗА (Касса / Отгрузка / Выкуп / Возврат / Изменение / B2B)
@@ -8176,11 +8180,16 @@
         '</div>';
       }
 
-      // Закрываем вкладку «Главная» и рисуем вкладку «🔗 Связанные документы» (дерево МойСклад)
-      html += '</div><div id="m-oc-tab-linked" class="hidden">' + buildMiniOrderLinkedTreeHtml_(o) + '</div>';
+      // Закрываем вкладку «Главная» и рисуем вкладки «🔗 Связанные документы» и «💬 Чат»
+      html += '</div><div id="m-oc-tab-linked" class="hidden">' + buildMiniOrderLinkedTreeHtml_(o) + '</div>' +
+        '<div id="m-oc-tab-chat" class="hidden" data-order-id="' + escapeClientHtml(o.orderId) + '" data-order-title="' + escapeClientHtml('Заказ ' + o.orderId + (o.client ? (' — ' + o.client) : '')) + '"></div>';
 
       box.innerHTML = html;
       afterRenderOrderCardInlineActions(o);
+      if (window._pendingMiniOrderTab === 'chat') {
+        window._pendingMiniOrderTab = null;
+        switchMiniOrderCardTab('chat');
+      }
     }
 
     function switchMiniOrderCardTab(tab) {
@@ -8189,8 +8198,17 @@
       });
       const m = document.getElementById('m-oc-tab-main');
       const l = document.getElementById('m-oc-tab-linked');
+      const c = document.getElementById('m-oc-tab-chat');
       if (m) m.classList.toggle('hidden', tab !== 'main');
       if (l) l.classList.toggle('hidden', tab !== 'linked');
+      if (c) {
+        c.classList.toggle('hidden', tab !== 'chat');
+        if (tab === 'chat' && typeof mountMiniDocChat === 'function') {
+          const oid = c.getAttribute('data-order-id') || '';
+          const ttl = c.getAttribute('data-order-title') || ('Заказ ' + oid);
+          if (oid) mountMiniDocChat('m-oc-tab-chat', 'order', oid, ttl);
+        }
+      }
     }
 
     function buildMiniOrderLinkedTreeHtml_(o) {
@@ -11180,6 +11198,7 @@
         }catch(e){ alert('Ошибка ссылки ERP: '+e.message); }
       };
       top.appendChild(bErp);
+      if (typeof initMiniChatNotifications === 'function') initMiniChatNotifications();
     }
 
     function openV51Modal(id, title, bodyHtml){
@@ -11297,7 +11316,8 @@
             '<div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(x.id)+' • '+escapeClientHtml(x.type)+'</b><span style="font-size:10.5px;font-weight:700">'+escapeClientHtml(x.status)+'</span></div>' +
             '<div>'+escapeClientHtml(x.item)+' × <b>'+x.qty+'</b> ('+escapeClientHtml(x.region)+', '+escapeClientHtml(x.urgency)+')</div>' +
             '<div style="font-size:10.5px;color:#64748B">Ответств.: '+escapeClientHtml(x.responsible)+' (ранг '+x.rank+') • автор: '+escapeClientHtml(x.author)+'</div>' +
-            (x.status!=='Закрыта'&&x.status!=='Отклонена'?'<div style="display:flex;gap:4px;margin-top:4px"><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Взята в работу\')">В работу</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Заказано\')">Заказано</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Закрыта\')">Закрыть</button></div>':'') +
+            '<div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap"><button type="button" class="v51-cbtn" onclick="openMiniPurchaseChatModal(\''+escapeClientHtml(x.id)+'\',\''+escapeClientHtml(x.item)+'\')">💬 Чат</button>' +
+            (x.status!=='Закрыта'&&x.status!=='Отклонена'?'<button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Взята в работу\')">В работу</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Заказано\')">Заказано</button><button type="button" class="v51-cbtn" onclick="v51UpdPrc(\''+x.id+'\',\'Закрыта\')">Закрыть</button>':'') + '</div>' +
           '</div>').join('');
       }catch(e){ el.textContent='Ошибка: '+e.message; }
     };
@@ -11373,24 +11393,109 @@
           '<div style="font-size:14px;font-weight:800;color:'+(qv>2?'#0D8A56':qv>0?'#D97706':'#DC2626')+';white-space:nowrap">'+qv+' шт.</div></div>';
       }).join('') || '<div style="padding:12px;color:#94A3B8;text-align:center">Нет позиций на выбранной точке</div>';
     };
+    window._V51_SKU_FACETS = window._V51_SKU_FACETS || null;
+    window._v51CalcAutoPrices = function(buyRaw){
+      const buy = Number(String(buyRaw || '').replace(/\s+/g, '').replace(',', '.')) || 0;
+      if (buy <= 0) return { min: 0, sale: 0, safe: 0 };
+      const step = buy < 400 ? 10 : 100;
+      const mround = (v, s) => Math.round(v / s) * s;
+      const minP = mround(buy * 1.25, step);
+      const saleP = mround(buy * 1.45, step);
+      const safeP = Math.ceil((buy / 0.75) / 10) * 10;
+      return { min: minP, sale: saleP, safe: safeP };
+    };
+    window.v51RecalcSkuPrices = function(force){
+      const buyEl = document.getElementById('sku-buy');
+      const minEl = document.getElementById('sku-min');
+      const saleEl = document.getElementById('sku-sale');
+      const hintEl = document.getElementById('sku-price-hint');
+      if (!buyEl || !minEl || !saleEl) return;
+      const p = window._v51CalcAutoPrices(buyEl.value);
+      if (p.min > 0) {
+        if (force || minEl.dataset.manual !== '1') { minEl.value = p.min; if (force) minEl.dataset.manual = ''; }
+        if (force || saleEl.dataset.manual !== '1') { saleEl.value = p.sale; if (force) saleEl.dataset.manual = ''; }
+        if (hintEl) {
+          hintEl.style.display = 'flex';
+          hintEl.innerHTML = '<span>💡 Авто (+25% / +45%, шаг ' + (Number(buyEl.value) < 400 ? '10' : '100') + '): Мин <b>' + p.min.toLocaleString('ru-RU') + '</b> • Продажа <b>' + p.sale.toLocaleString('ru-RU') + '</b> • Безопасн. ≈ <b>' + p.safe.toLocaleString('ru-RU') + '</b> сом</span>' +
+            '<button type="button" onclick="v51RecalcSkuPrices(true)" style="border:1px solid #CBD5E1;background:#fff;border-radius:6px;padding:2px 6px;font-size:11px;cursor:pointer;white-space:nowrap">↻ Пересчитать</button>';
+        }
+      } else {
+        if (force) { minEl.value = ''; saleEl.value = ''; minEl.dataset.manual = ''; saleEl.dataset.manual = ''; }
+        if (hintEl) { hintEl.style.display = 'none'; hintEl.innerHTML = ''; }
+      }
+    };
+    window._v51MergeUniq = function(){
+      const seen = Object.create(null);
+      const out = [];
+      for (let a = 0; a < arguments.length; a++) {
+        const arr = arguments[a];
+        if (!Array.isArray(arr)) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const s = String(arr[i] || '').trim();
+          if (!s || s === '-') continue;
+          const k = s.toLowerCase();
+          if (!seen[k]) { seen[k] = 1; out.push(s); }
+        }
+      }
+      return out.sort((x, y) => x.localeCompare(y, 'ru'));
+    };
     window.openV51NewSkuModal = function(prefillName, onCreatedCb){
       window._V52_SKU_CREATED_CB = (typeof onCreatedCb === 'function') ? onCreatedCb : null;
       const pre = escapeClientHtml(String(prefillName || '').trim());
+      const lblS = 'display:block;font-size:11px;font-weight:700;color:#475569;margin-bottom:3px';
+      const inpS = 'width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px';
       const html =
-        '<input id="sku-name" value="'+pre+'" placeholder="* Наименование товара" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
-          '<input id="sku-art" placeholder="Артикул" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<input id="sku-brand" placeholder="Марка / Бренд" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<input id="sku-buy" type="number" placeholder="Закупочная (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<input id="sku-min" type="number" placeholder="Мин. цена (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<input id="sku-sale" type="number" placeholder="Цена продажи (сом)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
-          '<input id="sku-minstk" type="number" value="2" placeholder="Мин. остаток" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px">' +
+        '<div style="margin-bottom:6px"><label for="sku-name" style="'+lblS+'">Наименование товара *</label>' +
+          '<input id="sku-name" value="'+pre+'" placeholder="Например: Перфоратор Bosch 2-26" style="'+inpS+'"></div>' +
+        '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px">' +
+          '<div style="min-width:0"><label for="sku-art" style="'+lblS+'">Артикул</label>' +
+            '<input id="sku-art" placeholder="Код / модель" style="'+inpS+'"></div>' +
+          '<div style="min-width:0"><label for="sku-brand" style="'+lblS+'">Марка / Бренд ▾</label>' +
+            '<div class="search-wrap"><input id="sku-brand" autocomplete="off" placeholder="Выберите или введите" style="'+inpS+'"><div id="sku-brand-dd" class="search-dropdown"></div></div></div>' +
+          '<div style="min-width:0"><label for="sku-buy" style="'+lblS+'">Закупочная (сом)</label>' +
+            '<input id="sku-buy" type="number" inputmode="decimal" placeholder="0" oninput="v51RecalcSkuPrices(false)" style="'+inpS+'"></div>' +
+          '<div style="min-width:0"><label for="sku-min" style="'+lblS+'">Мин. цена (+25%, сом)</label>' +
+            '<input id="sku-min" type="number" inputmode="decimal" placeholder="Авто из закупа" oninput="this.dataset.manual=this.value?\'1\':\'\'" style="'+inpS+'"></div>' +
+          '<div style="min-width:0"><label for="sku-sale" style="'+lblS+'">Цена продажи (+45%, сом)</label>' +
+            '<input id="sku-sale" type="number" inputmode="decimal" placeholder="Авто из закупа" oninput="this.dataset.manual=this.value?\'1\':\'\'" style="'+inpS+'"></div>' +
+          '<div style="min-width:0"><label for="sku-minstk" style="'+lblS+'">Мин. остаток (к закупу, шт)</label>' +
+            '<input id="sku-minstk" type="number" inputmode="numeric" value="2" placeholder="2" style="'+inpS+'"></div>' +
         '</div>' +
-        '<input id="sku-sup" placeholder="Поставщик" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
-        '<input id="sku-cat" placeholder="Категория" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
-        '<input id="sku-ean" placeholder="Штрихкод EAN-13 (пусто = автогенерация)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
+        '<div id="sku-price-hint" style="display:none;align-items:center;justify-content:space-between;gap:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:6px 8px;font-size:11px;margin-bottom:6px"></div>' +
+        '<div style="margin-bottom:6px"><label for="sku-sup" style="'+lblS+'">Поставщик ▾</label>' +
+          '<div class="search-wrap"><input id="sku-sup" autocomplete="off" placeholder="Выберите из списка или введите нового" style="'+inpS+'"><div id="sku-sup-dd" class="search-dropdown"></div></div></div>' +
+        '<div style="margin-bottom:6px"><label for="sku-cat" style="'+lblS+'">Категория ▾</label>' +
+          '<div class="search-wrap"><input id="sku-cat" autocomplete="off" placeholder="Выберите из списка или введите новую" style="'+inpS+'"><div id="sku-cat-dd" class="search-dropdown"></div></div></div>' +
+        '<div style="margin-bottom:8px"><label for="sku-ean" style="'+lblS+'">Штрихкод EAN-13</label>' +
+          '<input id="sku-ean" placeholder="Оставьте пустым — сгенерируется автоматически" style="'+inpS+'"></div>' +
         '<button type="button" class="btn btn-primary" style="width:100%" onclick="v51SaveNewSku(this)">✅ Создать товар (Каталог + Остатки + Справочник)</button>';
       openV51Modal('v51-sku-modal','➕ Новый товар (1-в-1 МойСклад)', html);
+
+      const getBrands = () => {
+        const fc = window._V51_SKU_FACETS || {};
+        const fromStock = (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items)) ? STOCK_STATE.items.map(x => x.firm) : [];
+        return window._v51MergeUniq(APP.dicts && APP.dicts.brands, fc.brands, fromStock);
+      };
+      const getSuppliers = () => {
+        const fc = window._V51_SKU_FACETS || {};
+        const fromStock = (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items)) ? STOCK_STATE.items.map(x => x.supplier) : [];
+        return window._v51MergeUniq(fc.suppliers, APP.dicts && APP.dicts.counterparties, fromStock);
+      };
+      const getCategories = () => {
+        const fc = window._V51_SKU_FACETS || {};
+        const fromStock = (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items)) ? STOCK_STATE.items.map(x => x.category) : [];
+        return window._v51MergeUniq(fc.categories, fromStock);
+      };
+      if (typeof bindSearchSelect === 'function') {
+        bindSearchSelect(document.getElementById('sku-brand'), document.getElementById('sku-brand-dd'), getBrands);
+        bindSearchSelect(document.getElementById('sku-sup'), document.getElementById('sku-sup-dd'), getSuppliers);
+        bindSearchSelect(document.getElementById('sku-cat'), document.getElementById('sku-cat-dd'), getCategories);
+      }
+      if (!window._V51_SKU_FACETS && APP && APP.uid) {
+        runGas('getStockOverviewV53', APP.uid).then(res => {
+          if (res && res.ok && res.facets) window._V51_SKU_FACETS = res.facets;
+        }).catch(() => {});
+      }
     };
     window.v51SaveNewSku = async function(btn){
       btn.disabled=true; btn.textContent='⏳ Создаём...';
@@ -12104,6 +12209,299 @@
       showToast((res && res.message) || 'Готово', res && res.ok ? 'ok' : 'err');
       if (res && res.ok) v55RefreshLogistCodCard();
     }
+
+    // === v5.9.0: Внутренний чат в карточках и уведомления 🔔 (Mini App) ===
+    const MINI_CHAT_STATE = {
+      notifTimer: null,
+      docTimer: null,
+      activeDoc: null,
+      notifs: [],
+      unreadCount: 0,
+      colleaguesCache: null
+    };
+
+    function initMiniChatNotifications() {
+      if (MINI_CHAT_STATE.notifTimer) clearInterval(MINI_CHAT_STATE.notifTimer);
+      pollMiniChatNotifications();
+      MINI_CHAT_STATE.notifTimer = setInterval(function() {
+        if (document.visibilityState === 'visible' && APP && APP.uid) {
+          pollMiniChatNotifications();
+        }
+      }, 28000);
+    }
+
+    async function pollMiniChatNotifications() {
+      try {
+        const r = await runGas('getChatNotificationsV59', APP.uid);
+        if (!r || !r.ok) return;
+        MINI_CHAT_STATE.notifs = Array.isArray(r.items) ? r.items : [];
+        MINI_CHAT_STATE.unreadCount = Number(r.unreadCount || 0);
+        const badge = document.getElementById('mini-notif-badge');
+        if (badge) {
+          if (MINI_CHAT_STATE.unreadCount > 0) {
+            badge.textContent = MINI_CHAT_STATE.unreadCount > 99 ? '99+' : String(MINI_CHAT_STATE.unreadCount);
+            badge.classList.remove('hidden');
+          } else {
+            badge.textContent = '';
+            badge.classList.add('hidden');
+          }
+        }
+      } catch (e) {}
+    }
+
+    window.openMiniNotifsModal = function() {
+      const items = MINI_CHAT_STATE.notifs || [];
+      const unread = MINI_CHAT_STATE.unreadCount || 0;
+      const body =
+        (unread > 0 ? '<div style="margin-bottom:8px;text-align:right"><button type="button" class="v51-cbtn" onclick="markAllMiniNotifsRead()">✓ Прочитать все</button></div>' : '') +
+        (items.length === 0
+          ? '<div style="text-align:center;color:#64748B;padding:20px;font-size:12.5px">Новых упоминаний и сообщений пока нет</div>'
+          : items.map(function(it) {
+              return '<div onclick="openMiniNotifTarget(\'' + escapeClientHtml(it.notifId) + '\',\'' + escapeClientHtml(it.refType) + '\',\'' + escapeClientHtml(it.refId) + '\',\'' + escapeClientHtml(it.title) + '\')" style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:6px;cursor:pointer;background:' + (it.isRead ? '#fff' : '#EFF6FF') + '">' +
+                '<div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px">' +
+                  '<b>' + (it.refType === 'purchase' ? '🛒 ' : '📦 ') + escapeClientHtml(it.title || it.refId) + '</b>' +
+                  '<span style="color:#64748B;font-size:10px">' + escapeClientHtml((it.createdAt || '').slice(0, 16)) + '</span>' +
+                '</div>' +
+                '<div style="font-size:12px;color:#334155;margin-top:2px"><b>' + escapeClientHtml(it.authorName) + ':</b> ' + escapeClientHtml(it.preview) + '</div>' +
+              '</div>';
+            }).join(''));
+      openV51Modal('v59-notif-modal', '🔔 Уведомления' + (unread > 0 ? (' (' + unread + ')') : ''), body);
+      pollMiniChatNotifications();
+    };
+
+    window.markAllMiniNotifsRead = async function() {
+      MINI_CHAT_STATE.unreadCount = 0;
+      MINI_CHAT_STATE.notifs.forEach(function(x) { x.isRead = true; });
+      const b = document.getElementById('mini-notif-badge');
+      if (b) { b.textContent = ''; b.classList.add('hidden'); }
+      const m = document.getElementById('v59-notif-modal');
+      if (m) m.remove();
+      try { await runGas('markChatNotificationReadV59', APP.uid, { markAll: true }); } catch (e) {}
+    };
+
+    window.openMiniNotifTarget = function(notifId, refType, refId, title) {
+      const m = document.getElementById('v59-notif-modal');
+      if (m) m.remove();
+      runGas('markChatNotificationReadV59', APP.uid, { notifId: notifId }).then(pollMiniChatNotifications).catch(function() {});
+      if (refType === 'purchase') {
+        openMiniPurchaseChatModal(refId, title || ('Заявка ' + refId));
+      } else if (typeof openOrderCardById === 'function') {
+        window._pendingMiniOrderTab = 'chat';
+        openOrderCardById(refId);
+      } else if (typeof runOrderSearch === 'function') {
+        window._pendingMiniOrderTab = 'chat';
+        const inp = document.getElementById('ord-search-inp');
+        if (inp) inp.value = refId;
+        runOrderSearch(refId);
+      }
+    };
+
+    function formatMiniChatTextHtml(text) {
+      return escapeClientHtml(text || '')
+        .replace(/(@[А-Яа-яЁёA-Za-z0-9_]+(?:\s+[А-Яа-яЁёA-Za-z0-9_]+)?)/g, '<span style="background:#DBEAFE;color:#1D4ED8;padding:0 3px;border-radius:4px;font-weight:700">$1</span>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function stopMiniDocChatPolling() {
+      if (MINI_CHAT_STATE.docTimer) { clearInterval(MINI_CHAT_STATE.docTimer); MINI_CHAT_STATE.docTimer = null; }
+      MINI_CHAT_STATE.activeDoc = null;
+    }
+
+    async function mountMiniDocChat(containerId, refType, refId, title) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      stopMiniDocChatPolling();
+      const ctx = {
+        containerId: containerId,
+        refType: refType || 'order',
+        refId: String(refId || '').trim(),
+        title: title || (refType === 'purchase' ? ('Заявка ' + refId) : ('Заказ ' + refId)),
+        messages: [],
+        colleagues: MINI_CHAT_STATE.colleaguesCache || [],
+        pendingPhoto: null,
+        selectedMentions: []
+      };
+      MINI_CHAT_STATE.activeDoc = ctx;
+
+      box.innerHTML =
+        '<div style="display:flex;flex-direction:column;gap:6px">' +
+          '<div id="mc-feed" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;min-height:180px;max-height:42vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px">' +
+            '<div style="text-align:center;color:#64748B;font-size:12px;padding:18px">⏳ Загружаю обсуждение...</div>' +
+          '</div>' +
+          '<div id="mc-mention-menu" class="hidden" style="background:#fff;border:1px solid #93C5FD;border-radius:8px;max-height:130px;overflow-y:auto;padding:3px"></div>' +
+          '<div id="mc-photo-preview" class="hidden" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;font-size:11px;display:flex;align-items:center;justify-content:space-between"></div>' +
+          '<textarea id="mc-input" rows="2" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px" placeholder="Напишите сообщение… @Имя — упомянуть коллегу" oninput="onMiniChatInputChange(this)"></textarea>' +
+          '<div style="display:flex;gap:6px;align-items:center;justify-content:space-between">' +
+            '<div style="display:flex;gap:5px">' +
+              '<button type="button" class="v51-cbtn" onclick="toggleMiniMentionMenuForce()">@ Коллега</button>' +
+              '<label class="v51-cbtn" style="cursor:pointer;margin:0">📎 Фото<input type="file" accept="image/*" style="display:none" onchange="onMiniChatPhotoPick(this)"></label>' +
+            '</div>' +
+            '<button type="button" id="mc-send-btn" class="btn btn-primary" style="padding:6px 14px;min-height:32px;font-size:12px" onclick="sendMiniDocChatMsg()">Отправить</button>' +
+          '</div>' +
+        '</div>';
+
+      await refreshMiniDocChat(true);
+      MINI_CHAT_STATE.docTimer = setInterval(function() {
+        if (document.visibilityState === 'visible' && document.getElementById('mc-feed') && MINI_CHAT_STATE.activeDoc === ctx) {
+          refreshMiniDocChat(false);
+        } else if (!document.getElementById('mc-feed')) {
+          stopMiniDocChatPolling();
+        }
+      }, 10000);
+    }
+
+    async function refreshMiniDocChat(scrollToBottom) {
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      if (!ctx) return;
+      try {
+        const r = await runGas('getDocChatV59', APP.uid, { refType: ctx.refType, refId: ctx.refId, markRead: true });
+        if (!r || !r.ok || MINI_CHAT_STATE.activeDoc !== ctx) return;
+        ctx.messages = Array.isArray(r.messages) ? r.messages : [];
+        if (Array.isArray(r.colleagues) && r.colleagues.length) {
+          ctx.colleagues = r.colleagues;
+          MINI_CHAT_STATE.colleaguesCache = r.colleagues;
+        }
+        renderMiniDocChatFeed(scrollToBottom);
+        const cntEl = document.getElementById('m-oc-chat-cnt');
+        if (cntEl && ctx.refType === 'order') cntEl.textContent = ctx.messages.length ? (' (' + ctx.messages.length + ')') : '';
+        pollMiniChatNotifications();
+      } catch (e) {}
+    }
+
+    function renderMiniDocChatFeed(scrollToBottom) {
+      const feed = document.getElementById('mc-feed');
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      if (!feed || !ctx) return;
+      const msgs = ctx.messages || [];
+      if (!msgs.length) {
+        feed.innerHTML = '<div style="text-align:center;color:#64748B;font-size:12px;padding:18px">Пока сообщений нет. Упомяните коллегу через <b>@Имя</b> — ему придёт пуш в Telegram.</div>';
+        return;
+      }
+      feed.innerHTML = msgs.map(function(m) {
+        const mine = !!m.isMine;
+        return '<div style="display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start') + '">' +
+          '<div style="max-width:88%;background:' + (mine ? '#DBEAFE' : '#fff') + ';border:1px solid ' + (mine ? '#93C5FD' : '#E2E8F0') + ';border-radius:9px;padding:6px 8px">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#475569;margin-bottom:2px">' +
+              '<b>' + escapeClientHtml(m.authorName) + '</b>' +
+              '<span>' + escapeClientHtml((m.createdAt || '').slice(0, 16)) + '</span>' +
+            '</div>' +
+            (m.text ? '<div style="font-size:12px;color:#0F172A;line-height:1.35;word-break:break-word">' + formatMiniChatTextHtml(m.text) + '</div>' : '') +
+            (m.attachmentUrl ? '<div style="margin-top:4px"><a href="' + escapeClientHtml(m.attachmentUrl) + '" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#1D4ED8">📎 ' + escapeClientHtml(m.attachmentName || 'Вложение') + '</a></div>' : '') +
+          '</div></div>';
+      }).join('');
+      if (scrollToBottom) feed.scrollTop = feed.scrollHeight;
+    }
+
+    window.onMiniChatInputChange = function(el) {
+      const val = el.value || '';
+      const pos = el.selectionStart || val.length;
+      const m = val.slice(0, pos).match(/@([А-Яа-яЁёA-Za-z0-9_]*)$/);
+      if (m) showMiniMentionMenu(m[1] || '');
+      else {
+        const menu = document.getElementById('mc-mention-menu');
+        if (menu) menu.classList.add('hidden');
+      }
+    };
+
+    window.toggleMiniMentionMenuForce = function() {
+      const menu = document.getElementById('mc-mention-menu');
+      if (!menu) return;
+      if (!menu.classList.contains('hidden')) { menu.classList.add('hidden'); return; }
+      showMiniMentionMenu('');
+    };
+
+    function showMiniMentionMenu(query) {
+      const menu = document.getElementById('mc-mention-menu');
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      if (!menu || !ctx) return;
+      const q = String(query || '').trim().toLowerCase();
+      const list = (ctx.colleagues || []).filter(function(c) { return !q || c.fio.toLowerCase().indexOf(q) >= 0; }).slice(0, 10);
+      if (!list.length) { menu.classList.add('hidden'); return; }
+      menu.innerHTML = list.map(function(c) {
+        return '<div onclick="pickMiniMention(\'' + escapeClientHtml(c.uid) + '\',\'' + escapeClientHtml(c.fio) + '\')" style="padding:5px 7px;border-bottom:1px solid #F1F5F9;font-size:12px;display:flex;justify-content:space-between;cursor:pointer"><b>@' + escapeClientHtml(c.fio) + '</b><span style="font-size:10px;color:#64748B">' + escapeClientHtml(c.role || '') + '</span></div>';
+      }).join('');
+      menu.classList.remove('hidden');
+    }
+
+    window.pickMiniMention = function(uid, fio) {
+      const inp = document.getElementById('mc-input');
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      if (!inp || !ctx) return;
+      const val = inp.value || '';
+      const pos = inp.selectionStart || val.length;
+      const before = val.slice(0, pos), after = val.slice(pos);
+      const tag = '@' + fio + ' ';
+      const replaced = before.match(/@[А-Яа-яЁёA-Za-z0-9_]*$/)
+        ? before.replace(/@[А-Яа-яЁёA-Za-z0-9_]*$/, tag)
+        : (before + (before && !/\s$/.test(before) ? ' ' : '') + tag);
+      inp.value = replaced + after;
+      if (uid && !ctx.selectedMentions.some(function(x) { return x.uid === uid; })) {
+        ctx.selectedMentions.push({ uid: uid, fio: fio });
+      }
+      const menu = document.getElementById('mc-mention-menu');
+      if (menu) menu.classList.add('hidden');
+    };
+
+    window.onMiniChatPhotoPick = function(fileInput) {
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      if (!ctx || !fileInput || !fileInput.files || !fileInput.files[0]) return;
+      const f = fileInput.files[0];
+      if (f.size > 3600000) { alert('Максимум 3.5 МБ'); fileInput.value = ''; return; }
+      const rd = new FileReader();
+      rd.onload = function() {
+        ctx.pendingPhoto = { base64: rd.result, name: f.name };
+        const pv = document.getElementById('mc-photo-preview');
+        if (pv) {
+          pv.innerHTML = '<span>📎 ' + escapeClientHtml(f.name) + '</span><button type="button" class="v51-cbtn" onclick="clearMiniChatPhoto()">✕</button>';
+          pv.classList.remove('hidden');
+        }
+      };
+      rd.readAsDataURL(f);
+    };
+
+    window.clearMiniChatPhoto = function() {
+      if (MINI_CHAT_STATE.activeDoc) MINI_CHAT_STATE.activeDoc.pendingPhoto = null;
+      const pv = document.getElementById('mc-photo-preview');
+      if (pv) { pv.innerHTML = ''; pv.classList.add('hidden'); }
+    };
+
+    window.sendMiniDocChatMsg = async function() {
+      const ctx = MINI_CHAT_STATE.activeDoc;
+      const inp = document.getElementById('mc-input');
+      const btn = document.getElementById('mc-send-btn');
+      if (!ctx || !inp) return;
+      const text = (inp.value || '').trim();
+      const photo = ctx.pendingPhoto;
+      if (!text && !photo) return;
+      if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+      try {
+        const r = await runGas('sendDocChatMessageV59', APP.uid, {
+          refType: ctx.refType,
+          refId: ctx.refId,
+          title: ctx.title,
+          text: text,
+          mentions: ctx.selectedMentions,
+          photoBase64: photo ? photo.base64 : '',
+          photoName: photo ? photo.name : ''
+        });
+        if (!r || !r.ok) { alert((r && r.message) || 'Ошибка отправки'); return; }
+        inp.value = '';
+        ctx.selectedMentions = [];
+        clearMiniChatPhoto();
+        if (r.messageObj) {
+          ctx.messages.push(r.messageObj);
+          renderMiniDocChatFeed(true);
+        }
+        const cntEl = document.getElementById('m-oc-chat-cnt');
+        if (cntEl && ctx.refType === 'order') cntEl.textContent = ' (' + (r.totalCount || ctx.messages.length) + ')';
+      } catch (e) { alert('Ошибка: ' + e.message); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } }
+    };
+
+    window.openMiniPurchaseChatModal = function(reqIdVal, title) {
+      openV51Modal('v59-prc-chat-modal', '💬 Заявка ' + reqIdVal, '<div id="m-prc-chat-box"></div>');
+      mountMiniDocChat('m-prc-chat-box', 'purchase', reqIdVal, 'Заявка ' + reqIdVal + (title ? (' — ' + title) : ''));
+    };
   </script>
 </body>
 </html>
