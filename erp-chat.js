@@ -158,6 +158,14 @@ async function openErpNotifTarget(notifId, refType, refId, title) {
   }
   if (refType === 'purchase') {
     openPurchaseChatDrawerErp(refId, title || ('Заявка ' + refId));
+  } else if (refType === 'cash') {
+    const rowNum = Number(String(refId).replace(/\D+/g, '')) || 0;
+    if (rowNum && typeof openCashDocCardErp === 'function') {
+      openCashDocCardErp(rowNum).then(() => { setTimeout(() => { if (typeof switchUnifiedDocTabErp === 'function') switchUnifiedDocTabErp('cd', 'chat'); }, 150); });
+    }
+  } else if (refType === 'stock') {
+    openDrawer(`<h2 style="font-size:15.5px;margin-bottom:10px">💬 Обсуждение ${esc(title || refId)}</h2><div id="stock-notif-chat-box"></div>`);
+    mountErpDocChat('stock-notif-chat-box', 'stock', refId, title || ('Склад ' + refId));
   } else if (typeof openOrderDrawer === 'function') {
     window._pendingOrderCardTab = 'chat';
     openOrderDrawer(refId);
