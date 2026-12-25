@@ -708,6 +708,7 @@ async function renderSuppliers(main, forceReload=false) {
     const r = await rpc('getErpRegistryData', STATE.uid, 'suppliers', {});
     if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`; return; }
     window._suppliersCache = r.rows || [];
+    window._otherCreditorsCache = r.otherCreditors || [];
   }
   window._lastAlasaRows = window._suppliersCache.map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
   main.innerHTML = `<div class="toolbar"><h2>📒 Аласа бересе (Кредиторка)</h2>
@@ -724,10 +725,20 @@ function applySuppliersFilterLocal() {
   if (!wrap) return;
   const q = String(STATE.suppliersSearch || '').trim().toLowerCase();
   const rows = (window._suppliersCache || []).filter(x => !q || String(x.supplier || '').toLowerCase().indexOf(q) !== -1);
+  const krdRows = (window._otherCreditorsCache || []).filter(x => !q || (String(x.name || '') + ' ' + String(x.category || '') + ' ' + String(x.dueDate || '')).toLowerCase().indexOf(q) !== -1);
   const totalDebt = rows.reduce((s, x) => s + (Number(x.debtKgs) || 0), 0);
+  const totalKrd = krdRows.reduce((s, x) => s + (Number(x.remaining) || 0), 0);
   const supBadge = document.getElementById('sup-sum-badge');
-  if (supBadge) supBadge.innerHTML = `Показано: <b>${rows.length}</b> • Итого долг: <b style="color:${totalDebt>0?'var(--red)':'var(--green)'}">${fmt(Math.round(totalDebt))} сом</b>`;
-  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+  if (supBadge) supBadge.innerHTML = `Поставщики: <b>${rows.length}</b> (<b style="color:${totalDebt>0?'var(--red)':'var(--green)'}">${fmt(Math.round(totalDebt))} сом</b>) • Прочая КРД: <b>${krdRows.length}</b> (<b style="color:var(--red)">${fmt(Math.round(totalKrd))} сом</b>)`;
+  const krdHtml = krdRows.length ? `<h3 style="margin:0 0 6px;font-size:13.5px">💳 Прочая кредиторка — Инвесторы, Налоги, Возвраты Зеро (КРД)</h3>
+    <div class="table-wrap" style="margin-bottom:14px"><table><thead><tr><th>Код / Контрагент</th><th>Категория</th><th>Сумма (сом)</th><th>Оплачено</th><th>Остаток</th><th>Срок / График</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
+    ${krdRows.map(x => {
+      const nEsc = esc(x.name).replace(/'/g, "\\'");
+      const art = /зеро|возврат/i.test(x.category + ' ' + x.name) ? 'Возврат покупателю' : (/налог/i.test(x.name) ? 'Налоги' : (/инвест/i.test(x.category + ' ' + x.name) ? 'Проценты инвестору' : 'Прочие расходы'));
+      return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.category)}</td><td>${fmt(x.sum)}</td><td style="color:var(--green)">${fmt(x.paid)}</td><td style="font-weight:800;color:${x.remaining>0?'var(--red)':'var(--green)'}">${fmt(x.remaining)}</td><td style="font-size:11.5px">${esc(x.dueDate)}</td><td>${esc(x.status)}</td>
+      <td>${x.remaining > 0 ? `<button class="cbtn" style="color:#DC2626" onclick="openCashInputDrawer('Расход',{article:'${art}',counterparty:'${nEsc}',amount:${Math.round(x.remaining * 100) / 100}})">💸 Оплатить</button>` : '✅'}</td></tr>`;
+    }).join('')}</tbody></table></div><h3 style="margin:0 0 6px;font-size:13.5px">🏭 Поставщики (Аласа бересе)</h3>` : '';
+  wrap.innerHTML = krdHtml + `<div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${rows.map(x=>{
       const sEsc = esc(x.supplier).replace(/'/g,"\\'");
       return `<tr><td><b>${esc(x.supplier)}</b></td><td>${x.initUsd}</td><td>${fmt(x.initKgs)}</td><td>${x.inUsd}</td><td>${fmt(x.inKgs)}</td><td>${fmt(x.accrued)}</td><td>${fmt(x.paid)}</td><td style="font-weight:800;color:${x.debtKgs>0?'var(--red)':'var(--green)'}">${fmt(x.debtKgs)}</td><td>${esc(x.status)}</td>
