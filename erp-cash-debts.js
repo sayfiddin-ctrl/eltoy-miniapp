@@ -228,6 +228,7 @@ function applyCashMutationLocal(payload, r) {
 }
 
 async function respondDepositUi(id, act) {
+  if (act === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + id + '?')) return;
   const r = await rpc('respondDepositConfirmRequest', STATE.uid, id, act);
   alert(r.message || 'Готово');
   if (r.ok) refreshCurrentPage();
