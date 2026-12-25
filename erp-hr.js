@@ -29,7 +29,7 @@ async function renderTabel(main) {
       ${r.canManageAll ? `<select class="inp" onchange="STATE.tabelRegion=this.value;refreshCurrentPage()"><option value="ALL"${r.activeRegion==='ALL'?' selected':''}>Все регионы</option><option value="BISHKEK"${r.activeRegion==='BISHKEK'?' selected':''}>Бишкек</option><option value="OSH"${r.activeRegion==='OSH'?' selected':''}>Ош</option></select>` : ''}
       <button class="btn btn-green" onclick="quickSelfCheckinUi()">☀️ Я на работе</button>
       ${r.canManageRegion ? `<button class="btn btn-primary" onclick="openTabelEntryDrawer()">➕ Отметка</button><button class="btn" onclick="rpc('exportMonthlyTabelSheet',STATE.uid,'${esc(r.month)}','${esc(r.activeRegion)}').then(x=>alert(x.url?('✅ Таблица создана: '+x.url):(x.message||'Готово')))">📊 В Google Sheets</button>` : ''}
-      ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button>` : ''}
+      ${isAdm ? `<button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button><span class="btn-badge-wrap"><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button><span class="btn-corner-badge hire-invite-badge${((STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0)>0?'':' hidden'}">${(STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0}</span></span>` : ''}
     </div>
     <div style="font-size:10.5px;color:var(--muted);margin-bottom:4px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
     <div class="table-wrap" data-fixed-height="1" style="max-height:46vh;margin-bottom:7px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:148px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
@@ -154,7 +154,7 @@ async function loadHireInvitesListUi() {
 async function respondHireInviteUi(code, action) {
   const r = await rpc('respondHireInviteV57', STATE.uid, code, action);
   alert((r && r.message) || 'Готово');
-  if (r && r.ok) { loadHireInvitesListUi(); refreshCurrentPage(); }
+  if (r && r.ok) { loadHireInvitesListUi(); if (typeof refreshErpNotifications === 'function') refreshErpNotifications(); refreshCurrentPage(); }
 }
 
 // 2. ЗАРАБОТНАЯ ПЛАТА (ВЕДОМОСТЬ + МИНИ-ОТЧЁТ + «ВСЕ МОИ ПРОДАЖИ ЗА МЕСЯЦ»)
@@ -271,7 +271,7 @@ async function renderAudit(main) {
     ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
     ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Проверка входа по коду</button>
     <button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>
-    <button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button>
+    <span class="btn-badge-wrap"><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button><span class="btn-corner-badge hire-invite-badge${((STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0)>0?'':' hidden'}">${(STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0}</span></span>
     <button class="btn" onclick="rpc('broadcastPhoneRequest',STATE.uid,{onlyMissing:true}).then(x=>alert('Отправлено: '+x.sent+'/'+x.total))">📱 Запросить телефоны в TG</button>
     <button class="btn" onclick="rpc('sendTabel10amSummary',STATE.uid,{dryRun:true}).then(x=>alert('Получателей: '+(x.recipients||[]).length))">⏰ Тест сводки 10:00</button>` : '<span class="badge" style="background:#FEF9C3">Режим просмотра</span>'}
   </div>
