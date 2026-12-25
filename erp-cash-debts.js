@@ -4,6 +4,7 @@
  */
 
 async function renderCash(main, append=false) {
+  main = resolveSecPane(main, 'cash');
   if (append) { await loadCashJournalOnly(true); return; }
   const cf = STATE.cashFilter;
   const [bals, pDebts, missZ, pendDep] = await Promise.all([
@@ -27,22 +28,8 @@ async function renderCash(main, append=false) {
   const initWallets = (window._cashWalletsCache && window._cashWalletsCache.length) ? window._cashWalletsCache : wList.map(w => w.wallet);
   const missDays = (missZ.missingDays || []);
   const firstMiss = missDays[0] || {};
-
-  main.innerHTML = `
-    <div class="toolbar">
-      <h2>💰 Касса и банки (ДДС)</h2>
-      <button class="btn btn-green" onclick="openCashInputDrawer('Приход')">➕ Приход</button>
-      <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
-      <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
-      <button class="btn" onclick="openSubreportDrawer()">💼 Подотчёт</button>
-      ${(missZ && missZ.isZReporter) || (STATE.perms && STATE.perms.isSuperAdmin) ? `<button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>` : ''}
-      <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
-      <button class="btn" onclick="renderCash(document.getElementById('main-content'),false)">↻</button>
-      <span class="stat-pill" style="margin-left:auto"><span class="lbl">Итого:</span><span class="val" style="color:${totalBal<0?'var(--red)':'var(--green)'}">${fmt(totalBal)} с</span></span>
-      ${zeroCount ? `<button type="button" class="chip${hideZero ? ' active' : ''}" id="cash-hide-zero-btn" onclick="toggleCashHideZero()">👁 Скрыть 0 (${zeroCount})</button>` : ''}
-      <button type="button" class="chip" id="cash-toggle-w-btn" onclick="toggleCashWalletsCollapse()">${collapseW ? '▾ Кошельки' : '▴ Кошельки'}</button>
-    </div>
-    ${depList.length ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#F59E0B">
+  const alertsHtml =
+    (depList.length ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#F59E0B">
       <div style="font-weight:700;margin-bottom:2px">💳 Заявки на подтверждение задатка / оплаты (ПД-*): ${depList.length}</div>
       <div style="${depList.length > 3 ? 'max-height:110px;overflow-y:auto;' : ''}">${depList.map(d => {
         const recUrl = d.receiptUrl || d.photoUrl || '';
@@ -58,14 +45,13 @@ async function renderCash(main, append=false) {
           </div>
         </div>`;
       }).join('')}</div>
-    </div>` : ''}
-    <div id="cash-wallets-grid" class="wallet-strip${collapseW ? ' hidden' : ''}">${wHtml}</div>
-    ${(pDebts.debts||[]).length?`<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Личные счета сотр. (срок — тот же день):</b>
+    </div>` : '') +
+    ((pDebts.debts||[]).length?`<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>👤 Личные счета сотр. (срок — тот же день):</b>
       ${pDebts.debts.map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:11.5px;border-top:1px solid #FECACA">
         <span>• ${esc(d.fio)}: <b>${fmt(d.balance)} с</b> (${esc((d.orders||[]).join(', '))}) ${d.overdue?'⚠️ ПРОСРОЧЕН':''}</span>
         <button class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="settlePersonalDebtUi('${esc(d.fio).replace(/'/g,"\\'")}',${Math.round(d.balance)})">✅ Погасить</button>
-      </div>`).join('')}</div>`:''}
-    ${missDays.length ? `<details class="alert-bar" style="background:#FEF9C3;border-color:#FCD34D">
+      </div>`).join('')}</div>`:'') +
+    (missDays.length ? `<details class="alert-bar" style="background:#FEF9C3;border-color:#FCD34D">
       <summary>
         <span>⚠️ <b>${(missZ && missZ.isController) ? 'Не сданы Z-отчёты кассиров (Нуржигит / Улукбек / Иман)' : 'Пропущенные Z-отчёты'}:</b> ${missDays.length} дн. (последний: ${esc(firstMiss.dateIso || '')} — ${(firstMiss.wallets||[]).length} кош.) <span style="font-weight:400;color:#854D0E;margin-left:4px">▸ подробнее</span></span>
         ${(missZ && missZ.isZReporter) ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="event.preventDefault();event.stopPropagation();openZReportDrawer('${esc(firstMiss.dateIso||'')}')">Закрыть Z-отчёт</button>` : ''}
@@ -77,7 +63,33 @@ async function renderCash(main, append=false) {
         }
         return `<div>• <b>${esc(d.dateIso)}</b>: ${esc((d.wallets||[]).join(', '))}</div>`;
       }).join('')}</div>
-    </details>` : ''}
+    </details>` : '');
+
+  if (document.getElementById('cash-j-wrap') && document.getElementById('cash-wallets-grid')) {
+    const totEl = document.getElementById('cash-total-bal-val');
+    if (totEl) { totEl.textContent = fmt(totalBal) + ' с'; totEl.style.color = totalBal < 0 ? 'var(--red)' : 'var(--green)'; }
+    patchHtmlIfChanged(document.getElementById('cash-alerts-wrap'), alertsHtml);
+    patchHtmlIfChanged(document.getElementById('cash-wallets-grid'), wHtml);
+    await loadCashJournalOnly(false);
+    return;
+  }
+
+  main.innerHTML = `
+    <div class="toolbar">
+      <h2>💰 Касса и банки (ДДС)</h2>
+      <button class="btn btn-green" onclick="openCashInputDrawer('Приход')">➕ Приход</button>
+      <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
+      <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
+      <button class="btn" onclick="openSubreportDrawer()">💼 Подотчёт</button>
+      ${(missZ && missZ.isZReporter) || (STATE.perms && STATE.perms.isSuperAdmin) ? `<button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>` : ''}
+      <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
+      <button class="btn" onclick="renderCash(document.getElementById('main-content'),false)">↻</button>
+      <span class="stat-pill" style="margin-left:auto"><span class="lbl">Итого:</span><span id="cash-total-bal-val" class="val" style="color:${totalBal<0?'var(--red)':'var(--green)'}">${fmt(totalBal)} с</span></span>
+      ${zeroCount ? `<button type="button" class="chip${hideZero ? ' active' : ''}" id="cash-hide-zero-btn" onclick="toggleCashHideZero()">👁 Скрыть 0 (${zeroCount})</button>` : ''}
+      <button type="button" class="chip" id="cash-toggle-w-btn" onclick="toggleCashWalletsCollapse()">${collapseW ? '▾ Кошельки' : '▴ Кошельки'}</button>
+    </div>
+    <div id="cash-alerts-wrap">${alertsHtml}</div>
+    <div id="cash-wallets-grid" class="wallet-strip${collapseW ? ' hidden' : ''}">${wHtml}</div>
     <div class="toolbar">
       <div style="display:inline-flex;gap:4px;align-items:center">
         <input id="cf-q" class="inp" value="${esc(cf.q)}" placeholder="Поиск: заказ, ФИО, сумма..." style="width:190px" onkeydown="if(event.key==='Enter')applyCashFilterErp()">
@@ -888,6 +900,7 @@ async function stornoCashErp(row) {
 
 // --- ДЕБИТОРСКАЯ ЗАДОЛЖЕННОСТЬ (2 ВКЛАДКИ + 0-МС ПОИСК) ---
 async function renderOldDebts(main, forceReload=false) {
+  main = resolveSecPane(main, 'old_debts');
   if (forceReload) invalidateErpCaches(['debts']);
   if (!document.getElementById('debts-wrap')) {
     main.innerHTML = `<div class="toolbar"><h2>📜 Долги клиентов (Дебиторка)</h2>
@@ -946,6 +959,7 @@ function applyDebtsFilterLocal() {
 
 // --- КРЕДИТОРСКАЯ ЗАДОЛЖЕННОСТЬ («АЛАСА БЕРЕСЕ» + 0-МС ПОИСК) ---
 async function renderSuppliers(main, forceReload=false) {
+  main = resolveSecPane(main, 'suppliers');
   if (forceReload || !window._suppliersCache) {
     const r = await rpc('getErpRegistryData', STATE.uid, 'suppliers', {});
     if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`; return; }
