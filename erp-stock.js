@@ -15,6 +15,7 @@ async function ensureStockOverview() {
 }
 
 async function renderStock(main, appendJournal=false) {
+  main = resolveSecPane(main, 'stock');
   let trfData = window._trfCacheV534 || { pending: [], recent: [], canReceiveCount: 0, totalInTransitQty: 0 };
   let expData = window._expSupplyCacheV58 || { showPrices: false, pending: [], recent: [], pendingPrices: [] };
   if (!appendJournal) {
@@ -42,13 +43,20 @@ async function renderStock(main, appendJournal=false) {
     <button class="btn" onclick="goSec('inventory')">📋 Ревизия</button>
   </div>`;
 
+  if (!document.getElementById('stk-tabs-bar') || !document.getElementById('stk-sub-body')) {
+    main.innerHTML = `<div id="stk-tabs-bar">${tabsHtml}</div><div id="stk-sub-body"></div>`;
+  } else {
+    patchHtmlIfChanged(document.getElementById('stk-tabs-bar'), tabsHtml);
+  }
+  const subBody = document.getElementById('stk-sub-body') || main;
+
   if (STATE.stockTab === 'expected') {
     const pp = expData.pendingPrices || [];
     const pend = expData.pending || [];
     const rec = expData.recent || [];
     const showP = Boolean(expData.showPrices);
     const usdDef = Number(STATE.usdRate || (window._stockOvCache && window._stockOvCache.usdRate) || 87.45);
-    main.innerHTML = tabsHtml +
+    patchHtmlIfChanged(subBody,
       (showP && pp.length ? `<div class="card" style="border-color:#FCA5A5;background:#FFFBFB">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
           <b style="color:#991B1B">💰 Внеплановые приходы без закупочной цены (${pp.length}) — ждут офис</b>
@@ -107,7 +115,7 @@ async function renderStock(main, appendJournal=false) {
           <td><span class="st-pill ${e.status==='Принято'?'st-paid':e.status==='Отменено'?'':'st-red'}">${esc(e.status)}</span></td>
           <td style="font-size:11px">${esc(e.receivedBy || '—')}<br>${esc(e.receivedAt || '')}</td>
         </tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--muted)">История пока пуста.</div>'}
-      </div>`;
+      </div>`);
     return;
   }
 
@@ -118,7 +126,7 @@ async function renderStock(main, appendJournal=false) {
       : s === 'RECEIVED_WITH_DIFF' ? '<span class="st-pill st-red">⚠️ С расхождением</span>'
       : s === 'CANCELLED' ? '<span class="st-pill" style="background:#E2E8F0;color:#475569">❌ Отменено</span>'
       : '<span class="st-pill st-prepay">🚚 В пути</span>';
-    main.innerHTML = tabsHtml + `
+    patchHtmlIfChanged(subBody, `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
           <b>🚚 Активные перемещения в пути (${pend.length} док., ${trfData.totalInTransitQty || 0} шт.)</b>
@@ -158,7 +166,7 @@ async function renderStock(main, appendJournal=false) {
           <td style="font-size:11px">${esc(t.senderFio)} → ${esc(t.receiverFio || '—')}<br>${esc(t.receivedAt || '')}</td>
           <td style="font-size:11px">${esc(t.receiveComment || t.comment || '')}</td>
         </tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--muted)">История пока пуста.</div>'}
-      </div>`;
+      </div>`);
     return;
   }
 
@@ -166,39 +174,49 @@ async function renderStock(main, appendJournal=false) {
     const sf = STATE.stockFilter;
     const brs = (window._stockBranchesCache && window._stockBranchesCache.length) ? window._stockBranchesCache : ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
     const ops = (window._stockOpsCache && window._stockOpsCache.length) ? window._stockOpsCache : ['Приход от поставщика', 'Выдача по заказу', 'Перемещение между точками', 'Списание / Брак', 'Возврат от клиента'];
-    main.innerHTML = tabsHtml + `
-      <div class="toolbar">
-        <div style="display:inline-flex;gap:4px;align-items:center">
-          <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
-          <button type="button" class="btn btn-primary" onclick="applyStockFilterErp()">🔍 Найти</button>
+    if (!document.getElementById('stk-j-wrap')) {
+      subBody.innerHTML = `
+        <div class="toolbar">
+          <div style="display:inline-flex;gap:4px;align-items:center">
+            <input id="sf-q" class="inp" value="${esc(sf.q)}" placeholder="Поиск: СК-, товар, поставщик..." style="width:210px" onkeydown="if(event.key==='Enter')applyStockFilterErp()">
+            <button type="button" class="btn btn-primary" onclick="applyStockFilterErp()">🔍 Найти</button>
+          </div>
+          <select id="sf-br" class="inp" onchange="applyStockFilterErp()"><option value="">Все точки</option>${brs.map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
+          <select id="sf-op" class="inp" onchange="applyStockFilterErp()"><option value="">Все операции</option>${ops.map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
+          <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}" onchange="applyStockFilterErp()">
+          <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}" onchange="applyStockFilterErp()">
+          <span id="stk-j-count" style="font-size:11.5px;color:var(--muted)">⏳ Загрузка...</span>
         </div>
-        <select id="sf-br" class="inp" onchange="applyStockFilterErp()"><option value="">Все точки</option>${brs.map(b=>`<option value="${esc(b)}"${b===sf.branch?' selected':''}>${esc(b)}</option>`).join('')}</select>
-        <select id="sf-op" class="inp" onchange="applyStockFilterErp()"><option value="">Все операции</option>${ops.map(b=>`<option value="${esc(b)}"${b===sf.opType?' selected':''}>${esc(b)}</option>`).join('')}</select>
-        <input id="sf-from" class="inp" type="date" value="${esc(sf.dateFrom)}" onchange="applyStockFilterErp()">
-        <input id="sf-to" class="inp" type="date" value="${esc(sf.dateTo)}" onchange="applyStockFilterErp()">
-        <span id="stk-j-count" style="font-size:11.5px;color:var(--muted)">⏳ Загрузка...</span>
-      </div>
-      <div id="stk-j-wrap"><div style="padding:20px;text-align:center;color:var(--muted)">⏳ Загрузка журнала документов...</div></div>`;
+        <div id="stk-j-wrap"><div style="padding:20px;text-align:center;color:var(--muted)">⏳ Загрузка журнала документов...</div></div>`;
+    }
     await loadStockJournalOnly(false);
     return;
   }
 
   const ov = await ensureStockOverview();
-  if (!ov || !ov.ok) { main.innerHTML = tabsHtml + `<div class="card">${esc((ov&&ov.message)||'Ошибка')}</div>`; return; }
+  if (!ov || !ov.ok) { subBody.innerHTML = `<div class="card">${esc((ov&&ov.message)||'Ошибка')}</div>`; return; }
   const sm = ov.summary || {};
   const br = STATE.stockBranch;
+  const statHtml = `
+    <div class="stat-pill"><span class="lbl">Каталог / с ост.:</span><span class="val">${sm.totalSkus} / ${sm.nonZeroSkus}</span></div>
+    <div class="stat-pill"><span class="lbl">Штук:</span><span class="val">${fmt(sm.qtyTotal)}</span><span class="lbl">(Маг ${sm.qtyMag} · Скл1 ${sm.qtyRear} · Ош ${sm.qtyOsh})</span></div>
+    <div class="stat-pill"><span class="lbl">Себестоимость:</span><span class="val" style="color:var(--blue)">${fmt(sm.costTotal)} с</span><span class="lbl">(USD ${ov.usdRate})</span></div>
+    <div class="stat-pill"><span class="lbl">Розница:</span><span class="val" style="color:var(--green)">${fmt(sm.retailTotal)} с</span></div>`;
 
-  main.innerHTML = tabsHtml +
+  if (document.getElementById('stk-bal-wrap') && document.getElementById('stk-stat-strip')) {
+    patchHtmlIfChanged(document.getElementById('stk-stat-strip'), statHtml);
+    const mBtn = document.getElementById('stk-chip-minus'); if (mBtn) mBtn.textContent = `📉 Минусы (${sm.minusCount})`;
+    const lBtn = document.getElementById('stk-chip-low'); if (lBtn) lBtn.textContent = `⚠️ Ниже мин. (${sm.lowStockCount})`;
+    applyStockBalancesLocal();
+    return;
+  }
+
+  subBody.innerHTML =
     (trfData.canReceiveCount > 0 ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <span>🚚 К вам в пути <b>${trfData.canReceiveCount}</b> перемещений — проверьте факт и подтвердите приёмку.</span>
       <button class="btn btn-primary" style="padding:2px 8px;font-size:11px" onclick="STATE.stockTab='transfers';refreshCurrentPage()">Открыть «В пути» →</button>
     </div>` : '') + `
-    <div class="stat-strip">
-      <div class="stat-pill"><span class="lbl">Каталог / с ост.:</span><span class="val">${sm.totalSkus} / ${sm.nonZeroSkus}</span></div>
-      <div class="stat-pill"><span class="lbl">Штук:</span><span class="val">${fmt(sm.qtyTotal)}</span><span class="lbl">(Маг ${sm.qtyMag} · Скл1 ${sm.qtyRear} · Ош ${sm.qtyOsh})</span></div>
-      <div class="stat-pill"><span class="lbl">Себестоимость:</span><span class="val" style="color:var(--blue)">${fmt(sm.costTotal)} с</span><span class="lbl">(USD ${ov.usdRate})</span></div>
-      <div class="stat-pill"><span class="lbl">Розница:</span><span class="val" style="color:var(--green)">${fmt(sm.retailTotal)} с</span></div>
-    </div>
+    <div id="stk-stat-strip" class="stat-strip">${statHtml}</div>
     <div class="toolbar">
       <button class="chip ${br==='ALL'?'active':''}" data-sbr="ALL" onclick="setStockBranchLocal('ALL')">🏢 Все точки</button>
       <button class="chip ${br==='rear'?'active':''}" data-sbr="rear" onclick="setStockBranchLocal('rear')">📦 Склад №1</button>
@@ -1228,6 +1246,7 @@ function printLabel(name) {
 
 // --- ИНВЕНТАРИЗАЦИЯ + ВСТРОЕННЫЙ ИНСТРУКТАЖ (0-МС ФИЛЬТРЫ И ВВОД БЕЗ ПЕРЕРИСОВКИ) ---
 async function renderInventory(main, forceReload=false) {
+  main = resolveSecPane(main, 'inventory');
   const inv = STATE.inv;
   if (forceReload || !inv.items.length) {
     const [r, hist] = await Promise.all([
