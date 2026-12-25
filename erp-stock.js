@@ -1122,7 +1122,7 @@ function openStockEditDrawer(row) {
 function openStockDocCardErp(row) {
   const it = (STATE.stockJournalItems || []).find(x => x.row === row);
   if (!it) return;
-  const canEdit = Boolean(STATE.perms && STATE.perms.isSuperAdmin && !it.isStop);
+  const canEdit = Boolean(STATE.perms && STATE.perms.isAdmin && !it.isStop);
   const isPurchase = /приход/i.test(it.opType || '');
   const orderMatch = String(it.supplier || it.comment || '').match(/(МС-\d+|ЗК-\d{2}-\d+|#?[БО]-\d+)/i);
   const linkedOrderId = orderMatch ? orderMatch[1] : '';
@@ -1178,7 +1178,7 @@ function openStockDocCardErp(row) {
     prefix: 'sd',
     title: `${it.opType || 'Складской документ'} ${it.id || ('стр. ' + row)}`,
     date: it.date,
-    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 СТОРНО</span> • ' : ''}<b>${esc(it.branch)}</b>${it.supplier ? (' • ' + esc(it.supplier)) : ''}`,
+    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 ОТМЕНЕНО</span> • ' : ''}<b>${esc(it.branch)}</b>${it.supplier ? (' • ' + esc(it.supplier)) : ''}`,
     metrics: [
       { label: 'Кол-во', value: `${it.qty} шт.` },
       { label: 'Цена', value: `${it.price} ${esc(it.currency || 'KGS')}` },
@@ -1230,7 +1230,7 @@ async function saveStockEditErp(row, closeAfter = true) {
   }
 }
 async function stornoStockErp(row) {
-  const reason = prompt('Укажите причину сторно документа Склада стр. ' + row + ':');
+  const reason = prompt('Укажите причину отмены документа Склада стр. ' + row + ':');
   if (!reason) return;
   const r = await rpc('adminStornoStockEntry', STATE.uid, { row, reason });
   alert(r.message || 'Готово'); if (r.ok) { window._stockOvCache = null; renderStock(document.getElementById('main-content'), false); }
