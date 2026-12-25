@@ -1113,8 +1113,13 @@ async function softAutoRefreshActiveJournal_() {
 
 (function initKanbanDragToScroll() {
   let activeBoard = null;
+  let activeCol = null;
   let startX = 0;
-  let startScroll = 0;
+  let startY = 0;
+  let startScrollLeft = 0;
+  let startScrollTop = 0;
+  let startColScrollTop = 0;
+  let startWinY = 0;
 
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
@@ -1122,21 +1127,39 @@ async function softAutoRefreshActiveJournal_() {
     if (!board) return;
     if (e.target.closest('.kb-card, button, a, input, select, textarea, label')) return;
     activeBoard = board;
+    activeCol = e.target.closest('.kb-col');
     startX = e.clientX;
-    startScroll = board.scrollLeft;
+    startY = e.clientY;
+    startScrollLeft = board.scrollLeft;
+    startScrollTop = board.scrollTop;
+    startColScrollTop = activeCol ? activeCol.scrollTop : 0;
+    startWinY = window.scrollY || 0;
     board.classList.add('panning');
     e.preventDefault();
   });
 
   window.addEventListener('mousemove', (e) => {
     if (!activeBoard) return;
-    activeBoard.scrollLeft = startScroll - (e.clientX - startX);
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    activeBoard.scrollLeft = startScrollLeft - dx;
+    const kh = document.getElementById('kb-heads-row');
+    if (kh) kh.scrollLeft = activeBoard.scrollLeft;
+
+    if (activeBoard.scrollHeight > activeBoard.clientHeight + 2) {
+      activeBoard.scrollTop = startScrollTop - dy;
+    } else if (activeCol && activeCol.scrollHeight > activeCol.clientHeight + 2) {
+      activeCol.scrollTop = startColScrollTop - dy;
+    } else {
+      window.scrollTo(window.scrollX || 0, Math.max(0, startWinY - dy));
+    }
   });
 
   const endPan = () => {
     if (!activeBoard) return;
     activeBoard.classList.remove('panning');
     activeBoard = null;
+    activeCol = null;
   };
   window.addEventListener('mouseup', endPan);
   window.addEventListener('blur', endPan);
