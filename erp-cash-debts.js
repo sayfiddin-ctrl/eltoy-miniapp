@@ -313,11 +313,12 @@ async function runCashReceiptOcrUi(fileInputId, amtInputId, walInputId, resultBo
   const c = r.comparison || {};
   const bg = c.matchLevel === 'ERROR' ? '#FEF2F2' : (c.matchLevel === 'WARN' ? '#FFFBEB' : '#ECFDF5');
   const bc = c.matchLevel === 'ERROR' ? '#FCA5A5' : (c.matchLevel === 'WARN' ? '#FCD34D' : '#6EE7B7');
-  const safeWal = esc(p.bank || '').replace(/'/g, "\\'");
+  const sugWal = (c.suggestedWallet !== undefined) ? c.suggestedWallet : (p.bank || '');
+  const safeWal = esc(sugWal || '').replace(/'/g, "\\'");
   if (box) {
     box.innerHTML = `<div style="font-size:11.5px;background:${bg};border:1px solid ${bc};border-radius:7px;padding:7px 9px;margin-bottom:8px">
       <div><b>🧾 Распознано:</b> ${p.bank ? esc(p.bank) : 'банк не определён'} • <b>${p.amount ? (fmt(p.amount) + ' сом') : 'сумма не найдена'}</b> • Статус: <b>${esc(p.status || 'UNKNOWN')}</b>${p.operationId ? ` • № ${esc(p.operationId)}` : ''}</div>
-      ${(c.warnings || []).map(w => `<div style="margin-top:3px;color:#991B1B;font-weight:700">${esc(w)}</div>`).join('')}
+      ${(c.warnings || []).map(w => `<div style="margin-top:3px;${/^ℹ/.test(w) ? 'color:#475569;font-weight:500' : 'color:#991B1B;font-weight:700'}">${esc(w)}</div>`).join('')}
       ${(p.amount || p.bank) ? `<button type="button" class="cbtn" style="margin-top:5px" onclick="applyOcrToForm('${amtInputId}','${walInputId}',${Number(p.amount)||0},'${safeWal}')">✨ Подставить из чека</button>` : ''}
     </div>`;
   }
