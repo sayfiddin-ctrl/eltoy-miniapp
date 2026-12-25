@@ -12228,7 +12228,7 @@
       }finally{ btn.disabled=false; }
     };
     window.v52StornoCash = async function(row){
-      const reason = prompt('Укажите причину сторно проводки стр. '+row+':');
+      const reason = prompt('Укажите причину отмены проводки стр. '+row+':');
       if(!reason) return;
       const r = await runGas('adminStornoCashEntry', APP.uid, { row: row, reason: reason });
       alert(r.message||'Готово');
@@ -12314,7 +12314,7 @@
       }finally{ btn.disabled=false; }
     };
     window.v52StornoStock = async function(row){
-      const reason = prompt('Укажите причину сторно документа Склада (стр. '+row+'):');
+      const reason = prompt('Укажите причину отмены документа Склада (стр. '+row+'):');
       if(!reason) return;
       const r = await runGas('adminStornoStockEntry', APP.uid, { row: row, reason: reason });
       alert(r.message||'Готово');
@@ -13151,7 +13151,7 @@
       }
       actions.push({ label: '🖨 Печать', onClick: 'printMiniStockDoc(' + row + ')' });
       actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'Склад ' + escapeClientHtml(it.id) + ' • ' + escapeClientHtml(it.product) + ' × ' + it.qty + ' шт = ' + Number(it.sumKgs || 0).toLocaleString('ru-RU') + ' с\');showToast(\'Скопировано\',\'ok\')' });
-      if (canEdit) actions.push({ label: '🚫 Отменить (Сторно)', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoStock(' + row + ')' });
+      if (canEdit) actions.push({ label: '🚫 Отменить', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoStock(' + row + ')' });
 
       const mainHtml = canEdit
         ? '<div style="font-size:12px;font-weight:700;margin-bottom:6px">' + escapeClientHtml(it.product) + '</div>' +
@@ -13172,7 +13172,7 @@
       openMiniChatModalBox('v60-sdoc-modal', (it.opType || 'Склад') + ' ' + it.id, renderUnifiedDocShellMini({
         prefix: 'msd',
         actions: actions,
-        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.branch) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 СТОРНО</b>' : ''),
+        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.branch) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 ОТМЕНЕНО</b>' : ''),
         metrics: [
           { label: 'Кол-во', value: it.qty + ' шт' },
           { label: 'Цена', value: it.price + ' ' + escapeClientHtml(it.currency || 'KGS') },
@@ -13232,7 +13232,7 @@
       if (canEdit) actions.push({ label: '💾 Сохранить', style: 'background:#1F75A8;color:#fff;border-color:#1F75A8', onClick: 'saveMiniCashCardEdit(' + row + ')' });
       actions.push({ label: '🖨 ПКО/РКО', onClick: 'printMiniCashDoc(' + row + ')' });
       actions.push({ label: '📋 Копия', onClick: 'navigator.clipboard&&navigator.clipboard.writeText(\'КАС-' + row + ' • ' + escapeClientHtml(it.type) + ' ' + Number(it.amount || 0).toLocaleString('ru-RU') + ' с • ' + escapeClientHtml(it.wallet) + ' • ' + escapeClientHtml(it.target || it.article) + '\');showToast(\'Скопировано\',\'ok\')' });
-      if (canEdit) actions.push({ label: '🚫 Отменить (Сторно)', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoCash(' + row + ')' });
+      if (canEdit) actions.push({ label: '🚫 Отменить', style: 'color:#DC2626;border-color:#FCA5A5', onClick: 'v52StornoCash(' + row + ')' });
 
       const wOpts = ((APP.dicts && APP.dicts.allWallets) || (APP.dicts && APP.dicts.wallets) || []).map(function(w) {
         return '<option value="' + escapeClientHtml(w) + '"' + (w === it.wallet ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>';
@@ -13256,7 +13256,7 @@
       openMiniChatModalBox('v60-cdoc-modal', (isInc ? 'ПКО' : 'РКО') + ' № КАС-' + row, renderUnifiedDocShellMini({
         prefix: 'mcd',
         actions: actions,
-        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.wallet) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 СТОРНО</b>' : ''),
+        subtitleHtml: escapeClientHtml(it.date) + ' • <b>' + escapeClientHtml(it.wallet) + '</b>' + (it.isStop ? ' • <b style="color:#DC2626">🚫 ОТМЕНЕНО</b>' : ''),
         metrics: [
           { label: 'Сумма', value: Number(it.amount || 0).toLocaleString('ru-RU') + ' с', color: isInc ? '#0D8A56' : '#DC2626' },
           { label: 'Комиссия', value: Number(it.bankFee || 0).toLocaleString('ru-RU') + ' с' },
