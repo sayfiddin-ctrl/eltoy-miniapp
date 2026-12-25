@@ -746,7 +746,7 @@ async function openCashDocCardErp(row, rowDataOpt) {
     it = resp.item;
   }
   window._lastCashDocItem = it;
-  const canEdit = Boolean(STATE.perms && STATE.perms.isSuperAdmin && !it.isStop);
+  const canEdit = Boolean(STATE.perms && STATE.perms.isAdmin && !it.isStop);
   const isIncome = it.type === 'Приход';
   const docLabel = isIncome ? 'Приходный кассовый ордер (ПКО)' : 'Расходный кассовый ордер (РКО)';
   const baseWalletsRaw = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
@@ -813,7 +813,7 @@ async function openCashDocCardErp(row, rowDataOpt) {
     prefix: 'cd',
     title: `${docLabel} № КАС-${row}`,
     date: it.date,
-    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 СТОРНО</span> • ' : ''}<b>${esc(it.wallet)}</b> • ${esc(it.article)}${it.author ? (' • ' + esc(it.author)) : ''}`,
+    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 ОТМЕНЕНО</span> • ' : ''}<b>${esc(it.wallet)}</b> • ${esc(it.article)}${it.author ? (' • ' + esc(it.author)) : ''}`,
     metrics: [
       { label: 'Сумма', value: fmt(it.amount), color: isIncome ? 'var(--green)' : 'var(--red)' },
       { label: 'Комиссия', value: fmt(it.bankFee) },
@@ -881,7 +881,7 @@ async function saveCashEditErp(row, closeAfter = true) {
   }
 }
 async function stornoCashErp(row) {
-  const reason = prompt('Укажите причину сторно проводки стр. ' + row + ':');
+  const reason = prompt('Укажите причину отмены проводки стр. ' + row + ':');
   if (!reason) return;
   const r = await rpc('adminStornoCashEntry', STATE.uid, { row, reason });
   alert(r.message || 'Готово');
