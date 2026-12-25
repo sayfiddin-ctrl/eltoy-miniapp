@@ -995,32 +995,99 @@ function applySuppliersFilterLocal() {
   wrap.innerHTML = krdHtml + `<div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Нач $</th><th>Нач сом</th><th>Приход $</th><th>Приход сом</th><th>Начислено</th><th>Оплачено</th><th>Долг сом</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
     ${rows.map(x=>{
       const sEsc = esc(x.supplier).replace(/'/g,"\\'");
-      return `<tr><td><b>${esc(x.supplier)}</b></td><td>${x.initUsd}</td><td>${fmt(x.initKgs)}</td><td>${x.inUsd}</td><td>${fmt(x.inKgs)}</td><td>${fmt(x.accrued)}</td><td>${fmt(x.paid)}</td><td style="font-weight:800;color:${x.debtKgs>0?'var(--red)':'var(--green)'}">${fmt(x.debtKgs)}</td><td>${esc(x.status)}</td>
-      <td style="white-space:nowrap">
+      return `<tr class="clickable-row" onclick="openSupplierHistoryDrawer('${sEsc}')"><td><b>${esc(x.supplier)}</b></td><td>${x.initUsd}</td><td>${fmt(x.initKgs)}</td><td>${x.inUsd}</td><td>${fmt(x.inKgs)}</td><td>${fmt(x.accrued)}</td><td>${fmt(x.paid)}</td><td style="font-weight:800;color:${x.debtKgs>0?'var(--red)':'var(--green)'}">${fmt(x.debtKgs)}</td><td>${esc(x.status)}</td>
+      <td style="white-space:nowrap" onclick="event.stopPropagation()">
         <button class="cbtn" style="color:#DC2626" onclick="openCashInputDrawer('Расход',{article:'Оплата поставщику',counterparty:'${sEsc}',amount:${Math.max(0,Math.round(x.debtKgs||0))}})">💸 Оплатить</button>
         <button class="cbtn" style="color:#0D8A56" onclick="openBatchReceiptDrawer('${sEsc}')">📥 Приход</button>
-        <button class="cbtn" onclick="openSupplierHistoryDrawer('${sEsc}')">📜 История</button>
+        <button class="cbtn" onclick="openSupplierHistoryDrawer('${sEsc}')">📋 Карточка</button>
       </td></tr>`;
     }).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">Поставщики не найдены</td></tr>'}</tbody></table></div>`;
 }
 
 async function openSupplierHistoryDrawer(supName) {
-  openDrawer(`<div style="padding:20px">⏳ Загружаем историю расчётов: ${esc(supName)}...</div>`);
+  openDrawer(`<div style="padding:20px">⏳ Загружаем карточку контрагента: ${esc(supName)}...</div>`);
   const r = await rpc('getSupplierHistoryV53', STATE.uid, supName);
   if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`); return; }
   const b = r.balance || {};
-  openDrawer(`
-    <h2 style="margin-bottom:8px">📜 ${esc(supName)}</h2>
-    <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
-      <div class="kpi"><div class="lbl">Начислено</div><div class="val" style="font-size:15px">${fmt(b.accrued||0)}</div></div>
-      <div class="kpi"><div class="lbl">Оплачено</div><div class="val" style="font-size:15px;color:var(--green)">${fmt(b.paid||0)}</div></div>
-      <div class="kpi"><div class="lbl">Долг</div><div class="val" style="font-size:15px;color:${(b.debtKgs||0)>0?'var(--red)':'var(--green)'}">${fmt(b.debtKgs||0)}</div></div>
+  const supplies = r.supplies || [];
+  const payments = r.payments || [];
+  window._lastSupplierCard = { supName, balance: b, supplies, payments };
+  const sEsc = esc(supName).replace(/'/g, "\\'");
+
+  const mainHtml = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="card" style="margin:0">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px">📥 Приходы товара (${supplies.length})</div>
+        <div style="max-height:46vh;overflow-y:auto">
+          ${supplies.map(s => `<div style="font-size:12px;padding:6px 0;border-bottom:1px solid #F1F5F9">
+            <div style="display:flex;justify-content:space-between;gap:6px"><b>${esc(s.id)}</b><span style="color:#64748B;font-size:11px">${esc(s.date)}</span></div>
+            <div>${esc(s.product)} × <b>${s.qty} шт.</b></div>
+            <div style="color:#0F766E;font-weight:700">${fmt(s.sumKgs)} сом</div>
+          </div>`).join('') || '<div style="color:#64748B;font-size:12px">Приходов пока нет</div>'}
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px">💸 Оплаты поставщику (${payments.length})</div>
+        <div style="max-height:46vh;overflow-y:auto">
+          ${payments.map(p => `<div style="font-size:12px;padding:6px 0;border-bottom:1px solid #F1F5F9">
+            <div style="display:flex;justify-content:space-between;gap:6px"><b style="color:var(--green)">${fmt(p.amount)} сом</b><span style="color:#64748B;font-size:11px">${esc(p.date)}</span></div>
+            <div style="font-size:11.5px;color:#475569">${esc(p.wallet)}${p.comment ? (' • ' + esc(p.comment)) : ''}</div>
+          </div>`).join('') || '<div style="color:#64748B;font-size:12px">Оплат пока нет</div>'}
+        </div>
+      </div>
     </div>
-    <div class="card"><b>📥 Последние приходы (${(r.supplies||[]).length})</b>
-      <div style="max-height:220px;overflow-y:auto;margin-top:6px">${(r.supplies||[]).map(s=>`<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #F1F5F9"><b>${esc(s.date)}</b> ${esc(s.id)} — ${esc(s.product)} × <b>${s.qty}</b> = <b>${fmt(s.sumKgs)} сом</b></div>`).join('') || 'Нет записей'}</div>
-    </div>
-    <div class="card"><b>💸 Последние оплаты (${(r.payments||[]).length})</b>
-      <div style="max-height:220px;overflow-y:auto;margin-top:6px">${(r.payments||[]).map(p=>`<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #F1F5F9"><b>${esc(p.date)}</b> — <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}) ${esc(p.comment)}</div>`).join('') || 'Нет записей'}</div>
-    </div>
-  `);
+  `;
+
+  const linkedHtml = `<div class="ms-tree-nodes" style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 0">
+    <div class="ms-node clickable" onclick="openBatchReceiptDrawer('${sEsc}')"><div class="ms-node-body"><div class="ms-node-type">📥 Складские приёмки</div><div class="ms-node-id">${supplies.length} документов</div><div class="ms-node-meta">Создать новую приёмку</div></div><div class="ms-node-bar ms-bar-blue">Склад</div></div>
+    <div class="ms-node clickable" onclick="openCashInputDrawer('Расход',{article:'Оплата поставщику',counterparty:'${sEsc}',amount:${Math.max(0,Math.round(b.debtKgs||0))}})"><div class="ms-node-body"><div class="ms-node-type">💸 Оплаты из Кассы</div><div class="ms-node-id">${payments.length} проводок</div><div class="ms-node-meta">Оплатить поставщику</div></div><div class="ms-node-bar ms-bar-green">Касса</div></div>
+  </div>`;
+
+  openDrawer(renderUnifiedDocShellErp({
+    prefix: 'sup',
+    title: `Контрагент: ${supName}`,
+    subtitleHtml: `Поставщик (Аласа бересе) • Приходов: <b>${supplies.length}</b> • Оплат: <b>${payments.length}</b>`,
+    metrics: [
+      { label: 'Начислено', value: fmt(b.accrued || 0) },
+      { label: 'Оплачено', value: fmt(b.paid || 0), color: 'var(--green)' },
+      { label: 'Текущий долг', value: fmt(b.debtKgs || 0), color: (b.debtKgs || 0) > 0 ? 'var(--red)' : 'var(--green)' }
+    ],
+    createBasedOn: [
+      { label: '💸 Оплатить поставщику', onClick: `openCashInputDrawer('Расход',{article:'Оплата поставщику',counterparty:'${sEsc}',amount:${Math.max(0,Math.round(b.debtKgs||0))}})` },
+      { label: '📥 Новая приёмка от поставщика', onClick: `openBatchReceiptDrawer('${sEsc}')` }
+    ],
+    printLabel: '🖨 Акт сверки',
+    printOnClick: `printSupplierReconciliationErp()`,
+    copyOnClick: `copyTextErp('Акт сверки: ${sEsc}\\nНачислено: ${fmt(b.accrued||0)}\\nОплачено: ${fmt(b.paid||0)}\\nТекущий долг: ${fmt(b.debtKgs||0)}', 'Сводка по поставщику скопирована')`,
+    mainHtml: mainHtml,
+    linkedCount: supplies.length + payments.length,
+    linkedHtml: linkedHtml,
+    chatRefType: 'counterparty',
+    chatRefId: supName,
+    chatTitle: `Поставщик: ${supName}`
+  }));
+}
+
+function printSupplierReconciliationErp() {
+  const c = window._lastSupplierCard;
+  if (!c) return;
+  const b = c.balance || {};
+  const rowsHtml = [
+    ...(c.supplies || []).map(s => `<tr><td>${esc(s.date)}</td><td>Приёмка ${esc(s.id)}: ${esc(s.product)} × ${s.qty}</td><td><b>${fmt(s.sumKgs)}</b></td><td>—</td></tr>`),
+    ...(c.payments || []).map(p => `<tr><td>${esc(p.date)}</td><td>Оплата (${esc(p.wallet)}) ${esc(p.comment || '')}</td><td>—</td><td><b>${fmt(p.amount)}</b></td></tr>`)
+  ].join('');
+  const html = `
+    <h1>АКТ СВЕРКИ ВЗАИМНЫХ РАСЧЁТОВ</h1>
+    <div class="meta">Организация: <b>Элтой Строй</b> • Контрагент: <b>${esc(c.supName)}</b> • Дата: <b>${new Date().toLocaleDateString('ru-RU')}</b></div>
+    <table>
+      <thead><tr><th>Дата</th><th>Документ / Операция</th><th>Приход (долг +)</th><th>Оплата (долг −)</th></tr></thead>
+      <tbody>${rowsHtml || '<tr><td colspan="4">Операций нет</td></tr>'}</tbody>
+      <tfoot>
+        <tr><th colspan="2">ИТОГО</th><th>${fmt(b.accrued || 0)}</th><th>${fmt(b.paid || 0)}</th></tr>
+        <tr><th colspan="2">САЛЬДО (ТЕКУЩИЙ ДОЛГ ЭЛТОЙ СТРОЙ)</th><th colspan="2" style="font-size:15px">${fmt(b.debtKgs || 0)}</th></tr>
+      </tfoot>
+    </table>
+    <div class="signs"><div class="sign">От Элтой Строй: ___________________</div><div class="sign">От ${esc(c.supName)}: ___________________</div></div>
+  `;
+  printHtmlDocumentErp(`Акт сверки — ${c.supName}`, html);
 }
