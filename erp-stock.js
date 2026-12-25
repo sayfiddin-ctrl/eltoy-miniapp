@@ -16,22 +16,100 @@ async function ensureStockOverview() {
 
 async function renderStock(main, appendJournal=false) {
   let trfData = window._trfCacheV534 || { pending: [], recent: [], canReceiveCount: 0, totalInTransitQty: 0 };
+  let expData = window._expSupplyCacheV58 || { showPrices: false, pending: [], recent: [], pendingPrices: [] };
   if (!appendJournal) {
     try {
-      const tr = await rpc('getPendingTransfersV534', STATE.uid);
+      const [tr, ex] = await Promise.all([
+        rpc('getPendingTransfersV534', STATE.uid),
+        rpc('getExpectedSuppliesV58', STATE.uid)
+      ]);
       if (tr && tr.ok) { trfData = tr; window._trfCacheV534 = tr; }
+      if (ex && ex.ok) { expData = ex; window._expSupplyCacheV58 = ex; }
     } catch (_) {}
   }
   const trfCnt = (trfData.pending || []).length;
+  const expCnt = (expData.pending || []).length + (expData.pendingPrices || []).length;
+  const canCreateExp = Boolean(expData.showPrices || (STATE.permissions && (STATE.permissions.isAdmin || STATE.permissions.isSupplier || STATE.permissions.isAccountant)));
   const tabsHtml = `<div class="toolbar"><h2 style="font-size:18px;margin-right:6px">📦 Склад и остатки</h2>
     <button class="chip ${STATE.stockTab==='balances'?'active':''}" onclick="STATE.stockTab='balances';refreshCurrentPage()">📊 Остатки по точкам</button>
+    <button class="chip ${STATE.stockTab==='expected'?'active':''}" style="${expCnt>0&&STATE.stockTab!=='expected'?'border-color:#DC2626;color:#991B1B;background:#FEF2F2':''}" onclick="STATE.stockTab='expected';refreshCurrentPage()">📥 Приёмка / Ожидается (${expCnt})</button>
     <button class="chip ${STATE.stockTab==='transfers'?'active':''}" style="${trfCnt>0&&STATE.stockTab!=='transfers'?'border-color:#D97706;color:#92400E;background:#FFFBEB':''}" onclick="STATE.stockTab='transfers';refreshCurrentPage()">🚚 В пути (${trfCnt})</button>
     <button class="chip ${STATE.stockTab==='journal'?'active':''}" onclick="STATE.stockTab='journal';refreshCurrentPage()">📋 Журнал документов</button>
     <button class="btn btn-green" onclick="openNewSkuDrawer()">➕ Новый товар</button>
-    <button class="btn btn-primary" onclick="openBatchReceiptDrawer()">📥 Приёмка</button>
+    ${canCreateExp ? `<button class="btn btn-primary" onclick="openExpectedSupplyDrawer()">📋 Ожидаемое поступление</button>` : ''}
+    <button class="btn" onclick="openBatchReceiptDrawer()">📥 Быстрая приёмка</button>
     <button class="btn" onclick="openStockDocDrawer()">📝 Новый документ</button>
-    <button class="btn" onclick="goSec('inventory')">📋 Ревизия (Инвентаризация)</button>
+    <button class="btn" onclick="goSec('inventory')">📋 Ревизия</button>
   </div>`;
+
+  if (STATE.stockTab === 'expected') {
+    const pp = expData.pendingPrices || [];
+    const pend = expData.pending || [];
+    const rec = expData.recent || [];
+    const showP = Boolean(expData.showPrices);
+    const usdDef = Number(STATE.usdRate || (window._stockOvCache && window._stockOvCache.usdRate) || 87.45);
+    main.innerHTML = tabsHtml +
+      (showP && pp.length ? `<div class="card" style="border-color:#FCA5A5;background:#FFFBFB">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+          <b style="color:#991B1B">💰 Внеплановые приходы без закупочной цены (${pp.length}) — ждут офис</b>
+          <button class="btn" onclick="window._expSupplyCacheV58=null;refreshCurrentPage()">↻ Обновить</button>
+        </div>
+        <div class="table-wrap" data-fixed-height="1" style="max-height:32vh"><table><thead><tr><th>№ / Дата</th><th>Склад / Поставщик</th><th>Товар × Кол-во</th><th>Принял</th><th>Цена закуп / Валюта / Оплата</th></tr></thead><tbody>
+        ${pp.map(x => `<tr id="pp-row-${x.row}">
+          <td><b>${esc(x.id)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(x.date)}</div></td>
+          <td>${esc(x.branch)}<div style="font-size:11px;font-weight:700">${esc(x.supplier)}</div></td>
+          <td><b>${esc(x.product)}</b> × <b>${x.qty} шт.</b>${x.photoUrl ? ` <div><a href="${esc(x.photoUrl)}" target="_blank" style="font-size:11px">📷 Фото накладной</a></div>` : ''}</td>
+          <td style="font-size:11.5px">${esc(x.author)}${x.comment ? `<div style="font-size:10.5px;color:var(--muted)">${esc(x.comment)}</div>` : ''}</td>
+          <td style="min-width:290px">
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+              <input id="pp-price-${x.row}" class="inp" type="number" step="any" placeholder="Цена за 1 шт" style="width:95px">
+              <select id="pp-cur-${x.row}" class="inp" style="width:72px"><option value="KGS">KGS</option><option value="USD">USD</option></select>
+              <select id="pp-pay-${x.row}" class="inp" style="width:115px"><option value="Карыз (в долг)">Карыз</option><option value="Оплачено">Оплачено</option></select>
+              <button class="btn btn-green" style="padding:5px 9px;font-size:11.5px" onclick="savePendingPriceErp(${x.row}, ${usdDef})">💾 Сохранить</button>
+            </div>
+          </td>
+        </tr>`).join('')}</tbody></table></div>
+      </div>` : '') +
+      `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+          <b>📥 Ожидаемые поступления от поставщиков (${pend.length})</b>
+          <div style="display:flex;gap:6px">
+            ${canCreateExp ? `<button class="btn btn-primary" onclick="openExpectedSupplyDrawer()">➕ Создать ожидаемое</button>` : ''}
+            <button class="btn" onclick="window._expSupplyCacheV58=null;refreshCurrentPage()">↻ Обновить</button>
+          </div>
+        </div>
+        <div class="alert-bar" style="background:#F8FAFC;margin-bottom:8px;font-size:12px">
+          ℹ️ Офис создаёт ожидаемое поступление с ценами → завсклад видит только <b>товары и количество (без цен)</b>, пересчитывает факт и нажимает «Принять». При расхождении план ≠ факт офису уходит алерт.
+        </div>
+        ${pend.length ? `<div class="table-wrap" data-fixed-height="1" style="max-height:42vh"><table><thead><tr><th>№ / Дата</th><th>Склад / Поставщик</th><th>Позиции (План / Факт)</th><th>Создал</th><th>Действие</th></tr></thead><tbody>
+        ${pend.map(e => `<tr>
+          <td><b>${esc(e.id)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(e.createdAt)}</div></td>
+          <td><b>${esc(e.branch)}</b><div style="font-size:11.5px">${esc(e.supplier)}</div>${showP && e.currency ? `<div style="font-size:10.5px;color:var(--muted)">Валюта: ${esc(e.currency)}</div>` : ''}</td>
+          <td style="min-width:260px">${(e.items || []).map((it, idx) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px dashed #E2E8F0">
+            <span style="font-size:12px"><b>${esc(it.product)}</b>${showP && it.price !== null ? ` <span style="color:var(--muted)">(${fmt(it.price)} ${esc(e.currency || 'KGS')})</span>` : ''}</span>
+            <span style="white-space:nowrap;font-size:11.5px">План: <b>${it.planQty}</b> ${e.canReceive ? `→ Факт: <input id="exp-fq-${esc(e.id)}-${idx}" class="inp" type="number" min="0" value="${it.planQty}" style="width:62px;padding:3px 6px">` : ''}</span>
+          </div>`).join('')}</td>
+          <td style="font-size:11.5px">${esc(e.createdBy)}${e.comment ? `<div style="font-size:10.5px;color:var(--muted)">${esc(e.comment)}</div>` : ''}</td>
+          <td style="min-width:170px">
+            ${e.canReceive ? `<input id="exp-cmt-${esc(e.id)}" class="inp" placeholder="Комментарий приёмки" style="width:100%;font-size:11px;margin-bottom:4px">
+            <button class="btn btn-green" style="width:100%;padding:5px 8px;font-size:11.5px;margin-bottom:4px" onclick="confirmExpectedSupplyErp('${esc(e.id)}', ${(e.items || []).length})">✅ Принять на склад</button>` : ''}
+            ${e.canCancel ? `<button class="btn btn-danger" style="width:100%;padding:4px 8px;font-size:11px" onclick="cancelExpectedSupplyErp('${esc(e.id)}')">❌ Отменить</button>` : ''}
+          </td>
+        </tr>`).join('')}</tbody></table></div>` : '<div style="padding:18px;text-align:center;color:var(--muted)">Сейчас нет ожидаемых поступлений.</div>'}
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:8px">📜 История последних приёмок по ОП-* (${rec.length})</b>
+        ${rec.length ? `<div class="table-wrap" data-fixed-height="1" style="max-height:30vh"><table><thead><tr><th>№</th><th>Склад / Поставщик</th><th>Позиции (План → Факт)</th><th>Статус</th><th>Принял</th></tr></thead><tbody>
+        ${rec.map(e => `<tr>
+          <td><b>${esc(e.id)}</b>${e.stockDocId ? `<div style="font-size:10.5px;color:var(--muted)">→ ${esc(e.stockDocId)}</div>` : ''}</td>
+          <td>${esc(e.branch)}<div style="font-size:11px">${esc(e.supplier)}</div></td>
+          <td style="font-size:11.5px">${(e.items || []).map(it => `${esc(it.product)}: ${it.planQty} → <b>${it.factQty === null ? '—' : it.factQty}</b>`).join('<br>')}</td>
+          <td><span class="st-pill ${e.status==='Принято'?'st-paid':e.status==='Отменено'?'':'st-red'}">${esc(e.status)}</span></td>
+          <td style="font-size:11px">${esc(e.receivedBy || '—')}<br>${esc(e.receivedAt || '')}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<div style="font-size:12px;color:var(--muted)">История пока пуста.</div>'}
+      </div>`;
+    return;
+  }
 
   if (STATE.stockTab === 'transfers') {
     const pend = trfData.pending || [];
@@ -864,6 +942,95 @@ async function openBatchReceiptDrawer(prefillSupplier) {
   window._rcSupPrefill = prefillSupplier || '';
   window._rcRate = (ov && ov.usdRate) || STATE.usdRate || 87.45;
   renderReceiptDrawer();
+}
+
+// --- v5.8.7: Ожидаемое поступление (Офис создаёт с ценами -> Завсклад принимает вслепую) ---
+async function openExpectedSupplyDrawer() {
+  const ov = await ensureStockOverview();
+  STATE.expSupplyItems = [{ product: '', qty: 1, price: 0 }];
+  window._rcRate = (ov && ov.usdRate) || STATE.usdRate || 87.45;
+  const fc = (ov && ov.facets) || { suppliers: [] };
+  const prodOpts = ((ov && ov.items) || []).slice(0, 1200).map(x => `<option value="${esc(x.name)}">`).join('');
+  openDrawer(`<h2 style="margin-bottom:6px">📋 Создать ожидаемое поступление</h2>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Товар НЕ встанет на остатки, пока завсклад не пересчитает факт и не нажмёт «Принять». Цены завскладу скрыты.</div>
+    <datalist id="ex-sup-dl">${(fc.suppliers||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+    <datalist id="ex-prod-dl">${prodOpts}</datalist>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <select id="ex-br" class="inp"><option>Бишкек — Склад №1</option><option>Бишкек — Магазин №1</option><option>Ош — Склад №2</option></select>
+      <select id="ex-cur" class="inp" onchange="document.getElementById('ex-rate-wrap').style.display=this.value==='USD'?'block':'none'"><option value="KGS">KGS (Сомы)</option><option value="USD">USD (Доллары)</option></select>
+    </div>
+    <div id="ex-rate-wrap" style="display:none;margin-bottom:8px"><label style="font-size:11.5px;font-weight:700">Курс USD<input id="ex-rate" class="inp" type="number" step="0.01" style="width:100%" value="${window._rcRate || 87.45}"></label></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <input id="ex-sup" class="inp" list="ex-sup-dl" style="flex:1" placeholder="* Поставщик">
+      <button class="btn" onclick="inlineAddSupplier('ex-sup')">➕ Новый</button>
+    </div>
+    <div id="ex-rows"></div>
+    <button class="btn" style="width:100%;margin-bottom:8px" onclick="STATE.expSupplyItems.push({product:'',qty:1,price:0});renderExpectedSupplyRows()">➕ Добавить позицию</button>
+    <input id="ex-comm" class="inp" style="width:100%;margin-bottom:10px" placeholder="Комментарий (машина, ожидаемая дата...)">
+    <button class="btn btn-primary" style="width:100%" onclick="submitExpectedSupplyErp()">✅ Отправить завскладу на приёмку</button>`);
+  renderExpectedSupplyRows();
+}
+
+function renderExpectedSupplyRows() {
+  const box = document.getElementById('ex-rows');
+  if (!box) return;
+  box.innerHTML = (STATE.expSupplyItems || []).map((it, i) => `<div style="display:grid;grid-template-columns:2fr 64px 95px 28px;gap:4px;margin-bottom:5px;align-items:center">
+    <input class="inp" list="ex-prod-dl" value="${esc(it.product)}" onchange="STATE.expSupplyItems[${i}].product=this.value" placeholder="Товар">
+    <input class="inp" type="number" min="1" value="${it.qty}" onchange="STATE.expSupplyItems[${i}].qty=+this.value" placeholder="План">
+    <input class="inp" type="number" step="any" value="${it.price}" onchange="STATE.expSupplyItems[${i}].price=+this.value" placeholder="Закуп">
+    <button class="cbtn" onclick="STATE.expSupplyItems.splice(${i},1);if(!STATE.expSupplyItems.length)STATE.expSupplyItems.push({product:'',qty:1,price:0});renderExpectedSupplyRows()">×</button>
+  </div>`).join('');
+}
+
+async function submitExpectedSupplyErp() {
+  const cur = document.getElementById('ex-cur').value;
+  const r = await rpc('createExpectedSupplyV58', STATE.uid, {
+    branch: document.getElementById('ex-br').value,
+    supplier: document.getElementById('ex-sup').value.trim(),
+    currency: cur,
+    rate: cur === 'USD' ? (Number(document.getElementById('ex-rate').value) || window._rcRate || 87.45) : 1,
+    comment: document.getElementById('ex-comm').value,
+    items: (STATE.expSupplyItems || []).filter(x => x.product && x.qty > 0)
+  });
+  if (!r || !r.ok) { alert((r && r.message) || 'Ошибка'); return; }
+  window._expSupplyCacheV58 = null;
+  closeDrawer();
+  STATE.stockTab = 'expected';
+  refreshCurrentPage();
+  if (typeof toast === 'function') toast(r.message);
+}
+
+async function confirmExpectedSupplyErp(expId, count) {
+  const factQtys = [];
+  for (let i = 0; i < count; i++) {
+    const el = document.getElementById('exp-fq-' + expId + '-' + i);
+    factQtys.push(el ? Number(el.value) : 0);
+  }
+  const cmt = (document.getElementById('exp-cmt-' + expId)?.value || '').trim();
+  const r = await rpc('confirmExpectedSupplyV58', STATE.uid, { id: expId, factQtys: factQtys, comment: cmt });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { window._expSupplyCacheV58 = null; window._stockOvCache = null; refreshCurrentPage(); }
+}
+
+async function cancelExpectedSupplyErp(expId) {
+  if (!confirm('Отменить ожидаемое поступление ' + expId + '?')) return;
+  const r = await rpc('cancelExpectedSupplyV58', STATE.uid, { id: expId });
+  if (r && r.ok) { window._expSupplyCacheV58 = null; refreshCurrentPage(); }
+  else alert((r && r.message) || 'Ошибка');
+}
+
+async function savePendingPriceErp(row, usdDef) {
+  const price = Number(document.getElementById('pp-price-' + row)?.value) || 0;
+  const currency = document.getElementById('pp-cur-' + row)?.value || 'KGS';
+  const payStatus = document.getElementById('pp-pay-' + row)?.value || 'Карыз (в долг)';
+  if (!(price > 0)) { alert('Укажите закупочную цену больше 0'); return; }
+  const r = await rpc('setPendingStockPriceV58', STATE.uid, { row: row, price: price, currency: currency, rate: usdDef || 87.45, payStatus: payStatus });
+  if (!r || !r.ok) { alert((r && r.message) || 'Ошибка'); return; }
+  const tr = document.getElementById('pp-row-' + row);
+  if (tr) tr.remove();
+  window._expSupplyCacheV58 = null;
+  window._stockOvCache = null;
+  if (typeof toast === 'function') toast(r.message);
 }
 
 function renderReceiptDrawer() {
