@@ -288,13 +288,16 @@ function buildCashCpItemsErp(mode, article, lookup) {
 }
 
 function renderCashCpComboHtml(inputId, menuId, value, placeholder) {
-  return `<div class="cp-combo">
-    <input id="${inputId}" class="inp" style="width:100%;padding-right:30px" autocomplete="off" value="${esc(value || '')}" placeholder="${esc(placeholder || 'Выберите или введите...')}"
-      onfocus="openCashCpMenu('${inputId}','${menuId}',true)"
-      oninput="openCashCpMenu('${inputId}','${menuId}',false)"
-      onblur="setTimeout(()=>closeCashCpMenu('${menuId}'),160)">
-    <button type="button" class="cp-combo-btn" title="Показать список" onmousedown="event.preventDefault();toggleCashCpMenu('${inputId}','${menuId}')">▾</button>
-    <div id="${menuId}" class="cp-combo-menu hidden"></div>
+  return `<div style="display:flex;gap:5px;align-items:stretch">
+    <div class="cp-combo" style="flex:1">
+      <input id="${inputId}" class="inp" style="width:100%;padding-right:30px" autocomplete="off" value="${esc(value || '')}" placeholder="${esc(placeholder || 'Выберите или введите...')}"
+        onfocus="openCashCpMenu('${inputId}','${menuId}',true)"
+        oninput="openCashCpMenu('${inputId}','${menuId}',false)"
+        onblur="setTimeout(()=>closeCashCpMenu('${menuId}'),180)">
+      <button type="button" class="cp-combo-btn" title="Показать список" onmousedown="event.preventDefault();toggleCashCpMenu('${inputId}','${menuId}')">▾</button>
+      <div id="${menuId}" class="cp-combo-menu hidden"></div>
+    </div>
+    <button type="button" class="btn" style="white-space:nowrap;padding:4px 8px;font-size:11.5px" title="Добавить нового контрагента в Справочник" onclick="inlineAddCashCounterparty('${inputId}','${menuId}')">➕ Новый</button>
   </div>`;
 }
 
@@ -317,11 +320,18 @@ function openCashCpMenu(inputId, menuId, showAll) {
   if (!inp || !menu) return;
   const ctx = getCashCpContext_(inputId);
   const items = buildCashCpItemsErp(ctx.mode, ctx.article, window._cashLookupCache);
-  const q = showAll ? '' : String(inp.value || '').trim().toLowerCase();
+  const rawVal = String(inp.value || '').trim();
+  const q = showAll ? '' : rawVal.toLowerCase();
   const filtered = q ? items.filter(it => it.val.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)) : items;
   const slice = filtered.slice(0, 120);
+  const exactExists = rawVal && items.some(it => it.val.toLowerCase() === rawVal.toLowerCase());
+  const addRowHtml = (!exactExists)
+    ? `<div class="cp-combo-item" style="background:#ECFDF5;color:#065F46;font-weight:700;border-top:1px solid #A7F3D0" onmousedown="event.preventDefault();inlineAddCashCounterparty('${inputId}','${menuId}','${esc(rawVal).replace(/'/g, '&#39;')}')">
+        <span>➕ ${rawVal ? ('Добавить «' + esc(rawVal) + '» в Справочник') : 'Добавить нового контрагента в Справочник'}</span>
+      </div>`
+    : '';
   if (!slice.length) {
-    menu.innerHTML = `<div style="padding:7px 10px;font-size:11.5px;color:var(--muted)">${items.length ? 'Совпадений нет — можно ввести вручную' : 'Список пуст — введите значение вручную'}</div>`;
+    menu.innerHTML = `<div style="padding:7px 10px;font-size:11.5px;color:var(--muted)">Совпадений нет</div>` + addRowHtml;
   } else {
     menu.innerHTML = slice.map(it => {
       const vEsc = esc(it.val).replace(/'/g, '&#39;');
@@ -329,9 +339,35 @@ function openCashCpMenu(inputId, menuId, showAll) {
         <span class="cp-val">${esc(it.val)}</span>
         ${it.sub ? `<span class="cp-sub">${esc(it.sub)}</span>` : ''}
       </div>`;
-    }).join('') + (filtered.length > 120 ? `<div style="padding:5px 10px;font-size:11px;color:var(--muted);border-top:1px solid #F1F5F9">Показано 120 из ${filtered.length} — уточните по буквам</div>` : '');
+    }).join('') + (filtered.length > 120 ? `<div style="padding:5px 10px;font-size:11px;color:var(--muted);border-top:1px solid #F1F5F9">Показано 120 из ${filtered.length} — уточните по буквам</div>` : '') + addRowHtml;
   }
   menu.classList.remove('hidden');
+}
+
+async function inlineAddCashCounterparty(inputId, menuId, prefillOpt) {
+  const inp = document.getElementById(inputId);
+  const defVal = String(prefillOpt !== undefined ? prefillOpt : ((inp && inp.value) || '')).trim();
+  const nm = prompt('Название нового контрагента / поставщика (сохранится в Справочник):', defVal);
+  if (!nm || !nm.trim()) return;
+  const cleanName = nm.trim();
+  let r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName });
+  if (r && !r.ok && r.isDuplicateWarning) {
+    if (!confirm((r.message || 'Похожий контрагент уже есть.') + '\n\nВсё равно добавить «' + cleanName + '»?')) return;
+    r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName, force: true });
+  }
+  if (!r || !r.ok) { alert((r && r.message) || 'Не удалось добавить контрагента'); return; }
+  STATE.dicts = STATE.dicts || {};
+  if (Array.isArray(r.counterparties) && r.counterparties.length) {
+    STATE.dicts.counterparties = r.counterparties;
+  } else {
+    const arr = Array.isArray(STATE.dicts.counterparties) ? STATE.dicts.counterparties : [];
+    if (!arr.some(x => String(x || '').toLowerCase() === cleanName.toLowerCase())) arr.push(cleanName);
+    STATE.dicts.counterparties = arr;
+  }
+  window._stockOvCache = null;
+  if (inp) { inp.value = cleanName; inp.focus(); }
+  closeCashCpMenu(menuId);
+  alert(r.message || ('✅ Контрагент «' + cleanName + '» добавлен в Справочник'));
 }
 
 function toggleCashCpMenu(inputId, menuId) {
