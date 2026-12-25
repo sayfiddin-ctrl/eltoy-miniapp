@@ -5201,8 +5201,13 @@
         }
         const div = document.createElement('div');
         div.className = 'stock-item';
+        const canEditSku = Boolean(APP.permissions && (APP.permissions.canManageStock || APP.permissions.isAdmin || APP.permissions.isSupplier || APP.permissions.isShopManager));
+        const encSku = encodeURIComponent(it.name || it.search || '');
         div.innerHTML =
-          '<div class="stock-name">' + escapeClientHtml(it.search) + '</div>' +
+          '<div class="stock-name" style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">' +
+            '<span>' + escapeClientHtml(it.search) + '</span>' +
+            (canEditSku ? ('<button type="button" class="v51-cbtn" style="flex-shrink:0;padding:3px 7px;font-size:12px" onclick="openV51EditSkuModal(decodeURIComponent(\'' + encSku + '\'))" title="Редактировать товар">✏️</button>') : '') +
+          '</div>' +
           '<div class="stock-meta">' +
             '<span class="stock-pill ' + cls + '">Итого: ' + it.total + ' шт</span>' +
             '<span class="stock-pill">🏪 Маг: ' + it.mag + '</span>' +
@@ -11580,6 +11585,140 @@
         }
       }catch(e){ if (typeof showToast === 'function') showToast('Ошибка: '+e.message, 'err'); }
       finally{ btn.disabled=false; btn.textContent='✅ Создать товар (Каталог + Остатки + Справочник)'; }
+    };
+
+    // v5.8.5: Модалка редактирования товара (1-в-1 МойСклад) в Mini App
+    window.v51RecalcEditSkuPrices = function(force){
+      const buyEl = document.getElementById('esku-buy');
+      const minEl = document.getElementById('esku-min');
+      const saleEl = document.getElementById('esku-sale');
+      const hintEl = document.getElementById('esku-price-hint');
+      if (!buyEl || !minEl || !saleEl) return;
+      const p = window._v51CalcAutoPrices(buyEl.value);
+      if (p.min > 0) {
+        if (force) { minEl.value = p.min; saleEl.value = p.sale; }
+        if (hintEl) {
+          hintEl.style.display = 'flex';
+          hintEl.innerHTML = '<span>💡 Авто (+25% / +45%): Мин <b>' + p.min.toLocaleString('ru-RU') + '</b> • Продажа <b>' + p.sale.toLocaleString('ru-RU') + '</b> сом</span>' +
+            '<button type="button" onclick="v51RecalcEditSkuPrices(true)" style="border:1px solid #CBD5E1;background:#fff;border-radius:6px;padding:2px 6px;font-size:11px;cursor:pointer;white-space:nowrap">↻ Подставить</button>';
+        }
+      } else if (hintEl) {
+        hintEl.style.display = 'none';
+      }
+    };
+    window.openV51EditSkuModal = async function(skuName){
+      if (!skuName) return;
+      openV51Modal('v51-edit-sku-modal', '✏️ Редактирование товара', '<div style="padding:18px;text-align:center;color:#64748B">⏳ Загрузка карточки...</div>');
+      try {
+        const res = await runGas('getProductSkuCard', APP.uid, { name: skuName });
+        if (!res || !res.ok || !res.sku) {
+          showToast((res && res.message) || 'Товар не найден', 'err');
+          const m = document.getElementById('v51-edit-sku-modal'); if (m) m.remove();
+          return;
+        }
+        const s = res.sku;
+        const lblS = 'display:block;font-size:11px;font-weight:700;color:#475569;margin-bottom:3px';
+        const inpS = 'width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px';
+        const encOld = encodeURIComponent(s.name || '');
+        const html =
+          '<div style="display:flex;flex-wrap:wrap;gap:5px;font-size:11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:6px 8px;margin-bottom:8px">' +
+            '<span>Код: <b>' + escapeClientHtml(s.code || '—') + '</b></span>' +
+            '<span>• Итого: <b>' + s.total + ' шт</b> (Маг ' + s.mag + ' / Скл ' + s.rear + ' / Ош ' + s.osh + ')</span>' +
+          '</div>' +
+          '<div style="margin-bottom:6px"><label for="esku-name" style="'+lblS+'">Наименование товара *</label>' +
+            '<input id="esku-name" value="'+escapeClientHtml(s.name)+'" style="'+inpS+';font-weight:700"></div>' +
+          '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px">' +
+            '<div style="min-width:0"><label for="esku-art" style="'+lblS+'">Артикул</label>' +
+              '<input id="esku-art" value="'+escapeClientHtml(s.article)+'" style="'+inpS+'"></div>' +
+            '<div style="min-width:0"><label for="esku-brand" style="'+lblS+'">Марка / Бренд ▾</label>' +
+              '<div class="search-wrap"><input id="esku-brand" autocomplete="off" value="'+escapeClientHtml(s.brand)+'" style="'+inpS+'"><div id="esku-brand-dd" class="search-dropdown"></div></div></div>' +
+            '<div style="min-width:0"><label for="esku-buy" style="'+lblS+'">Закупочная (сом)</label>' +
+              '<input id="esku-buy" type="number" inputmode="decimal" value="'+(s.buyPrice || '')+'" oninput="v51RecalcEditSkuPrices(false)" style="'+inpS+'"></div>' +
+            '<div style="min-width:0"><label for="esku-min" style="'+lblS+'">Мин. цена (сом)</label>' +
+              '<input id="esku-min" type="number" inputmode="decimal" value="'+(s.minPrice || '')+'" placeholder="Пусто = формула" style="'+inpS+'"></div>' +
+            '<div style="min-width:0"><label for="esku-sale" style="'+lblS+'">Цена продажи (сом)</label>' +
+              '<input id="esku-sale" type="number" inputmode="decimal" value="'+(s.salePrice || '')+'" placeholder="Пусто = формула" style="'+inpS+'"></div>' +
+            '<div style="min-width:0"><label for="esku-minstk" style="'+lblS+'">Мин. остаток (шт)</label>' +
+              '<input id="esku-minstk" type="number" inputmode="numeric" value="'+s.minStock+'" style="'+inpS+'"></div>' +
+          '</div>' +
+          '<div id="esku-price-hint" style="display:none;align-items:center;justify-content:space-between;gap:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:6px 8px;font-size:11px;margin-bottom:6px"></div>' +
+          '<div style="margin-bottom:6px"><label for="esku-sup" style="'+lblS+'">Поставщик ▾</label>' +
+            '<div class="search-wrap"><input id="esku-sup" autocomplete="off" value="'+escapeClientHtml(s.supplier)+'" style="'+inpS+'"><div id="esku-sup-dd" class="search-dropdown"></div></div></div>' +
+          '<div style="margin-bottom:6px"><label for="esku-cat" style="'+lblS+'">Категория ▾</label>' +
+            '<div class="search-wrap"><input id="esku-cat" autocomplete="off" value="'+escapeClientHtml(s.category)+'" style="'+inpS+'"><div id="esku-cat-dd" class="search-dropdown"></div></div></div>' +
+          '<div style="margin-bottom:8px"><label for="esku-ean" style="'+lblS+'">Штрихкод EAN-13</label>' +
+            '<input id="esku-ean" value="'+escapeClientHtml(s.barcode)+'" style="'+inpS+'"></div>' +
+          '<button type="button" class="btn btn-primary" style="width:100%" onclick="v51SaveEditSku(this, decodeURIComponent(\''+encOld+'\'))">💾 Сохранить изменения</button>';
+        openV51Modal('v51-edit-sku-modal', '✏️ Редактирование товара', html);
+        v51RecalcEditSkuPrices(false);
+        const getBrands = () => window._v51MergeUniq(APP.dicts && APP.dicts.brands, window._V51_SKU_FACETS && window._V51_SKU_FACETS.brands);
+        const getSuppliers = () => window._v51MergeUniq(window._V51_SKU_FACETS && window._V51_SKU_FACETS.suppliers, APP.dicts && APP.dicts.counterparties);
+        const getCategories = () => window._v51MergeUniq(window._V51_SKU_FACETS && window._V51_SKU_FACETS.categories);
+        if (typeof bindSearchSelect === 'function') {
+          bindSearchSelect(document.getElementById('esku-brand'), document.getElementById('esku-brand-dd'), getBrands);
+          bindSearchSelect(document.getElementById('esku-sup'), document.getElementById('esku-sup-dd'), getSuppliers);
+          bindSearchSelect(document.getElementById('esku-cat'), document.getElementById('esku-cat-dd'), getCategories);
+        }
+        if (!window._V51_SKU_FACETS && APP && APP.uid) {
+          runGas('getStockOverviewV53', APP.uid).then(r => { if (r && r.ok && r.facets) window._V51_SKU_FACETS = r.facets; }).catch(() => {});
+        }
+      } catch (e) {
+        showToast('Ошибка загрузки: ' + e.message, 'err');
+      }
+    };
+    window.v51SaveEditSku = async function(btn, oldName){
+      const newName = (document.getElementById('esku-name')?.value || '').trim();
+      if (!newName) { showToast('Введите наименование товара', 'err'); return; }
+      btn.disabled = true; btn.textContent = '⏳ Сохраняем...';
+      try {
+        const minRaw = (document.getElementById('esku-min')?.value || '').trim();
+        const saleRaw = (document.getElementById('esku-sale')?.value || '').trim();
+        const r = await runGas('updateProductSku', APP.uid, {
+          oldName: oldName,
+          name: newName,
+          article: (document.getElementById('esku-art')?.value || '').trim(),
+          brand: (document.getElementById('esku-brand')?.value || '').trim(),
+          buyPrice: Number(document.getElementById('esku-buy')?.value) || 0,
+          minPrice: minRaw ? (Number(minRaw) || 0) : 0,
+          salePrice: saleRaw ? (Number(saleRaw) || 0) : 0,
+          useAutoMin: !minRaw,
+          useAutoSale: !saleRaw,
+          minStock: Number(document.getElementById('esku-minstk')?.value) || 0,
+          supplier: (document.getElementById('esku-sup')?.value || '').trim(),
+          category: (document.getElementById('esku-cat')?.value || '').trim(),
+          barcode: (document.getElementById('esku-ean')?.value || '').trim()
+        });
+        showToast((r && r.message) || (r && r.ok ? '✅ Сохранено' : 'Ошибка'), r && r.ok ? 'ok' : 'err');
+        if (r && r.ok) {
+          const oldLow = String(oldName || '').toLowerCase();
+          if (APP.dicts && Array.isArray(APP.dicts.products)) {
+            const idx = APP.dicts.products.findIndex(x => String(x || '').toLowerCase() === oldLow);
+            if (idx !== -1) APP.dicts.products[idx] = newName;
+          }
+          if (APP.priceHints && APP.priceHints[oldName]) {
+            const h = Object.assign({}, APP.priceHints[oldName]);
+            if (r.sku && r.sku.buyPrice > 0) h.buy = r.sku.buyPrice;
+            if (r.sku && r.sku.minPrice > 0) h.min = r.sku.minPrice;
+            if (r.sku && r.sku.salePrice > 0) h.max = r.sku.salePrice;
+            delete APP.priceHints[oldName];
+            APP.priceHints[newName] = h;
+          }
+          if (typeof STOCK_STATE !== 'undefined' && Array.isArray(STOCK_STATE.items)) {
+            const it = STOCK_STATE.items.find(x => String(x.name || x.search || '').toLowerCase() === oldLow);
+            if (it) {
+              it.name = newName; it.search = newName; it._normBlob = '';
+              if (r.sku && r.sku.minPrice > 0) it.min = r.sku.minPrice;
+              if (r.sku && r.sku.salePrice > 0) it.max = r.sku.salePrice;
+            }
+            if (typeof renderStockList === 'function') renderStockList();
+          }
+          const m = document.getElementById('v51-edit-sku-modal'); if (m) m.remove();
+        }
+      } catch (e) {
+        showToast('Ошибка: ' + e.message, 'err');
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 Сохранить изменения';
+      }
     };
     window.v51OpenBarcodePrint = function(){
       const name=(document.getElementById('stock-search')?.value||'').trim()||'Товар Элтой';
