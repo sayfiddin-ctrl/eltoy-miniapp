@@ -233,7 +233,7 @@ function applyOrdersViewLocal() {
       const baseFiltered = rawCards.filter(c => {
         if (mgr && String(c.manager || '').toLowerCase() !== mgr) return false;
         if (br && String(c.branch || '').toLowerCase() !== br) return false;
-        if (q && (String(c.id || '') + ' ' + String(c.client || '') + ' ' + String(c.phone || '') + ' ' + String(c.product || '') + ' ' + String(c.manager || '')).toLowerCase().indexOf(q) === -1) return false;
+        if (q && (String(c.id || '') + ' ' + String(c.client || '') + ' ' + String(c.phone || '') + ' ' + String(c.address || '') + ' ' + String(c.product || '') + ' ' + String(c.manager || '')).toLowerCase().indexOf(q) === -1) return false;
         return true;
       });
       stageCardsMap[st] = baseFiltered.filter(c => {
@@ -282,6 +282,7 @@ function applyOrdersViewLocal() {
                 onclick="openOrderDrawer('${esc(c.id)}')">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><b>${esc(c.id)}</b>${dgPill}<span style="font-size:10.5px;color:${c.ageDays>=3?'#E50347':'#5F6D79'}">${c.ageDays} дн.</span></div>
               <div style="margin:3px 0;font-weight:600">${esc(c.client)}</div>
+              ${c.address ? `<div style="font-size:11px;color:#334155;margin-bottom:2px;line-height:1.25">📍 ${esc(c.address)}</div>` : ''}
               <div class="kb-sum">${fmt(c.sum)} сом ${c.debt>0?`<span style="color:#E50347;font-size:11px">(долг ${fmt(c.debt)})</span>`:''}</div>
               ${depPill}
               <div style="font-size:11px;color:#5F6D79;margin-top:3px">${esc(c.manager)} • ${esc(c.date)}</div>
@@ -295,7 +296,7 @@ function applyOrdersViewLocal() {
     const baseRows = (r.rows || []).filter(o => {
       if (mgr && String(o.manager || '').toLowerCase() !== mgr) return false;
       if (br && String(o.branch || '').toLowerCase() !== br) return false;
-      if (q && (String(o.id || '') + ' ' + String(o.client || '') + ' ' + String(o.phone || '') + ' ' + String(o.product || '') + ' ' + String(o.manager || '')).toLowerCase().indexOf(q) === -1) return false;
+      if (q && (String(o.id || '') + ' ' + String(o.client || '') + ' ' + String(o.phone || '') + ' ' + String(o.address || '') + ' ' + String(o.product || '') + ' ' + String(o.manager || '')).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
     const rows = baseRows.filter(o => {
@@ -323,7 +324,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
   const st = STATE.ordersSort || { key: '', dir: -1 };
   const q = String(STATE.ordersFilter.search || '').trim();
   body.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:4px">
-      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Отгрузка','Точка','Менеджер','Клиент','Телефон','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,(x._dg&&x._dg.label)||'',x.branch,x.manager,x.client,x.phone,x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="exportCsv('orders.csv',['ID','Дата','Отгрузка','Точка','Менеджер','Клиент','Телефон','Адрес доставки','Товар','Сумма','Оплачено','Долг','Статус','Тип оплаты'],window._lastOrdersRows.map(x=>[x.id,x.date,(x._dg&&x._dg.label)||'',x.branch,x.manager,x.client,x.phone,x.address||'',x.product,x.sum,x.paid,x.debt,x.status,x.payType]))">⬇️ CSV</button>
       <span style="font-size:11px;color:var(--muted)">Показано: <b>${sorted.length}</b>${isServerSearch ? ' (вся база)' : ' (из 250)'}</span>
       ${q ? `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="searchOrdersServerWide()">🔎 Искать «${esc(q)}» по всей базе</button>` : ''}
     </div>
@@ -331,7 +332,7 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
       ${thSort('ID', 'id', st, 'toggleOrdersSort')}
       ${thSort('Дата', 'date', st, 'toggleOrdersSort')}
       ${thSort('Отгрузка', 'dispatch', st, 'toggleOrdersSort')}
-      <th>Менеджер</th><th>Клиент / Связь</th><th>Товар</th>
+      <th>Менеджер</th><th>Клиент / Связь</th><th>Адрес доставки</th><th>Товар</th>
       ${thSort('Сумма', 'sum', st, 'toggleOrdersSort')}
       ${thSort('Оплачено', 'paid', st, 'toggleOrdersSort')}
       ${thSort('Долг', 'debt', st, 'toggleOrdersSort')}
@@ -342,10 +343,12 @@ function renderOrdersTableHtml_(body, rawRows, isServerSearch) {
       <td><b>${esc(o.id)}</b></td><td>${esc(o.date)}</td>
       <td style="white-space:nowrap">${o._dg ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:${o._dg.bg};color:${o._dg.color}">${o._dg.label}</span>` : ''}<div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(o.branch)}</div></td>
       <td>${esc(o.manager)}</td>
-      <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td><td style="max-width:240px">${clampCellHtml(o.product, 2)}</td>
+      <td><b>${esc(o.client)}</b><br>${contactHtml(o.phone)}</td>
+      <td style="max-width:190px;font-size:11.5px">${o.address ? ('📍 ' + clampCellHtml(o.address, 2)) : '<span style="color:var(--muted)">—</span>'}</td>
+      <td style="max-width:220px">${clampCellHtml(o.product, 2)}</td>
       <td style="white-space:nowrap;font-weight:700">${esc(o.sum)}</td><td style="white-space:nowrap">${esc(o.paid)}</td><td style="white-space:nowrap;color:#E50347">${esc(o.debt)}</td>
       <td>${statusPill(o.status)}</td><td><span style="font-size:11px">${esc(o.input)}</span></td>
-    </tr>`).join('') || `<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено.${q ? ' Попробуйте кнопку «Искать по всей базе».' : ''}</td></tr>`}</tbody></table></div>`;
+    </tr>`).join('') || `<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Ничего не найдено.${q ? ' Попробуйте кнопку «Искать по всей базе».' : ''}</td></tr>`}</tbody></table></div>`;
 }
 
 function updateKanbanColBadges() {
