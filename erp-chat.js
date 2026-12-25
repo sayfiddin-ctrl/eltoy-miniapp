@@ -39,7 +39,8 @@ async function pollErpChatNotifications() {
 function renderErpNotifBadge() {
   const badge = document.getElementById('erp-notif-badge');
   if (!badge) return;
-  const n = ERP_CHAT_STATE.unreadCount || 0;
+  const sysCnt = Number((typeof STATE !== 'undefined' && STATE.notifData && STATE.notifData.total) || 0);
+  const n = (ERP_CHAT_STATE.unreadCount || 0) + sysCnt;
   if (n > 0) {
     badge.textContent = n > 99 ? '99+' : String(n);
     badge.classList.remove('hidden');
@@ -69,6 +70,7 @@ function toggleErpNotifPopover(ev) {
   if (willOpen) {
     renderErpNotifPopoverBody();
     pollErpChatNotifications();
+    if (typeof refreshErpNotifications === 'function') refreshErpNotifications();
   }
 }
 
@@ -77,14 +79,29 @@ function renderErpNotifPopoverBody() {
   if (!pop) return;
   const items = ERP_CHAT_STATE.notifs || [];
   const unread = ERP_CHAT_STATE.unreadCount || 0;
+  const sysItems = (typeof STATE !== 'undefined' && STATE.notifData && Array.isArray(STATE.notifData.items)) ? STATE.notifData.items : [];
+  const sysTotal = Number((typeof STATE !== 'undefined' && STATE.notifData && STATE.notifData.total) || 0);
+  const allCnt = unread + sysTotal;
+  const sysHtml = sysItems.length ? `
+    <div style="padding:5px 12px;font-size:10.5px;font-weight:800;color:#64748B;background:#F8FAFC;border-bottom:1px solid #F1F5F9;text-transform:uppercase">⚡ Ожидают решения (${sysTotal})</div>
+    ${sysItems.map(it => `
+      <div onclick="document.getElementById('erp-notif-popover').classList.add('hidden');handleErpNotifClick('${esc(it.kind)}')" style="display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-bottom:1px solid #F1F5F9;cursor:pointer;background:#FFFBEB">
+        <span style="font-size:15px;line-height:1.2">${esc(it.icon || '🔔')}</span>
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:700;font-size:11.5px;color:#0F172A">${esc(it.title || '')}</div>
+          ${it.sub ? `<div style="font-size:11px;color:#475569;margin-top:2px">${esc(it.sub)}</div>` : ''}
+        </div>
+      </div>`).join('')}` : '';
   pop.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#F8FAFC;border-bottom:1px solid #E2E8F0">
-      <div style="font-weight:800;font-size:13px">🔔 Уведомления ${unread > 0 ? `<span class="badge" style="background:#DC2626;color:#fff;margin-left:4px">${unread}</span>` : ''}</div>
-      ${unread > 0 ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="markAllErpNotifsRead()">✓ Прочитать все</button>` : ''}
+      <div style="font-weight:800;font-size:13px">🔔 Уведомления ${allCnt > 0 ? `<span class="badge" style="background:#DC2626;color:#fff;margin-left:4px">${allCnt}</span>` : ''}</div>
+      ${unread > 0 ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="markAllErpNotifsRead()">✓ Прочитать чат</button>` : ''}
     </div>
-    <div style="overflow-y:auto;max-height:56vh">
+    <div style="overflow-y:auto;max-height:60vh">
+      ${sysHtml}
+      ${items.length ? `<div style="padding:5px 12px;font-size:10.5px;font-weight:800;color:#64748B;background:#F8FAFC;border-bottom:1px solid #F1F5F9;text-transform:uppercase">💬 Сообщения и @упоминания</div>` : ''}
       ${items.length === 0
-        ? `<div style="padding:22px;text-align:center;color:#64748B;font-size:12px">Новых упоминаний и сообщений пока нет</div>`
+        ? (sysItems.length ? '' : `<div style="padding:22px;text-align:center;color:#64748B;font-size:12px">✅ Новых уведомлений и сообщений пока нет</div>`)
         : items.map(it => `
           <div onclick="openErpNotifTarget('${esc(it.notifId)}','${esc(it.refType)}','${esc(it.refId)}','${esc(it.title)}')" style="padding:9px 12px;border-bottom:1px solid #F1F5F9;cursor:pointer;background:${it.isRead ? '#fff' : '#EFF6FF'}">
             <div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px">
