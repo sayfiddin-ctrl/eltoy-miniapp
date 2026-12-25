@@ -786,9 +786,115 @@ async function boot() {
     document.getElementById('app-shell').classList.remove('hidden');
     applyRbacMenu();
     goSec(STATE.sec);
+    if (typeof initErpChatNotifications === 'function') initErpChatNotifications();
+    if (typeof initErpNotifBell === 'function') initErpNotifBell();
   } catch (e) {
     document.getElementById('auth-msg').textContent = 'Ошибка соединения: ' + e.message;
     document.getElementById('auth-screen').classList.remove('hidden');
+  }
+}
+
+// --- v5.8.4: Колокольчик уведомлений в шапке (🔔) и счётчики на кнопках/меню ---
+function initErpNotifBell() {
+  refreshErpNotifications();
+  if (window._erpNotifTimer) clearInterval(window._erpNotifTimer);
+  window._erpNotifTimer = setInterval(refreshErpNotifications, 60000);
+  if (!window._erpNotifClickBound) {
+    window._erpNotifClickBound = true;
+    document.addEventListener('click', (ev) => {
+      const wrap = document.querySelector('.notif-wrap');
+      const menu = document.getElementById('notif-menu');
+      if (menu && wrap && !wrap.contains(ev.target)) menu.classList.add('hidden');
+    });
+  }
+}
+
+async function refreshErpNotifications() {
+  if (!STATE.uid) return;
+  try {
+    const r = await rpc('getErpNotificationsBadgeV58', STATE.uid);
+    if (!r || !r.ok) return;
+    STATE.notifData = r;
+    const total = Number(r.total) || 0;
+    const badge = document.getElementById('notif-bell-badge');
+    if (badge) {
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.classList.toggle('hidden', total <= 0);
+    }
+    const c = r.counts || {};
+    const setNavBadge = (sec, cnt) => {
+      const nav = document.querySelector(`#sidebar .nav-item[data-sec="${sec}"]`);
+      if (!nav) return;
+      let b = nav.querySelector('.nav-badge');
+      if (cnt > 0) {
+        if (!b) { b = document.createElement('span'); b.className = 'nav-badge'; nav.appendChild(b); }
+        b.textContent = cnt > 99 ? '99+' : String(cnt);
+      } else if (b) {
+        b.remove();
+      }
+    };
+    setNavBadge('tabel', Number(c.hire) || 0);
+    setNavBadge('cash', Number(c.deposits) || 0);
+    setNavBadge('logistics', Number(c.cod) || 0);
+    setNavBadge('stock', Number(c.transfers) || 0);
+    document.querySelectorAll('.hire-invite-badge').forEach(el => {
+      const hc = Number(c.hire) || 0;
+      el.textContent = hc > 99 ? '99+' : String(hc);
+      el.classList.toggle('hidden', hc <= 0);
+    });
+    const menu = document.getElementById('notif-menu');
+    if (menu && !menu.classList.contains('hidden')) renderErpNotifMenuContent();
+  } catch (_) {}
+}
+
+function renderErpNotifMenuContent() {
+  const menu = document.getElementById('notif-menu');
+  if (!menu) return;
+  const d = STATE.notifData || { total: 0, items: [] };
+  const items = Array.isArray(d.items) ? d.items : [];
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;font-weight:800;font-size:12px">
+    <span>🔔 Ожидают внимания (${d.total || 0})</span>
+    <button type="button" class="cbtn" onclick="refreshErpNotifications()">↻</button>
+  </div>`;
+  if (!items.length) {
+    menu.innerHTML = head + `<div style="padding:16px 12px;text-align:center;color:var(--muted);font-size:12px">✅ Все задачи разобраны!</div>`;
+    return;
+  }
+  menu.innerHTML = head + items.map(it => `
+    <div class="notif-item" onclick="handleErpNotifClick('${esc(it.kind)}')">
+      <span style="font-size:16px;line-height:1.2">${esc(it.icon || '🔔')}</span>
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700;font-size:12px;line-height:1.25">${esc(it.title || '')}</div>
+        ${it.sub ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;line-height:1.25">${esc(it.sub)}</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function toggleErpNotifMenu() {
+  const menu = document.getElementById('notif-menu');
+  if (!menu) return;
+  const wasHidden = menu.classList.contains('hidden');
+  if (wasHidden) {
+    renderErpNotifMenuContent();
+    menu.classList.remove('hidden');
+    refreshErpNotifications();
+  } else {
+    menu.classList.add('hidden');
+  }
+}
+
+function handleErpNotifClick(kind) {
+  const menu = document.getElementById('notif-menu');
+  if (menu) menu.classList.add('hidden');
+  if (kind === 'hire') {
+    if (typeof openSendHireInviteDrawer === 'function') openSendHireInviteDrawer();
+    else goSec('tabel');
+  } else if (kind === 'deposits' || kind === 'missingZ') {
+    goSec('cash');
+  } else if (kind === 'cod') {
+    goSec('logistics');
+  } else if (kind === 'transfers') {
+    goSec('stock');
   }
 }
 
