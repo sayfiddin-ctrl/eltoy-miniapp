@@ -1297,4 +1297,93 @@ function enhanceSingleTable(table) {
   else attachObservers();
 })();
 
+// ============================================================================
+// v6.0.0 (Волна 1): Единый конструктор карточки документа 1С / МойСклад
+// Командная панель + Шапка + 3 вкладки (Главная | 🔗 Связанные | 💬 Обсуждение)
+// ============================================================================
+function renderUnifiedDocShellErp(cfg) {
+  const prefix = cfg.prefix || 'udoc';
+  const createItems = Array.isArray(cfg.createBasedOn) ? cfg.createBasedOn : [];
+  const createDdHtml = createItems.length ? `
+    <div class="ms-dd">
+      <button type="button" class="btn" onclick="toggleMsDropdown(this)">➕ Создать на основании ▾</button>
+      <div class="ms-dd-menu">
+        ${createItems.map(it => `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();${it.onClick}">${it.label}</button>`).join('')}
+      </div>
+    </div>` : '';
+
+  const metricsHtml = (cfg.metrics || []).map(m =>
+    `<div class="doc-metric"><span class="lbl">${esc(m.label)}</span><span class="val" style="${m.color ? ('color:' + m.color) : ''}">${m.value}</span></div>`
+  ).join('');
+
+  const linkedCount = Number(cfg.linkedCount || 0);
+  const chatRefType = cfg.chatRefType || '';
+  const chatRefId = cfg.chatRefId || '';
+  const chatTitle = cfg.chatTitle || cfg.title || '';
+
+  return `
+    <div class="ms-cmdbar no-print" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #E2E8F0">
+      ${cfg.saveOnClick ? `<button type="button" class="btn btn-primary" onclick="${cfg.saveOnClick}">💾 Сохранить</button>` : ''}
+      <button type="button" class="btn" onclick="closeDrawer()">Закрыть</button>
+      ${createDdHtml}
+      ${cfg.printOnClick ? `<button type="button" class="btn" onclick="${cfg.printOnClick}">🖨 Печать</button>` : ''}
+      ${cfg.copyOnClick ? `<button type="button" class="btn" onclick="${cfg.copyOnClick}">📋 Копия</button>` : ''}
+      ${cfg.stornoOnClick ? `<button type="button" class="btn" style="color:#DC2626;border-color:#FCA5A5;margin-left:auto" onclick="${cfg.stornoOnClick}">🚫 Сторно</button>` : ''}
+    </div>
+    <div class="doc-head">
+      <div>
+        <div style="font-size:15.5px;font-weight:800;line-height:1.25">${esc(cfg.title || 'Документ')} ${cfg.date ? `<span style="font-weight:500;color:#64748B;font-size:12px">от ${esc(cfg.date)}</span>` : ''}</div>
+        ${cfg.subtitleHtml ? `<div style="margin-top:3px;font-size:11.5px;color:#475569">${cfg.subtitleHtml}</div>` : ''}
+      </div>
+      ${metricsHtml ? `<div class="doc-metrics">${metricsHtml}</div>` : ''}
+    </div>
+    <div class="ms-tabs no-print">
+      <button type="button" class="ms-tab active" data-udtab="${prefix}:main" onclick="switchUnifiedDocTabErp('${prefix}','main')">Главная</button>
+      <button type="button" class="ms-tab" data-udtab="${prefix}:linked" onclick="switchUnifiedDocTabErp('${prefix}','linked')">🔗 Связанные документы (${linkedCount})</button>
+      ${chatRefId ? `<button type="button" class="ms-tab" data-udtab="${prefix}:chat" onclick="switchUnifiedDocTabErp('${prefix}','chat')">💬 Обсуждение<span id="${prefix}-chat-cnt"></span></button>` : ''}
+    </div>
+    <div id="${prefix}-tab-main">${cfg.mainHtml || ''}</div>
+    <div id="${prefix}-tab-linked" class="hidden">${cfg.linkedHtml || '<div style="padding:18px;color:#64748B;font-size:12.5px">Связанных документов не найдено</div>'}</div>
+    ${chatRefId ? `<div id="${prefix}-tab-chat" class="hidden" data-ref-type="${esc(chatRefType)}" data-ref-id="${esc(chatRefId)}" data-ref-title="${esc(chatTitle)}"></div>` : ''}
+  `;
+}
+
+function switchUnifiedDocTabErp(prefix, tab) {
+  document.querySelectorAll(`.ms-tab[data-udtab^="${prefix}:"]`).forEach(el => {
+    el.classList.toggle('active', el.dataset.udtab === `${prefix}:${tab}`);
+  });
+  ['main', 'linked', 'chat'].forEach(t => {
+    const pane = document.getElementById(`${prefix}-tab-${t}`);
+    if (pane) pane.classList.toggle('hidden', t !== tab);
+  });
+  if (tab === 'chat' && typeof mountErpDocChat === 'function') {
+    const box = document.getElementById(`${prefix}-tab-chat`);
+    if (box) {
+      const rt = box.dataset.refType || 'order';
+      const rid = box.dataset.refId || '';
+      const ttl = box.dataset.refTitle || rid;
+      if (rid) mountErpDocChat(`${prefix}-tab-chat`, rt, rid, ttl);
+    }
+  }
+}
+
+function printHtmlDocumentErp(title, bodyHtml) {
+  const w = window.open('', '_blank', 'width=820,height=700');
+  if (!w) { alert('Разрешите всплывающие окна для печати.'); return; }
+  w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <style>body{font-family:Segoe UI,Arial,sans-serif;padding:24px;color:#0F172A;font-size:13px}h1{font-size:18px;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94A3B8;padding:6px 8px;text-align:left}th{background:#F1F5F9}.meta{color:#475569;font-size:12px;margin-bottom:12px}.signs{display:flex;justify-content:space-between;margin-top:32px;gap:24px}.sign{flex:1;border-top:1px solid #334155;padding-top:4px;font-size:12px;color:#475569}@media print{button{display:none}}</style>
+    </head><body>${bodyHtml}<div style="margin-top:18px"><button onclick="window.print()">🖨 Распечатать</button></div></body></html>`);
+  w.document.close();
+  setTimeout(() => { try { w.print(); } catch (e) {} }, 250);
+}
+
+function copyTextErp(txt, msg) {
+  try {
+    navigator.clipboard.writeText(txt);
+    alert(msg || 'Скопировано в буфер обмена');
+  } catch (e) {
+    prompt('Скопируйте текст:', txt);
+  }
+}
+
 boot();
