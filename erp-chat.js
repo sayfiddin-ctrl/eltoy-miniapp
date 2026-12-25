@@ -223,7 +223,7 @@ async function mountErpDocChat(containerId, refType, refId, title) {
       <div id="ec-photo-preview" class="hidden" style="display:flex;align-items:center;gap:8px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;font-size:11.5px"></div>
       <div style="display:flex;gap:6px;align-items:flex-end">
         <div style="flex:1;display:flex;flex-direction:column;gap:4px">
-          <textarea id="ec-input" class="inp" rows="2" style="width:100%;resize:vertical;font-size:12.5px" placeholder="Напишите сообщение… Введите @ чтобы упомянуть коллегу (Ctrl+Enter — отправить)" oninput="onErpChatInputChange(this)" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();sendErpDocChatMsg();}"></textarea>
+          <textarea id="ec-input" class="inp" rows="2" style="width:100%;resize:vertical;font-size:12.5px" placeholder="Напишите сообщение… @Имя — упомянуть (Enter — отправить, Shift+Enter — перенос)" oninput="onErpChatInputChange(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendErpDocChatMsg();}"></textarea>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn" style="padding:3px 8px;font-size:11px" onclick="toggleErpMentionMenuForce()">@ Упомянуть коллегу</button>
             <label class="btn" style="padding:3px 8px;font-size:11px;cursor:pointer;margin:0">📎 Фото/чек<input type="file" accept="image/*" style="display:none" onchange="onErpChatPhotoPick(this)"></label>
@@ -498,7 +498,7 @@ async function renderChatSectionErp(main) {
           <div id="cws-photo-pv" class="hidden" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;font-size:11.5px;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between"></div>
           <div style="display:flex;gap:6px;align-items:flex-end">
             <div style="flex:1;display:flex;flex-direction:column;gap:4px">
-              <textarea id="cws-input" class="inp" rows="2" style="width:100%;resize:none;font-size:12.5px" placeholder="Сообщение… @Имя — упомянуть коллегу (Ctrl+Enter — отправить)" oninput="onErpWsInputChange(this)" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();sendErpWsMsg();}"></textarea>
+              <textarea id="cws-input" class="inp" rows="2" style="width:100%;resize:none;font-size:12.5px" placeholder="Сообщение… @Имя — упомянуть (Enter — отправить, Shift+Enter — перенос)" oninput="onErpWsInputChange(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendErpWsMsg();}"></textarea>
               <div style="display:flex;gap:6px;align-items:center">
                 <button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="showErpWsMentionMenu('')">@ Коллега</button>
                 <label class="btn" style="padding:2px 8px;font-size:11px;cursor:pointer;margin:0">📎 Фото<input type="file" accept="image/*" style="display:none" onchange="onErpWsPhotoPick(this)"></label>
