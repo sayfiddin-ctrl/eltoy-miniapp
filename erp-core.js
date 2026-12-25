@@ -1321,14 +1321,19 @@ function renderUnifiedDocShellErp(cfg) {
   const chatRefId = cfg.chatRefId || '';
   const chatTitle = cfg.chatTitle || cfg.title || '';
 
+  const extraBtnsHtml = (cfg.extraButtons || []).map(b =>
+    `<button type="button" class="btn ${b.cls || ''}" style="${b.style || ''}" onclick="${b.onClick}">${b.label}</button>`
+  ).join('');
+
   return `
+    <div style="max-width:980px;margin:0 auto">
     <div class="ms-cmdbar no-print" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #E2E8F0">
       ${cfg.saveOnClick ? `<button type="button" class="btn btn-primary" onclick="${cfg.saveOnClick}">💾 Сохранить</button>` : ''}
-      <button type="button" class="btn" onclick="closeDrawer()">Закрыть</button>
+      ${extraBtnsHtml}
       ${createDdHtml}
-      ${cfg.printOnClick ? `<button type="button" class="btn" onclick="${cfg.printOnClick}">🖨 Печать</button>` : ''}
+      ${cfg.printOnClick ? `<button type="button" class="btn" onclick="${cfg.printOnClick}">${cfg.printLabel || '🖨 Печать'}</button>` : ''}
       ${cfg.copyOnClick ? `<button type="button" class="btn" onclick="${cfg.copyOnClick}">📋 Копия</button>` : ''}
-      ${cfg.stornoOnClick ? `<button type="button" class="btn" style="color:#DC2626;border-color:#FCA5A5;margin-left:auto" onclick="${cfg.stornoOnClick}">🚫 Сторно</button>` : ''}
+      ${cfg.stornoOnClick ? `<button type="button" class="btn" style="color:#DC2626;border-color:#FCA5A5;margin-left:auto" title="Аннулировать ошибочную запись с сохранением в истории аудита" onclick="${cfg.stornoOnClick}">🚫 Отменить (Сторно)</button>` : ''}
     </div>
     <div class="doc-head">
       <div>
@@ -1345,6 +1350,7 @@ function renderUnifiedDocShellErp(cfg) {
     <div id="${prefix}-tab-main">${cfg.mainHtml || ''}</div>
     <div id="${prefix}-tab-linked" class="hidden">${cfg.linkedHtml || '<div style="padding:18px;color:#64748B;font-size:12.5px">Связанных документов не найдено</div>'}</div>
     ${chatRefId ? `<div id="${prefix}-tab-chat" class="hidden" data-ref-type="${esc(chatRefType)}" data-ref-id="${esc(chatRefId)}" data-ref-title="${esc(chatTitle)}"></div>` : ''}
+    </div>
   `;
 }
 
