@@ -897,6 +897,10 @@ function handleErpNotifClick(kind) {
   } else if (kind === 'cod') {
     goSec('logistics');
   } else if (kind === 'transfers') {
+    STATE.stockTab = 'transfers';
+    goSec('stock');
+  } else if (kind === 'pendingPrices' || kind === 'expectedSupplies') {
+    STATE.stockTab = 'expected';
     goSec('stock');
   }
 }
