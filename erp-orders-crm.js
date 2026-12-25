@@ -1225,6 +1225,7 @@ function copyOrderInvoiceTextErp() {
 }
 
 async function respondDepositFromOrderDrawer(reqId, act, orderId) {
+  if (act === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
   const r = await rpc('respondDepositConfirmRequest', STATE.uid, reqId, act);
   alert((r && r.message) || 'Готово');
   if (r && r.ok) {
