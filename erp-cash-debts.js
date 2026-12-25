@@ -35,7 +35,7 @@ async function renderCash(main, append=false) {
       <button class="btn btn-danger" onclick="openCashInputDrawer('Расход')">➖ Расход</button>
       <button class="btn" onclick="openCashInputDrawer('Перевод')">🔁 Перевод</button>
       <button class="btn" onclick="openSubreportDrawer()">💼 Подотчёт</button>
-      <button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>
+      ${(missZ && missZ.isZReporter) || (STATE.perms && STATE.perms.isSuperAdmin) ? `<button class="btn btn-primary" onclick="openZReportDrawer()">🧾 Z-отчёт</button>` : ''}
       <button class="btn" onclick="exportCsv('cash.csv',['Стр','Дата','Автор','Тип','Кошелёк','Статья','Контрагент','Сумма','Комиссия','Нетто','Комментарий'],STATE.cashItems.map(x=>[x.row,x.date,x.author,x.type,x.wallet,x.article,x.target,x.amount,x.bankFee,x.net,x.comment]))">⬇️ CSV</button>
       <button class="btn" onclick="renderCash(document.getElementById('main-content'),false)">↻</button>
       <span class="stat-pill" style="margin-left:auto"><span class="lbl">Итого:</span><span class="val" style="color:${totalBal<0?'var(--red)':'var(--green)'}">${fmt(totalBal)} с</span></span>
@@ -67,10 +67,16 @@ async function renderCash(main, append=false) {
       </div>`).join('')}</div>`:''}
     ${missDays.length ? `<details class="alert-bar" style="background:#FEF9C3;border-color:#FCD34D">
       <summary>
-        <span>⚠️ <b>Пропущенные Z-отчёты:</b> ${missDays.length} дн. (последний: ${esc(firstMiss.dateIso || '')} — ${(firstMiss.wallets||[]).length} кош.) <span style="font-weight:400;color:#854D0E;margin-left:4px">▸ подробнее</span></span>
-        <button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="event.preventDefault();event.stopPropagation();openZReportDrawer('${esc(firstMiss.dateIso||'')}')">Закрыть Z-отчёт</button>
+        <span>⚠️ <b>${(missZ && missZ.isController) ? 'Не сданы Z-отчёты кассиров (Нуржигит / Улукбек / Иман)' : 'Пропущенные Z-отчёты'}:</b> ${missDays.length} дн. (последний: ${esc(firstMiss.dateIso || '')} — ${(firstMiss.wallets||[]).length} кош.) <span style="font-weight:400;color:#854D0E;margin-left:4px">▸ подробнее</span></span>
+        ${(missZ && missZ.isZReporter) ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="event.preventDefault();event.stopPropagation();openZReportDrawer('${esc(firstMiss.dateIso||'')}')">Закрыть Z-отчёт</button>` : ''}
       </summary>
-      <div style="font-size:11.5px;margin-top:5px;padding-top:5px;border-top:1px solid #FDE047;line-height:1.4">${missDays.map(d=>`<div>• <b>${esc(d.dateIso)}</b>: ${esc((d.wallets||[]).join(', '))}</div>`).join('')}</div>
+      <div style="font-size:11.5px;margin-top:5px;padding-top:5px;border-top:1px solid #FDE047;line-height:1.4">${missDays.map(d=>{
+        if (d.byOwner && Object.keys(d.byOwner).length) {
+          const parts = Object.entries(d.byOwner).map(([own, ws]) => `<b>${esc(own)}</b> (${esc(ws.join(', '))})`);
+          return `<div>• <b>${esc(d.dateIso)}</b>: ${parts.join(' • ')}</div>`;
+        }
+        return `<div>• <b>${esc(d.dateIso)}</b>: ${esc((d.wallets||[]).join(', '))}</div>`;
+      }).join('')}</div>
     </details>` : ''}
     <div class="toolbar">
       <div style="display:inline-flex;gap:4px;align-items:center">
