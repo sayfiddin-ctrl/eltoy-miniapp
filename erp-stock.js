@@ -501,32 +501,92 @@ function genLocalEan13() {
   return body + ((10 - (sum % 10)) % 10);
 }
 
+function calcAutoSkuPricesErp(buyRaw) {
+  const buy = Number(String(buyRaw || '').replace(/\s+/g, '').replace(',', '.')) || 0;
+  if (buy <= 0) return { min: 0, sale: 0, safe: 0 };
+  const step = buy < 400 ? 10 : 100;
+  const mround = (v, s) => Math.round(v / s) * s;
+  return {
+    min: mround(buy * 1.25, step),
+    sale: mround(buy * 1.45, step),
+    safe: Math.ceil((buy / 0.75) / 10) * 10
+  };
+}
+
+function recalcSkuPricesErp(force) {
+  const buyEl = document.getElementById('d-buy');
+  const minEl = document.getElementById('d-min');
+  const saleEl = document.getElementById('d-sale');
+  const hintEl = document.getElementById('d-price-hint');
+  if (!buyEl || !minEl || !saleEl) return;
+  const p = calcAutoSkuPricesErp(buyEl.value);
+  if (p.min > 0) {
+    if (force || minEl.dataset.manual !== '1') { minEl.value = p.min; if (force) minEl.dataset.manual = ''; }
+    if (force || saleEl.dataset.manual !== '1') { saleEl.value = p.sale; if (force) saleEl.dataset.manual = ''; }
+    if (hintEl) {
+      hintEl.style.display = 'flex';
+      hintEl.innerHTML = `<span>💡 Авто (+25% / +45%, шаг ${Number(buyEl.value) < 400 ? '10' : '100'}): Мин <b>${fmt(p.min)}</b> • Продажа <b>${fmt(p.sale)}</b> • Безопасн. ≈ <b>${fmt(p.safe)}</b> сом</span>` +
+        `<button type="button" class="cbtn" onclick="recalcSkuPricesErp(true)">↻ Пересчитать</button>`;
+    }
+  } else {
+    if (force) { minEl.value = ''; saleEl.value = ''; minEl.dataset.manual = ''; saleEl.dataset.manual = ''; }
+    if (hintEl) { hintEl.style.display = 'none'; hintEl.innerHTML = ''; }
+  }
+}
+
 async function openNewSkuDrawer() {
   const ov = await ensureStockOverview();
   const fc = (ov && ov.facets) || { categories: [], brands: [], suppliers: [] };
+  const uniq = (...arrs) => {
+    const seen = Object.create(null), res = [];
+    arrs.forEach(a => (a || []).forEach(v => {
+      const s = String(v || '').trim();
+      if (!s || s === '-') return;
+      const k = s.toLowerCase();
+      if (!seen[k]) { seen[k] = 1; res.push(s); }
+    }));
+    return res.sort((x, y) => x.localeCompare(y, 'ru'));
+  };
+  const brands = uniq(fc.brands, STATE.dicts && STATE.dicts.brands);
+  const suppliers = uniq(fc.suppliers, STATE.dicts && STATE.dicts.counterparties);
+  const categories = uniq(fc.categories);
+  const lbl = 'display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:3px';
   openDrawer(`
     <h2 style="margin-bottom:8px">➕ Новый товар</h2>
-    <datalist id="sku-cat-dl">${(fc.categories||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-    <datalist id="sku-br-dl">${(fc.brands||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-    <datalist id="sku-sup-dl">${(fc.suppliers||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-    <input id="d-name" class="inp" style="width:100%;margin-bottom:4px" placeholder="* Наименование товара" oninput="suggestSimilarSku(this.value)">
+    <datalist id="sku-cat-dl">${categories.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="sku-br-dl">${brands.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="sku-sup-dl">${suppliers.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <div style="margin-bottom:6px">
+      <label for="d-name" style="${lbl}">Наименование товара *</label>
+      <input id="d-name" class="inp" style="width:100%" placeholder="Например: Перфоратор Bosch 2-26" oninput="suggestSimilarSku(this.value)">
+    </div>
     <div id="d-similar" style="margin-bottom:8px;font-size:11.5px"></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <input id="d-art" class="inp" placeholder="Артикул">
-      <input id="d-brand" class="inp" list="sku-br-dl" placeholder="Марка / Бренд">
-      <input id="d-buy" class="inp" type="number" placeholder="Закуп (сом)">
-      <input id="d-min" class="inp" type="number" placeholder="Мин. цена (сом)">
-      <input id="d-sale" class="inp" type="number" placeholder="Цена продажи (сом)">
-      <input id="d-minstk" class="inp" type="number" value="2" placeholder="Мин. остаток">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:8px">
+      <div><label for="d-art" style="${lbl}">Артикул</label><input id="d-art" class="inp" style="width:100%" placeholder="Код / модель"></div>
+      <div><label for="d-brand" style="${lbl}">Марка / Бренд</label><input id="d-brand" class="inp" style="width:100%" list="sku-br-dl" placeholder="Выберите или введите"></div>
+      <div><label for="d-buy" style="${lbl}">Закупочная (сом)</label><input id="d-buy" class="inp" style="width:100%" type="number" placeholder="0" oninput="recalcSkuPricesErp(false)"></div>
+      <div><label for="d-min" style="${lbl}">Мин. цена (+25%, сом)</label><input id="d-min" class="inp" style="width:100%" type="number" placeholder="Авто из закупа" oninput="this.dataset.manual=this.value?'1':''"></div>
+      <div><label for="d-sale" style="${lbl}">Цена продажи (+45%, сом)</label><input id="d-sale" class="inp" style="width:100%" type="number" placeholder="Авто из закупа" oninput="this.dataset.manual=this.value?'1':''"></div>
+      <div><label for="d-minstk" style="${lbl}">Мин. остаток (к закупу, шт)</label><input id="d-minstk" class="inp" style="width:100%" type="number" value="2" placeholder="2"></div>
     </div>
-    <input id="d-cat" class="inp" list="sku-cat-dl" style="width:100%;margin-bottom:8px" placeholder="Категория">
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <input id="d-sup" class="inp" list="sku-sup-dl" style="flex:1" placeholder="Поставщик">
-      <button class="btn" onclick="inlineAddSupplier('d-sup')">➕ Новый поставщик</button>
+    <div id="d-price-hint" style="display:none;align-items:center;justify-content:space-between;gap:8px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:6px 8px;font-size:11.5px;margin-bottom:8px"></div>
+    <div style="margin-bottom:8px">
+      <label for="d-cat" style="${lbl}">Категория</label>
+      <input id="d-cat" class="inp" list="sku-cat-dl" style="width:100%" placeholder="Выберите или введите">
     </div>
-    <div style="display:flex;gap:6px;margin-bottom:4px">
-      <input id="d-ean" class="inp" style="flex:1" placeholder="Штрихкод EAN-13 (пусто = авто)">
-      <button class="btn" onclick="document.getElementById('d-ean').value=genLocalEan13()">🎲 Сгенерировать</button>
+    <div style="margin-bottom:8px">
+      <label for="d-sup" style="${lbl}">Поставщик</label>
+      <div style="display:flex;gap:6px">
+        <input id="d-sup" class="inp" list="sku-sup-dl" style="flex:1" placeholder="Выберите или введите">
+        <button class="btn" onclick="inlineAddSupplier('d-sup')">➕ Новый поставщик</button>
+      </div>
+    </div>
+    <div style="margin-bottom:4px">
+      <label for="d-ean" style="${lbl}">Штрихкод EAN-13</label>
+      <div style="display:flex;gap:6px">
+        <input id="d-ean" class="inp" style="flex:1" placeholder="Пусто = автогенерация">
+        <button class="btn" onclick="document.getElementById('d-ean').value=genLocalEan13()">🎲 Сгенерировать</button>
+      </div>
     </div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">EAN-13 можно оставить пустым — система присвоит уникальный внутренний код автоматически.</div>
     <button class="btn btn-green" style="width:100%" onclick="saveNewSkuErp()">✅ Создать товар</button>
