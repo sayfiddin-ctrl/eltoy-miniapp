@@ -7614,7 +7614,21 @@
       return 'orders';
     }
 
-    function openUniversalSearchModal(sectionOpt, prefillQuery) {
+    function setOrderSearchDirectMode_(directId) {
+      const isDirect = Boolean(directId);
+      const titleEl = document.getElementById('os-modal-title');
+      const subEl = document.getElementById('os-modal-sub');
+      const tabsEl = document.getElementById('os-section-tabs');
+      const formEl = document.getElementById('os-search-form');
+      const backBtn = document.getElementById('os-show-search-btn');
+      if (subEl) subEl.style.display = isDirect ? 'none' : '';
+      if (tabsEl) tabsEl.style.display = isDirect ? 'none' : 'flex';
+      if (formEl) formEl.style.display = isDirect ? 'none' : 'flex';
+      if (backBtn) backBtn.style.display = isDirect ? 'inline-flex' : 'none';
+      if (isDirect && titleEl) titleEl.textContent = '📦 Заказ ' + directId;
+    }
+
+    function openUniversalSearchModal(sectionOpt, prefillQuery, opts) {
       if (APP.shiftLock && APP.shiftLock.locked) {
         showToast('🔒 Смена ачыла элек! Сначала нажмите «☀️ На работе».', 'err');
         openWorkCheckinModal();
@@ -7628,6 +7642,10 @@
       renderUniversalSearchTabs();
       modal.classList.remove('hidden');
 
+      const isDirect = Boolean(opts && opts.direct && typeof prefillQuery === 'string' && prefillQuery.trim());
+      setOrderSearchDirectMode_(isDirect ? prefillQuery.trim() : '');
+      ORDER_SEARCH_STATE.forceOpenOrder = isDirect;
+
       const inp = document.getElementById('os-query-inp');
       if (typeof prefillQuery === 'string') {
         if (inp) inp.value = prefillQuery.trim();
@@ -7635,13 +7653,19 @@
       } else {
         runOrderQuickSearch(inp ? inp.value.trim() : '');
       }
-      setTimeout(() => {
-        try { if (inp) inp.focus(); } catch (e) {}
-      }, 80);
+      if (!isDirect) {
+        setTimeout(() => {
+          try { if (inp) inp.focus(); } catch (e) {}
+        }, 80);
+      }
     }
 
-    function openOrderSearchModal(prefillQuery) {
-      openUniversalSearchModal('orders', typeof prefillQuery === 'string' ? prefillQuery : undefined);
+    function openOrderSearchModal(prefillQuery, opts) {
+      const q = typeof prefillQuery === 'string' ? prefillQuery.trim() : undefined;
+      const autoDirect = (opts && opts.direct !== undefined)
+        ? Boolean(opts.direct)
+        : Boolean(q && /^(ЗК-\d{2}-\d+|ZK-\d{2}-\d+|МС-\d+|#[БО]-\d+)$/i.test(q));
+      openUniversalSearchModal('orders', q, { direct: autoDirect });
     }
 
     function closeOrderSearchModal(ev) {
@@ -8232,6 +8256,10 @@
       if (window._pendingMiniOrderTab === 'chat') {
         window._pendingMiniOrderTab = null;
         switchMiniOrderCardTab('chat');
+        setTimeout(() => {
+          const pane = document.getElementById('moc-pane-chat');
+          if (pane && pane.scrollIntoView) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
       }
     }
 
@@ -11058,16 +11086,19 @@
   <div id="order-search-modal" class="hidden" onclick="closeOrderSearchModal(event)" style="position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.62);display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow-y:auto">
     <div style="background:#F8FAFC;border-radius:16px;max-width:480px;width:100%;margin:8px auto 24px auto;padding:14px;box-shadow:0 20px 45px rgba(15,23,42,0.32);border:1px solid #CBD5E1">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-        <div>
+        <div style="min-width:0">
           <div id="os-modal-title" style="font-size:15.5px;font-weight:800;color:var(--navy)">🔍 Умный поиск</div>
-          <div style="font-size:11px;color:var(--muted)">Поиск по любому параметру • Все проводки прямо из заказа</div>
+          <div id="os-modal-sub" style="font-size:11px;color:var(--muted)">Поиск по любому параметру • Все проводки прямо из заказа</div>
         </div>
-        <button type="button" onclick="document.getElementById('order-search-modal').classList.add('hidden')" style="border:1px solid #CBD5E1;background:#fff;color:var(--slate);width:34px;height:34px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">✕</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          <button type="button" id="os-show-search-btn" onclick="setOrderSearchDirectMode_('');renderUniversalSearchTabs();const i=document.getElementById('os-query-inp');if(i)i.focus();" style="display:none;align-items:center;gap:4px;border:1px solid #CBD5E1;background:#fff;color:var(--navy);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer">🔍 Поиск</button>
+          <button type="button" onclick="document.getElementById('order-search-modal').classList.add('hidden')" style="border:1px solid #CBD5E1;background:#fff;color:var(--slate);width:34px;height:34px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">✕</button>
+        </div>
       </div>
 
       <div id="os-section-tabs" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px"></div>
 
-      <form onsubmit="handleOrderSearchForm(event)" style="display:flex;gap:6px;margin-bottom:12px">
+      <form id="os-search-form" onsubmit="handleOrderSearchForm(event)" style="display:flex;gap:6px;margin-bottom:12px">
         <div style="position:relative;flex:1">
           <input id="os-query-inp" type="text" placeholder="№ заказа, имя, телефон, регион, товар или сумма..." autocomplete="off" style="min-height:42px;padding-right:32px;font-size:14px">
           <button type="button" onclick="clearOrderQuickSearch()" title="Очистить" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--muted);font-size:15px;cursor:pointer;padding:4px">✕</button>
@@ -12457,15 +12488,18 @@
       } catch (e) {}
     }
 
-    function openMiniChatModalBox(id, title, bodyHtml) {
+    function openMiniChatModalBox(id, title, bodyHtml, alignTop) {
       let el = document.getElementById(id);
       if (el) el.remove();
       el = document.createElement('div');
       el.id = id;
-      el.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:8px';
+      const posCss = alignTop
+        ? 'align-items:flex-start;padding:50px 8px 8px 8px'
+        : 'align-items:flex-end;padding:8px';
+      el.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;justify-content:center;' + posCss;
       el.onclick = function(ev) { if (ev.target === el) el.remove(); };
       el.innerHTML =
-        '<div style="background:#fff;width:100%;max-width:540px;max-height:86vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,0.3)">' +
+        '<div style="background:#fff;width:100%;max-width:540px;max-height:82vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,0.3)">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#F8FAFC;border-bottom:1px solid #E2E8F0">' +
             '<b style="font-size:14px;color:#0F172A">' + escapeClientHtml(title) + '</b>' +
             '<button type="button" onclick="document.getElementById(\'' + id + '\').remove()" style="border:none;background:#E2E8F0;color:#0F172A;border-radius:8px;padding:4px 10px;font-weight:800;cursor:pointer">✕</button>' +
@@ -12491,7 +12525,7 @@
                 '<div style="font-size:12px;color:#334155;margin-top:2px"><b>' + escapeClientHtml(it.authorName) + ':</b> ' + escapeClientHtml(it.preview) + '</div>' +
               '</div>';
             }).join(''));
-      openMiniChatModalBox('v59-notif-modal', '🔔 Уведомления' + (unread > 0 ? (' (' + unread + ')') : ''), body);
+      openMiniChatModalBox('v59-notif-modal', '🔔 Уведомления' + (unread > 0 ? (' (' + unread + ')') : ''), body, true);
       pollMiniChatNotifications();
     };
 
@@ -12520,6 +12554,9 @@
     function formatMiniChatTextHtml(text) {
       return escapeClientHtml(text || '')
         .replace(/(@[А-Яа-яЁёA-Za-z0-9_]+(?:\s+[А-Яа-яЁёA-Za-z0-9_]+)?)/g, '<span style="background:#DBEAFE;color:#1D4ED8;padding:0 3px;border-radius:4px;font-weight:700">$1</span>')
+        .replace(/\b(ЗК-\d{2}-\d+|ZK-\d{2}-\d+|МС-\d+|#[БО]-\d+)\b/gi, function(m) {
+          return '<a href="javascript:void(0)" onclick="openOrderSearchModal(\'' + m + '\',{direct:true})" style="color:#1D4ED8;font-weight:800;text-decoration:underline">' + m + '</a>';
+        })
         .replace(/\n/g, '<br>');
     }
 
