@@ -300,10 +300,12 @@ async function runCashReceiptOcrUi(fileInputId, amtInputId, walInputId, resultBo
   if (box) box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">⏳ Распознаём чек через Google Drive OCR...</div>';
   const amtEl = amtInputId ? document.getElementById(amtInputId) : null;
   const walEl = walInputId ? document.getElementById(walInputId) : null;
+  const cpEl = document.getElementById(fileInputId === 'ce-file' ? 'ce-cp' : (fileInputId === 'ci-file' ? 'ci-cp' : ''));
   const r = await rpc('analyzeReceiptOcrV57', STATE.uid, {
     imageBase64: b64,
     expectedAmount: amtEl ? (Number(amtEl.value) || 0) : 0,
-    expectedWallet: walEl ? String(walEl.value || '') : ''
+    expectedWallet: walEl ? String(walEl.value || '') : '',
+    expectedCounterparty: cpEl ? String(cpEl.value || '') : ''
   });
   if (!r || !r.ok) {
     if (box) box.innerHTML = `<div style="font-size:11.5px;color:#991B1B;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:6px;padding:6px 8px;margin-bottom:8px">❌ ${esc((r && r.message) || 'Не удалось распознать чек')}</div>`;
@@ -315,16 +317,28 @@ async function runCashReceiptOcrUi(fileInputId, amtInputId, walInputId, resultBo
   const bc = c.matchLevel === 'ERROR' ? '#FCA5A5' : (c.matchLevel === 'WARN' ? '#FCD34D' : '#6EE7B7');
   const sugWal = (c.suggestedWallet !== undefined) ? c.suggestedWallet : (p.bank || '');
   const safeWal = esc(sugWal || '').replace(/'/g, "\\'");
+  window._lastOcrErp = window._lastOcrErp || {};
+  window._lastOcrErp[resultBoxId] = { cpId: cpEl ? cpEl.id : '', cmtId: fileInputId === 'ce-file' ? 'ce-cmt' : (fileInputId === 'ci-file' ? 'ci-cmt' : (fileInputId === 'ao-file' ? 'ao-comment' : '')), cp: c.suggestedCounterparty || '', note: c.receiptNote || '' };
   if (box) {
     box.innerHTML = `<div style="font-size:11.5px;background:${bg};border:1px solid ${bc};border-radius:7px;padding:7px 9px;margin-bottom:8px">
       <div><b>🧾 Распознано:</b> ${p.bank ? esc(p.bank) : 'банк не определён'} • <b>${p.amount ? (fmt(p.amount) + ' сом') : 'сумма не найдена'}</b> • Статус: <b>${esc(p.status || 'UNKNOWN')}</b>${p.operationId ? ` • № ${esc(p.operationId)}` : ''}</div>
+      ${p.recipientName || p.recipientPhone ? `<div style="margin-top:2px">👤 Получатель: <b>${esc(p.recipientName || '—')}</b>${p.recipientPhone ? ' (' + esc(p.recipientPhone) + ')' : ''}</div>` : ''}
       ${(c.warnings || []).map(w => `<div style="margin-top:3px;${/^ℹ/.test(w) ? 'color:#475569;font-weight:500' : 'color:#991B1B;font-weight:700'}">${esc(w)}</div>`).join('')}
-      ${(p.amount || p.bank) ? `<button type="button" class="cbtn" style="margin-top:5px" onclick="applyOcrToForm('${amtInputId}','${walInputId}',${Number(p.amount)||0},'${safeWal}')">✨ Подставить из чека</button>` : ''}
+      ${(p.amount || p.bank) ? `<button type="button" class="cbtn" style="margin-top:5px" onclick="applyOcrToForm('${amtInputId}','${walInputId}',${Number(p.amount)||0},'${safeWal}','${resultBoxId}')">✨ Подставить из чека</button>` : ''}
     </div>`;
   }
 }
 
-function applyOcrToForm(amtInputId, walInputId, amt, bankName) {
+function applyOcrToForm(amtInputId, walInputId, amt, bankName, boxId) {
+  const extra = (boxId && window._lastOcrErp && window._lastOcrErp[boxId]) || null;
+  if (extra) {
+    const cpEl = extra.cpId ? document.getElementById(extra.cpId) : null;
+    if (cpEl && extra.cp && !String(cpEl.value || '').trim()) cpEl.value = extra.cp;
+    const cmEl = extra.cmtId ? document.getElementById(extra.cmtId) : null;
+    if (cmEl && extra.note && String(cmEl.value || '').indexOf('🧾 Чек:') === -1) {
+      cmEl.value = (String(cmEl.value || '').trim() ? (String(cmEl.value).trim() + ' | ') : '') + extra.note;
+    }
+  }
   if (amtInputId && amt > 0) {
     const aEl = document.getElementById(amtInputId);
     if (aEl) aEl.value = amt;
