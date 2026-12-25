@@ -361,8 +361,8 @@ const RU_ENTITY_DICT = {
 
 const RU_EVENT_DICT = {
   ADMIN_EDIT: 'Правка',
-  ADMIN_STORNO: 'Сторно',
-  STORNO: 'Сторно',
+  ADMIN_STORNO: 'Отмена',
+  STORNO: 'Отмена',
   KANBAN_MOVE: 'Смена стадии',
   KANBAN_MOVE_CUSTOM: 'Своя стадия',
   CRM_MOVE: 'Этап воронки',
@@ -1550,7 +1550,7 @@ function renderUnifiedDocShellErp(cfg) {
       ${createDdHtml}
       ${cfg.printOnClick ? `<button type="button" class="btn" onclick="${cfg.printOnClick}">${cfg.printLabel || '🖨 Печать'}</button>` : ''}
       ${cfg.copyOnClick ? `<button type="button" class="btn" onclick="${cfg.copyOnClick}">📋 Копия</button>` : ''}
-      ${cfg.stornoOnClick ? `<button type="button" class="btn" style="color:#DC2626;border-color:#FCA5A5;margin-left:auto" title="Аннулировать ошибочную запись с сохранением в истории аудита" onclick="${cfg.stornoOnClick}">🚫 Отменить (Сторно)</button>` : ''}
+      ${cfg.stornoOnClick ? `<button type="button" class="btn" style="color:#DC2626;border-color:#FCA5A5;margin-left:auto" title="Отменить ошибочную запись с сохранением в истории аудита" onclick="${cfg.stornoOnClick}">🚫 Отменить</button>` : ''}
     </div>
     <div class="doc-head">
       <div>
