@@ -486,7 +486,7 @@ async function loadStockJournalOnly(append = false) {
   const canEdit = Boolean(r.canAdminEdit);
   if (cntEl) cntEl.textContent = `Показано ${STATE.stockJournalItems.length} из ${r.total}`;
   wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Дата</th><th>Точка</th><th>Операция</th><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Вал.</th><th>Сумма сом</th><th>Пост./Контр.</th><th>Оплата</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
-    ${STATE.stockJournalItems.map(x=>`<tr class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop)?`onclick="openStockEditDrawer(${x.row})"`:''}><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${clampCellHtml(x.product, 2)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${!x.isStop?`<button class="cbtn" onclick="event.stopPropagation();openStockEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
+    ${STATE.stockJournalItems.map(x=>`<tr class="clickable-row" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" onclick="openStockDocCardErp(${x.row})"><td><b>${esc(x.id)}</b></td><td>${esc(x.date)}</td><td>${esc(x.branch)}</td><td>${esc(x.opType)}</td><td style="max-width:240px"><b>${clampCellHtml(x.product, 2)}</b></td><td><b>${x.qty}</b></td><td>${x.price}</td><td>${esc(x.currency)}</td><td><b>${fmt(x.sumKgs)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.payStatus)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${!x.isStop?`<button class="cbtn" onclick="event.stopPropagation();openStockDocCardErp(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoStockErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
     </tbody></table></div>
     ${r.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadStockJournalOnly(true)">Показать ещё 60</button></div>`:''}`;
 }
@@ -1098,24 +1098,103 @@ async function submitBatchReceipt() {
 }
 
 function openStockEditDrawer(row) {
-  const it = STATE.stockJournalItems.find(x => x.row === row); if (!it) return;
-  openDrawer(`<h2 style="margin-bottom:8px">✏️ Правка ${esc(it.id)} (стр. ${row})</h2>
-    <label style="display:block;margin-bottom:6px">Товар<input id="se-prod" class="inp" style="width:100%" value="${esc(it.product)}"></label>
+  return openStockDocCardErp(row);
+}
+
+function openStockDocCardErp(row) {
+  const it = (STATE.stockJournalItems || []).find(x => x.row === row);
+  if (!it) return;
+  const canEdit = Boolean(STATE.perms && STATE.perms.isSuperAdmin && !it.isStop);
+  const isPurchase = /приход/i.test(it.opType || '');
+  const orderMatch = String(it.supplier || it.comment || '').match(/(МС-\d+|ЗК-\d{2}-\d+|#?[БО]-\d+)/i);
+  const linkedOrderId = orderMatch ? orderMatch[1] : '';
+
+  const createBasedOn = [];
+  if (isPurchase && it.supplier && !it.isStop) {
+    createBasedOn.push({
+      label: '💸 Оплатить поставщику',
+      onClick: `openCashInputDrawer('Расход',{article:'Оплата поставщику',counterparty:'${esc(it.supplier)}',amount:${Number(it.sumKgs)||0},comment:'По документу ${esc(it.id)}'})`
+    });
+  }
+  if (!it.isStop) {
+    createBasedOn.push({
+      label: '🔄 Переместить этот товар',
+      onClick: `openStockDocDrawer()`
+    });
+  }
+
+  const mainHtml = canEdit ? `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label>Точка<select id="se-br" class="inp" style="width:100%"><option${it.branch==='Бишкек — Склад №1'?' selected':''}>Бишкек — Склад №1</option><option${it.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option><option${it.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option></select></label>
-      <label>Операция<input id="se-op" class="inp" style="width:100%" value="${esc(it.opType)}"></label>
-      <label>Кол-во<input id="se-qty" class="inp" type="number" step="any" style="width:100%" value="${it.qty}"></label>
-      <label>Валюта<select id="se-cur" class="inp" style="width:100%"><option value="KGS"${it.currency==='KGS'?' selected':''}>KGS</option><option value="USD"${it.currency==='USD'?' selected':''}>USD</option></select></label>
-      <label>Цена<input id="se-price" class="inp" type="number" step="any" style="width:100%" value="${it.price}"></label>
-      <label>Курс<input id="se-rate" class="inp" type="number" step="any" style="width:100%" value="${it.rate}"></label>
+      <label style="grid-column:1/-1;font-size:12px">Товар<input id="se-prod" class="inp" style="width:100%" value="${esc(it.product)}"></label>
+      <label style="font-size:12px">Склад / Точка<select id="se-br" class="inp" style="width:100%"><option${it.branch==='Бишкек — Склад №1'?' selected':''}>Бишкек — Склад №1</option><option${it.branch==='Бишкек — Магазин №1'?' selected':''}>Бишкек — Магазин №1</option><option${it.branch==='Ош — Склад №2'?' selected':''}>Ош — Склад №2</option></select></label>
+      <label style="font-size:12px">Операция<input id="se-op" class="inp" style="width:100%" value="${esc(it.opType)}"></label>
+      <label style="font-size:12px">Кол-во (шт)<input id="se-qty" class="inp" type="number" step="any" style="width:100%" value="${it.qty}"></label>
+      <label style="font-size:12px">Валюта<select id="se-cur" class="inp" style="width:100%"><option value="KGS"${it.currency==='KGS'?' selected':''}>KGS</option><option value="USD"${it.currency==='USD'?' selected':''}>USD</option></select></label>
+      <label style="font-size:12px">Цена за 1 шт<input id="se-price" class="inp" type="number" step="any" style="width:100%" value="${it.price}"></label>
+      <label style="font-size:12px">Курс<input id="se-rate" class="inp" type="number" step="any" style="width:100%" value="${it.rate}"></label>
+      <label style="font-size:12px">Поставщик / Контрагент<input id="se-sup" class="inp" style="width:100%" value="${esc(it.supplier)}"></label>
+      <label style="font-size:12px">Статус оплаты<input id="se-pay" class="inp" style="width:100%" value="${esc(it.payStatus)}"></label>
+      <label style="grid-column:1/-1;font-size:12px">Причина правки (в журнал аудита)<input id="se-reason" class="inp" style="width:100%" placeholder="Укажите причину при изменении..."></label>
     </div>
-    <label style="display:block;margin-bottom:6px">Поставщик<input id="se-sup" class="inp" style="width:100%" value="${esc(it.supplier)}"></label>
-    <label style="display:block;margin-bottom:6px">Статус оплаты<input id="se-pay" class="inp" style="width:100%" value="${esc(it.payStatus)}"></label>
-    <label style="display:block;margin-bottom:10px">Причина правки<input id="se-reason" class="inp" style="width:100%"></label>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-primary" style="flex:1" onclick="saveStockEditErp(${row}, true)">💾 Сохранить и закрыть</button>
-      <button class="btn" style="flex:1" onclick="saveStockEditErp(${row}, false)">💾 Сохранить</button>
-    </div>`);
+  ` : `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+      <div class="card" style="margin:0;padding:10px;grid-column:1/-1"><div style="font-size:11px;color:#64748B">Товар</div><div style="font-weight:800;font-size:14px">${esc(it.product)}</div></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Склад / Точка</div><b>${esc(it.branch)}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Операция</div><b>${esc(it.opType)}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Поставщик / Контрагент</div><b>${esc(it.supplier || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Статус оплаты</div><b>${esc(it.payStatus || '—')}</b></div>
+      ${it.comment ? `<div class="card" style="margin:0;padding:10px;grid-column:1/-1"><div style="font-size:11px;color:#64748B">Комментарий</div>${esc(it.comment)}</div>` : ''}
+    </div>
+  `;
+
+  const linkedNodes = [];
+  if (linkedOrderId) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="openOrderDrawer('${esc(linkedOrderId)}')"><div class="ms-node-body"><div class="ms-node-type">📦 Заказ покупателя</div><div class="ms-node-id">${esc(linkedOrderId)}</div><div class="ms-node-meta">Открыть карточку заказа</div></div><div class="ms-node-bar ms-bar-blue">Связан</div></div>`);
+  }
+  if (isPurchase && it.supplier) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="closeDrawer();goSec('suppliers')"><div class="ms-node-body"><div class="ms-node-type">🏭 Поставщик (Аласа бересе)</div><div class="ms-node-id">${esc(it.supplier)}</div><div class="ms-node-meta">Перейти к расчётам с поставщиком</div></div><div class="ms-node-bar ms-bar-orange">${esc(it.payStatus || 'Поставщик')}</div></div>`);
+  }
+  linkedNodes.push(`<div class="ms-node clickable" onclick="closeDrawer();goSec('stock')"><div class="ms-node-body"><div class="ms-node-type">📦 Товар в каталоге</div><div class="ms-node-id">${esc(it.product)}</div><div class="ms-node-meta">${esc(it.branch)} • ${it.qty} шт.</div></div><div class="ms-node-bar ms-bar-green">Склад</div></div>`);
+
+  openDrawer(renderUnifiedDocShellErp({
+    prefix: 'sd',
+    title: `${it.opType || 'Складской документ'} ${it.id || ('стр. ' + row)}`,
+    date: it.date,
+    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 СТОРНО</span> • ' : ''}<b>${esc(it.branch)}</b>${it.supplier ? (' • ' + esc(it.supplier)) : ''}`,
+    metrics: [
+      { label: 'Кол-во', value: `${it.qty} шт.` },
+      { label: 'Цена', value: `${it.price} ${esc(it.currency || 'KGS')}` },
+      { label: 'Сумма', value: fmt(it.sumKgs), color: 'var(--ms-topbar)' }
+    ],
+    saveOnClick: canEdit ? `saveStockEditErp(${row}, true)` : '',
+    createBasedOn: createBasedOn,
+    printOnClick: `printStockDocErp(${row})`,
+    copyOnClick: `copyTextErp('Складской документ ${esc(it.id)} от ${esc(it.date)}\\n${esc(it.opType)} • ${esc(it.branch)}\\nТовар: ${esc(it.product)} × ${it.qty} шт.\\nСумма: ${fmt(it.sumKgs)}\\nПоставщик: ${esc(it.supplier || '-')}', 'Реквизиты документа скопированы')`,
+    stornoOnClick: canEdit ? `stornoStockErp(${row})` : '',
+    mainHtml: mainHtml,
+    linkedCount: linkedNodes.length,
+    linkedHtml: `<div class="ms-tree-nodes" style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 0">${linkedNodes.join('')}</div>`,
+    chatRefType: 'stock',
+    chatRefId: it.id || ('СК-стр-' + row),
+    chatTitle: `${it.opType || 'Склад'} ${it.id || row} — ${it.product || ''}`
+  }));
+}
+
+function printStockDocErp(row) {
+  const it = (STATE.stockJournalItems || []).find(x => x.row === row);
+  if (!it) return;
+  const html = `
+    <h1>${esc(it.opType || 'Складская накладная')} № ${esc(it.id || row)}</h1>
+    <div class="meta">Дата: <b>${esc(it.date)}</b> • Склад / Точка: <b>${esc(it.branch)}</b> • Компания: <b>Элтой Строй</b></div>
+    <div class="meta">Поставщик / Контрагент: <b>${esc(it.supplier || '—')}</b> • Статус оплаты: <b>${esc(it.payStatus || '—')}</b></div>
+    <table>
+      <thead><tr><th>№</th><th>Наименование товара</th><th>Кол-во</th><th>Цена</th><th>Валюта</th><th>Сумма (сом)</th></tr></thead>
+      <tbody><tr><td>1</td><td><b>${esc(it.product)}</b></td><td>${it.qty} шт.</td><td>${it.price}</td><td>${esc(it.currency || 'KGS')}</td><td><b>${fmt(it.sumKgs)}</b></td></tr></tbody>
+    </table>
+    ${it.comment ? `<div class="meta">Комментарий: ${esc(it.comment)}</div>` : ''}
+    <div class="signs"><div class="sign">Сдал / Отпустил: ___________________</div><div class="sign">Принял (Склад): ___________________</div></div>
+  `;
+  printHtmlDocumentErp(`Накладная ${it.id || row}`, html);
 }
 async function saveStockEditErp(row, closeAfter = true) {
   const r = await rpc('adminEditStockEntry', STATE.uid, {
