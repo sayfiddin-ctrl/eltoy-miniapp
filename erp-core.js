@@ -231,10 +231,10 @@ function invalidateErpCaches(keys) {
     else if (k === 'orders') { window._ordersKanbanCache = null; window._ordersTableCache = null; }
     else if (k === 'stock') { window._stockOvCache = null; STATE.catalogCache = null; }
     else if (k === 'transfers') window._trfCacheV534 = null;
-    else if (k === 'cash') { window._cashTopCache = null; STATE.cashItems = []; }
+    else if (k === 'cash') { window._cashTopCache = null; window._cashLookupCache = null; STATE.cashItems = []; }
     else if (k === 'salary') window._lastPayroll = null;
     else if (k === 'debts') { window._oldDebtsCache = null; window._orderDebtsCache = null; }
-    else if (k === 'suppliers') window._suppliersCache = null;
+    else if (k === 'suppliers') { window._suppliersCache = null; window._otherCreditorsCache = null; }
     else if (k === 'inv') { if (STATE.inv) { STATE.inv.items = []; STATE.inv.history = null; } }
     else if (k === 'anomalies') window._anomaliesCacheV55 = null;
     else if (k === 'journal') window._journalCacheV55 = null;
