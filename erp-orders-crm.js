@@ -45,8 +45,10 @@ async function renderOrders(main, forceReload = false) {
   </div>
   <div id="ord-body"><div style="padding:24px;text-align:center;color:var(--muted)">⏳ Загрузка заказов...</div></div>`;
 
-  main.innerHTML = modeBar;
-  await loadOrdersDataIfNeeded_(false);
+  if (!document.getElementById('ord-body')) {
+    main.innerHTML = modeBar;
+  }
+  await loadOrdersDataIfNeeded_(forceReload);
   applyOrdersViewLocal();
 }
 
