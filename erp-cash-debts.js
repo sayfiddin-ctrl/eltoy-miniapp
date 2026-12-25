@@ -109,12 +109,96 @@ async function loadCashJournalOnly(append=false) {
   }
   STATE.cashItems = append ? STATE.cashItems.concat(hist.items || []) : (hist.items || []);
   STATE.cashFilter.offset = STATE.cashItems.length;
-  const canEdit = Boolean(hist.canAdminEdit);
-  if (cntEl) cntEl.textContent = `Показано ${STATE.cashItems.length} из ${hist.total}`;
-  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody>
-    ${STATE.cashItems.map(x => `<tr class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop)?`onclick="openCashEditDrawer(${x.row})"`:''}><td>${x.row}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${clampCellHtml(x.comment, 2)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${!x.isStop?`<button class="cbtn" onclick="event.stopPropagation();openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoCashErp(${x.row})">🚫</button>`:'СТОП'}</td>`:''}</tr>`).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
+  window._cashCanEdit = Boolean(hist.canAdminEdit);
+  window._cashTotalCount = Number(hist.total) || STATE.cashItems.length;
+  const canEdit = window._cashCanEdit;
+  if (cntEl) cntEl.textContent = `Показано ${STATE.cashItems.length} из ${window._cashTotalCount}`;
+  wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Стр</th><th>Дата</th><th>Кто</th><th>Тип</th><th>Кошелёк</th><th>Статья</th><th>Контрагент/Заказ</th><th>Сумма</th><th>Комиссия</th><th>Нетто</th><th>Комментарий</th>${canEdit?'<th>Действия</th>':''}</tr></thead><tbody id="cash-j-tbody">
+    ${STATE.cashItems.map(x => renderCashJournalRowHtml(x, canEdit)).join('') || '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px">Записей нет</td></tr>'}
     </tbody></table></div>
     ${hist.hasMore?`<div style="text-align:center;margin-top:10px"><button class="btn" onclick="loadCashJournalOnly(true)">Показать ещё 60</button></div>`:''}`;
+}
+
+function renderCashJournalRowHtml(x, canEdit) {
+  return `<tr class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop && x.row)?`onclick="openCashEditDrawer(${x.row})"`:''}><td>${x.row || 'new'}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${clampCellHtml(x.comment, 2)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${(!x.isStop && x.row)?`<button class="cbtn" onclick="event.stopPropagation();openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoCashErp(${x.row})">🚫</button>`:(x.isStop?'СТОП':'✅')}</td>`:''}</tr>`;
+}
+
+// v5.7.13: точечная вставка 1 новой строки сверху журнала + локальный пересчёт кошелька (0 мс, БЕЗ перезагрузки всей страницы и фильтров!)
+function applyCashMutationLocal(payload, r) {
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const dtStr = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const author = (STATE.user && STATE.user.fio) || '';
+  const amt = Number(payload.amount) || 0;
+  const fee = Number(payload.bankFee) || 0;
+  const net = payload.mode === 'Приход' ? Math.max(0, amt - fee) : amt;
+
+  // 1) Обновляем локальный баланс затронутых кошельков в карточках сверху (#cash-wallets-grid)
+  const deltaWallet = (wName, delta) => {
+    if (!wName || !delta) return;
+    if (window._cashTopCache && Array.isArray(window._cashTopCache.wallets)) {
+      const rec = window._cashTopCache.wallets.find(w => w.wallet === wName);
+      if (rec) rec.balance = Math.round(((Number(rec.balance) || 0) + delta) * 100) / 100;
+    }
+    const pill = Array.from(document.querySelectorAll('#cash-wallets-grid .wallet-pill')).find(el => el.dataset.wallet === wName);
+    if (pill) {
+      const valEl = pill.querySelector('.w-val, b, strong') || pill.lastElementChild;
+      const rec = window._cashTopCache && (window._cashTopCache.wallets || []).find(w => w.wallet === wName);
+      if (valEl && rec) valEl.textContent = fmt(Math.round(rec.balance)) + ' с';
+    }
+  };
+  if (payload.mode === 'Приход') deltaWallet(payload.wallet, +net);
+  else if (payload.mode === 'Расход') deltaWallet(payload.wallet, -amt);
+  else if (payload.mode === 'Перевод') { deltaWallet(payload.walletFrom, -amt); deltaWallet(payload.walletTo, +amt); }
+
+  // 2) Вставляем новую строку сверху в существующий <tbody> (фильтры и шапка не перерисовываются!)
+  const tbody = document.getElementById('cash-j-tbody');
+  if (tbody) {
+    const newItems = payload.mode === 'Перевод'
+      ? [
+          { row: (r && r.rowTo) || '', date: dtStr, author, type: 'Приход', wallet: payload.walletTo, article: 'Перевод между кошельками', target: payload.walletFrom, amount: amt, bankFee: 0, net: amt, comment: payload.comment || '', isStop: false },
+          { row: (r && r.rowFrom) || '', date: dtStr, author, type: 'Расход', wallet: payload.walletFrom, article: 'Перевод между кошельками', target: payload.walletTo, amount: amt, bankFee: 0, net: amt, comment: payload.comment || '', isStop: false }
+        ]
+      : [{ row: (r && r.row) || '', date: dtStr, author, type: payload.mode, wallet: payload.wallet, article: payload.article, target: payload.counterparty, amount: amt, bankFee: fee, net, comment: payload.comment || '', isStop: false }];
+
+    const cf = STATE.cashFilter || {};
+    const qLow = String(cf.q || '').trim().toLowerCase();
+    const canEdit = Boolean(window._cashCanEdit);
+    let added = 0;
+    newItems.reverse().forEach(it => {
+      if (cf.wallet && it.wallet !== cf.wallet) return;
+      if (cf.type && it.type !== cf.type) return;
+      if (qLow && (it.target + ' ' + it.article + ' ' + it.comment + ' ' + it.wallet).toLowerCase().indexOf(qLow) === -1) return;
+      STATE.cashItems.unshift(it);
+      window._cashTotalCount = (window._cashTotalCount || 0) + 1;
+      if (tbody.querySelector('td[colspan]')) tbody.innerHTML = '';
+      tbody.insertAdjacentHTML('afterbegin', renderCashJournalRowHtml(it, canEdit));
+      added++;
+    });
+    if (added > 0) {
+      const cntEl = document.getElementById('cash-j-count');
+      if (cntEl) cntEl.textContent = `Показано ${STATE.cashItems.length} из ${window._cashTotalCount}`;
+    }
+  }
+
+  // 3) Если мы на вкладке «Кредиторка», локально обновляем остаток КРД-* / поставщика без перезагрузки
+  if (payload.mode === 'Расход' && payload.counterparty) {
+    const cpLow = String(payload.counterparty).trim().toLowerCase();
+    const krdM = /^(крд-\d+)/i.exec(cpLow);
+    if (Array.isArray(window._otherCreditorsCache)) {
+      const k = window._otherCreditorsCache.find(x => String(x.name || '').toLowerCase() === cpLow || (krdM && String(x.name || '').toLowerCase().indexOf(krdM[1]) === 0));
+      if (k) {
+        k.paid = Math.round(((Number(k.paid) || 0) + amt) * 100) / 100;
+        k.remaining = Math.max(0, Math.round(((Number(k.sum) || 0) - k.paid) * 100) / 100);
+        k.status = k.remaining <= 0 ? 'Погашен' : 'Частично оплачен';
+      }
+    }
+    if (Array.isArray(window._suppliersCache)) {
+      const sp = window._suppliersCache.find(x => String(x.supplier || '').toLowerCase() === cpLow);
+      if (sp) { sp.paid = Math.round((Number(sp.paid) || 0) + amt); sp.debtKgs = Math.round((Number(sp.debtKgs) || 0) - amt); }
+    }
+    if (STATE.page === 'suppliers') applySuppliersFilterLocal();
+  }
 }
 
 async function respondDepositUi(id, act) {
@@ -256,7 +340,9 @@ function buildCashCpItemsErp(mode, article, lookup) {
     out.push({ val: v, sub: String(sub || '').trim() });
   };
   const orders = lk.orders || [];
+  const creditors = lk.creditors || [];
   const pushOrd = o => push(o.orderId || o.id, `${o.client || ''}${o.debt > 0 ? ' • долг ' + fmt(o.debt) : ' • оплачен'}${o.product ? ' • ' + o.product : ''}`);
+  const pushKrd = c => push(c.debtId || c.name, `${c.category || 'Кредиторка'} • ост. ${fmt(c.debt || c.remaining || 0)} с`);
   const emps = (d.employees || []).map(e => (e && e.fio) ? e.fio : e).filter(Boolean);
   const cps = d.counterparties || [];
   const isOrderArt = /оплата заказа|оплата по заказу|задаток|от курьерск|возврат покупат/.test(a);
@@ -265,6 +351,11 @@ function buildCashCpItemsErp(mode, article, lookup) {
     orders.filter(o => o.debt > 0).forEach(pushOrd);
     (lk.debtors || []).forEach(x => push(x.debtId || x.label, x.label || 'Должник'));
     orders.filter(o => !(o.debt > 0)).forEach(pushOrd);
+    return out;
+  }
+  if (a.indexOf('возврат покупат') !== -1) {
+    creditors.filter(c => /зеро|возврат/i.test((c.category || '') + ' ' + (c.debtId || ''))).forEach(pushKrd);
+    orders.forEach(pushOrd);
     return out;
   }
   if (isOrderArt || (mode === 'Приход' && !a)) { orders.forEach(pushOrd); return out; }
@@ -277,13 +368,18 @@ function buildCashCpItemsErp(mode, article, lookup) {
     return out;
   }
   if (/учредител|инвестор|займ/.test(a)) {
+    creditors.filter(c => /инвест|займ|учред/i.test((c.category || '') + ' ' + (c.debtId || ''))).forEach(pushKrd);
     [...(d.employees || []).filter(e => /собствен|админ/i.test(String((e && e.role) || ''))).map(e => e.fio), 'Инвестор'].forEach(s => push(s, 'Учредитель'));
     return out;
   }
   if (/банк/.test(a)) { (d.allWallets || d.wallets || []).forEach(s => push(s, 'Банк / Кошелёк')); return out; }
   if (/реклам|маркетинг/.test(a)) { ['Instagram / Meta Ads', 'TikTok Ads', 'Таргетолог', 'Блогер / SMM', 'Баннер / Полиграфия'].forEach(s => push(s, 'Реклама')); return out; }
   if (/аренд/.test(a)) { ['Аренда — Магазин №1 (Бишкек)', 'Аренда — Склад №1', 'Аренда — Склад №2 (Ош)', 'Аренда — Офис'].forEach(s => push(s, 'Аренда')); return out; }
-  if (/налог/.test(a)) { ['ГНС (Единый налог)', 'Соцфонд', 'Патент', 'Таможня / НДС'].forEach(s => push(s, 'Налоги')); return out; }
+  if (/налог/.test(a)) {
+    creditors.filter(c => /налог/i.test((c.category || '') + ' ' + (c.debtId || ''))).forEach(pushKrd);
+    ['ГНС (Единый налог)', 'Соцфонд', 'Патент', 'Таможня / НДС'].forEach(s => push(s, 'Налоги'));
+    return out;
+  }
   if (/связь|\bпо\b/.test(a)) { ['МойСклад', 'О! / Билайн / МегаКом', 'Интернет / Wi-Fi', 'CRM / Бот / Облако', 'IP-телефония'].forEach(s => push(s, 'Связь / ПО')); return out; }
   if (/хоз|офис/.test(a)) { ['Globus / Продукты', 'Канцтовары', 'Хозтовары / Уборка', 'Комуслуги (Свет/Вода)', 'Упаковка / Скотч'].forEach(s => push(s, 'Хоз. расходы')); return out; }
   if (/благотвор/.test(a)) { ['Благотворительность / Садака', 'Помощь'].forEach(s => push(s, '')); return out; }
@@ -520,11 +616,23 @@ async function submitCashInputUi(mode) {
     const r = await rpc('saveCashOperation', STATE.uid, payload);
     alert(r.message || (r.ok ? '✅ Проведено!' : 'Ошибка'));
     if (r.ok) {
-      invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal']);
       const retOid = window._cashReturnOrderId;
       window._cashReturnOrderId = '';
-      if (retOid && typeof openOrderDrawer === 'function') { openOrderDrawer(retOid); refreshCurrentPage(); }
-      else { closeDrawer(); refreshCurrentPage(); }
+      if (retOid && typeof openOrderDrawer === 'function') {
+        invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal', 'suppliers']);
+        openOrderDrawer(retOid);
+        refreshCurrentPage();
+      } else if (STATE.page === 'cash' || STATE.page === 'suppliers') {
+        // v5.7.13: точечное 0-мс обновление без перезагрузки всей страницы и фильтров!
+        invalidateErpCaches(['anomalies', 'orders', 'debts', 'journal']);
+        window._cashLookupCache = null;
+        closeDrawer();
+        applyCashMutationLocal(payload, r);
+      } else {
+        invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal', 'suppliers']);
+        closeDrawer();
+        refreshCurrentPage();
+      }
     }
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '✅ Провести ' + mode; }
@@ -717,8 +825,15 @@ async function renderSuppliers(main, forceReload=false) {
     window._otherCreditorsCache = r.otherCreditors || [];
   }
   window._lastAlasaRows = window._suppliersCache.map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
+  STATE.suppliersFilter = STATE.suppliersFilter || 'all';
   main.innerHTML = `<div class="toolbar"><h2>📒 Аласа бересе (Кредиторка)</h2>
-    <input id="sup-q" class="inp" value="${esc(STATE.suppliersSearch || '')}" placeholder="Поиск поставщика..." style="width:190px" oninput="STATE.suppliersSearch=this.value;applySuppliersFilterLocal()">
+    <input id="sup-q" class="inp" value="${esc(STATE.suppliersSearch || '')}" placeholder="Поиск поставщика или КРД..." style="width:190px" oninput="STATE.suppliersSearch=this.value;applySuppliersFilterLocal()">
+    <select id="sup-mode" class="inp" onchange="STATE.suppliersFilter=this.value;applySuppliersFilterLocal()">
+      <option value="all"${STATE.suppliersFilter==='all'?' selected':''}>Все (КРД + Поставщики)</option>
+      <option value="krd"${STATE.suppliersFilter==='krd'?' selected':''}>💳 Только прочая КРД (Зеро/Инвест/Налоги)</option>
+      <option value="suppliers"${STATE.suppliersFilter==='suppliers'?' selected':''}>🏭 Только поставщики</option>
+      <option value="open"${STATE.suppliersFilter==='open'?' selected':''}>🔴 Только с открытым долгом</option>
+    </select>
     <button class="btn" onclick="renderSuppliers(document.getElementById('main-content'),true)">↻</button>
     <button class="btn" onclick="exportCsv('alasa.csv',['Поставщик','Нач $','Нач сом','Приход $','Приход сом','Начислено','Оплачено','Долг сом','Статус'],window._lastAlasaRows)">⬇️ CSV</button>
     <span id="sup-sum-badge" style="margin-left:auto;font-size:11.5px;color:var(--muted)"></span></div>
@@ -730,8 +845,11 @@ function applySuppliersFilterLocal() {
   const wrap = document.getElementById('sup-wrap');
   if (!wrap) return;
   const q = String(STATE.suppliersSearch || '').trim().toLowerCase();
-  const rows = (window._suppliersCache || []).filter(x => !q || String(x.supplier || '').toLowerCase().indexOf(q) !== -1);
-  const krdRows = (window._otherCreditorsCache || []).filter(x => !q || (String(x.name || '') + ' ' + String(x.category || '') + ' ' + String(x.dueDate || '')).toLowerCase().indexOf(q) !== -1);
+  const mode = STATE.suppliersFilter || 'all';
+  const showSup = mode === 'all' || mode === 'suppliers' || mode === 'open';
+  const showKrd = mode === 'all' || mode === 'krd' || mode === 'open';
+  const rows = showSup ? (window._suppliersCache || []).filter(x => (!q || String(x.supplier || '').toLowerCase().indexOf(q) !== -1) && (mode !== 'open' || (Number(x.debtKgs) || 0) > 0)) : [];
+  const krdRows = showKrd ? (window._otherCreditorsCache || []).filter(x => (!q || (String(x.name || '') + ' ' + String(x.category || '') + ' ' + String(x.dueDate || '')).toLowerCase().indexOf(q) !== -1) && (mode !== 'open' || (Number(x.remaining) || 0) > 0)) : [];
   const totalDebt = rows.reduce((s, x) => s + (Number(x.debtKgs) || 0), 0);
   const totalKrd = krdRows.reduce((s, x) => s + (Number(x.remaining) || 0), 0);
   const supBadge = document.getElementById('sup-sum-badge');
