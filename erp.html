@@ -78,6 +78,15 @@
     .toolbar h2 { font-size: 15px !important; line-height: 1.2; margin: 0 4px 0 0 !important; }
     .btn { padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 700; cursor: pointer; font-size: 12px; line-height: 1.25; }
     .btn:hover { background: #F8FAFC; }
+    .cp-combo { position: relative; width: 100%; }
+    .cp-combo-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--muted); cursor: pointer; width: 26px; height: 26px; font-size: 13px; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+    .cp-combo-btn:hover { background: #E2E8F0; color: var(--text); }
+    .cp-combo-menu { position: absolute; left: 0; right: 0; top: calc(100% + 2px); max-height: 240px; overflow-y: auto; background: #fff; border: 1px solid #94A3B8; border-radius: 6px; box-shadow: 0 8px 20px rgba(15,23,42,.15); z-index: 400; }
+    .cp-combo-item { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 10px; cursor: pointer; border-bottom: 1px solid #F1F5F9; font-size: 12px; }
+    .cp-combo-item:last-child { border-bottom: none; }
+    .cp-combo-item:hover { background: #EFF6FF; }
+    .cp-combo-item .cp-val { font-weight: 700; color: var(--text); white-space: nowrap; }
+    .cp-combo-item .cp-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
     .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
     .btn-primary:hover { background: #0B7CFF; }
     .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
@@ -279,13 +288,13 @@
   <div class="drawer" id="drawer-body"></div>
 </div>
 
-<script src="erp-core.js?v=580"></script>
-<script src="erp-dash.js?v=580"></script>
-<script src="erp-reports.js?v=580"></script>
-<script src="erp-orders-crm.js?v=580"></script>
-<script src="erp-cash-debts.js?v=580"></script>
-<script src="erp-stock.js?v=580"></script>
-<script src="erp-ops.js?v=580"></script>
-<script src="erp-hr.js?v=580"></script>
+<script src="erp-core.js?v=581"></script>
+<script src="erp-dash.js?v=581"></script>
+<script src="erp-reports.js?v=581"></script>
+<script src="erp-orders-crm.js?v=581"></script>
+<script src="erp-cash-debts.js?v=581"></script>
+<script src="erp-stock.js?v=581"></script>
+<script src="erp-ops.js?v=581"></script>
+<script src="erp-hr.js?v=581"></script>
 </body>
 </html>
