@@ -120,7 +120,7 @@ async function loadCashJournalOnly(append=false) {
 }
 
 function renderCashJournalRowHtml(x, canEdit) {
-  return `<tr data-cash-row="${x.row || ''}" class="${(canEdit && !x.isStop)?'clickable-row':''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${(canEdit && !x.isStop && x.row)?`onclick="openCashEditDrawer(${x.row})"`:''}><td>${x.row || 'new'}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${clampCellHtml(x.comment, 2)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${(!x.isStop && x.row)?`<button class="cbtn" onclick="event.stopPropagation();openCashEditDrawer(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoCashErp(${x.row})">🚫</button>`:(x.isStop?'СТОП':'✅')}</td>`:''}</tr>`;
+  return `<tr data-cash-row="${x.row || ''}" class="${x.row ? 'clickable-row' : ''}" style="${x.isStop?'background:#FEF2F2;color:#94A3B8':''}" ${x.row?`onclick="openCashDocCardErp(${x.row})"`:''}><td>${x.row || 'new'}</td><td>${esc(x.date)}</td><td>${esc(x.author)}</td><td>${esc(x.type)}</td><td>${esc(x.wallet)}</td><td>${esc(x.article)}</td><td><b>${esc(x.target)}</b></td><td><b>${fmt(x.amount)}</b></td><td>${fmt(x.bankFee)}</td><td>${fmt(x.net)}</td><td style="max-width:260px">${clampCellHtml(x.comment, 2)}</td>${canEdit?`<td style="white-space:nowrap" onclick="event.stopPropagation()">${(!x.isStop && x.row)?`<button class="cbtn" onclick="event.stopPropagation();openCashDocCardErp(${x.row})">✏️</button> <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();stornoCashErp(${x.row})">🚫</button>`:(x.isStop?'СТОП':'✅')}</td>`:''}</tr>`;
 }
 
 // v5.7.13: точечная вставка 1 новой строки сверху журнала + локальный пересчёт кошелька (0 мс, БЕЗ перезагрузки всей страницы и фильтров!)
@@ -719,9 +719,13 @@ async function submitZReportUi() {
 }
 
 async function openCashEditDrawer(row, rowDataOpt) {
+  return openCashDocCardErp(row, rowDataOpt);
+}
+
+async function openCashDocCardErp(row, rowDataOpt) {
   let it = rowDataOpt || (STATE.cashItems || []).find(x => x.row === row);
   if (!it) {
-    openDrawer(`<div style="padding:20px">⏳ Загружаем проводку Кассы стр. ${row}...</div>`);
+    openDrawer(`<div style="padding:20px">⏳ Загружаем кассовый документ №${row}...</div>`);
     const resp = await rpc('getCashEntryByRowV55', STATE.uid, row);
     if (!resp || !resp.ok || !resp.item) {
       openDrawer(`<h2 style="margin-bottom:8px">⚠️ Ошибка</h2><div class="card">${esc((resp && resp.message) || ('Не удалось загрузить строку Кассы ' + row))}</div>`);
@@ -729,31 +733,114 @@ async function openCashEditDrawer(row, rowDataOpt) {
     }
     it = resp.item;
   }
+  window._lastCashDocItem = it;
+  const canEdit = Boolean(STATE.perms && STATE.perms.isSuperAdmin && !it.isStop);
+  const isIncome = it.type === 'Приход';
+  const docLabel = isIncome ? 'Приходный кассовый ордер (ПКО)' : 'Расходный кассовый ордер (РКО)';
   const baseWalletsRaw = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || [];
   const baseWallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(baseWalletsRaw, it.wallet) : baseWalletsRaw;
   const wallets = (it.wallet && !baseWallets.includes(it.wallet)) ? [it.wallet, ...baseWallets] : baseWallets;
-  openDrawer(`<h2 style="margin-bottom:8px">✏️ Правка проводки Кассы (стр. ${row})</h2>
+
+  const orderMatch = String(it.target || it.comment || '').match(/(МС-\d+|ЗК-\d{2}-\d+|#?[БО]-\d+)/i);
+  const linkedOrderId = orderMatch ? orderMatch[1] : '';
+  const isKrd = /^КРД-\d+/i.test(String(it.target || ''));
+  const isKrz = /^КРЗ-\d+/i.test(String(it.target || ''));
+
+  const createBasedOn = [];
+  if (!it.isStop) {
+    createBasedOn.push({
+      label: isIncome ? '↩️ Создать возврат / расход на основании' : '💵 Создать приход на основании',
+      onClick: `openCashInputDrawer('${isIncome ? 'Расход' : 'Приход'}',{article:'${isIncome ? 'Возврат покупателю' : 'Оплата заказа'}',counterparty:'${esc(it.target || '')}',amount:${Number(it.amount)||0},wallet:'${esc(it.wallet || '')}',comment:'На основании КАС-${row}'})`
+    });
+  }
+
+  const mainHtml = canEdit ? `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label>Тип<select id="ce-type" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', this.value, document.getElementById('ce-art').value)"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
-      <label>Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
-      <label>Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
-      <label>Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
+      <label style="font-size:12px">Тип<select id="ce-type" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', this.value, document.getElementById('ce-art').value)"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
+      <label style="font-size:12px">Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label style="font-size:12px">Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
+      <label style="font-size:12px">Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
     </div>
-    <label style="display:block;margin-bottom:8px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', document.getElementById('ce-type').value, this.value)"></label>
+    <label style="display:block;margin-bottom:8px;font-size:12px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', document.getElementById('ce-type').value, this.value)"></label>
     <div style="margin-bottom:8px">
       <div style="font-size:12px;margin-bottom:2px">Контрагент / Заказ</div>
       ${renderCashCpComboHtml('ce-cp', 'ce-cp-menu', it.target || '', 'Нажмите для выбора или начните вводить...')}
     </div>
-    <label style="display:block;margin-bottom:8px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
-    <label style="display:block;margin-bottom:8px">Причина правки (в журнал)<input id="ce-reason" class="inp" style="width:100%"></label>
-    <label style="display:block;margin-bottom:6px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
+    <label style="display:block;margin-bottom:8px;font-size:12px">Комментарий<input id="ce-cmt" class="inp" style="width:100%" value="${esc(it.comment)}"></label>
+    <label style="display:block;margin-bottom:8px;font-size:12px">Причина правки (в журнал аудита)<input id="ce-reason" class="inp" style="width:100%"></label>
+    ${it.receiptUrl ? `<div style="margin-bottom:8px"><a href="${esc(it.receiptUrl)}" target="_blank" rel="noopener" class="btn" style="display:inline-flex;font-size:12px">🧾 Открыть прикреплённый чек</a></div>` : ''}
+    <label style="display:block;margin-bottom:6px;font-size:12px">📷 Прикрепить / заменить фото чека<input id="ce-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
     <div style="margin-bottom:8px"><button type="button" class="btn" style="font-size:11.5px;padding:4px 9px" onclick="runCashReceiptOcrUi('ce-file','ce-amt','ce-wal','ce-ocr-box')">🔍 Проверить чек (OCR)</button></div>
     <div id="ce-ocr-box"></div>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-primary" style="flex:1" onclick="saveCashEditErp(${row}, true)">💾 Сохранить и закрыть</button>
-      <button class="btn" style="flex:1" onclick="saveCashEditErp(${row}, false)">💾 Сохранить</button>
-    </div>`);
-  if (!window._cashLookupCache) ensureCashLookupErp().then(() => refreshCashCpComboErp('ce-cp', 'ce-cp-menu', it.type, (document.getElementById('ce-art') || {}).value || it.article));
+  ` : `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Кошелёк</div><b>${esc(it.wallet || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Статья</div><b>${esc(it.article || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Контрагент / Заказ</div><b>${esc(it.target || '—')}</b></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:11px;color:#64748B">Провёл</div><b>${esc(it.author || '—')}</b></div>
+      ${it.comment ? `<div class="card" style="margin:0;padding:10px;grid-column:1/-1"><div style="font-size:11px;color:#64748B">Комментарий</div>${esc(it.comment)}</div>` : ''}
+      ${it.receiptUrl ? `<div style="grid-column:1/-1"><a href="${esc(it.receiptUrl)}" target="_blank" rel="noopener" class="btn btn-primary" style="display:inline-flex">🧾 Открыть фото чека</a></div>` : ''}
+    </div>
+  `;
+
+  const linkedNodes = [];
+  if (linkedOrderId) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="openOrderDrawer('${esc(linkedOrderId)}')"><div class="ms-node-body"><div class="ms-node-type">📦 Заказ покупателя</div><div class="ms-node-id">${esc(linkedOrderId)}</div><div class="ms-node-meta">Открыть карточку заказа</div></div><div class="ms-node-bar ms-bar-blue">Заказ</div></div>`);
+  }
+  if (isKrd || /поставщик/i.test(it.article || '')) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="closeDrawer();goSec('suppliers')"><div class="ms-node-body"><div class="ms-node-type">📒 Кредиторка / Аласа бересе</div><div class="ms-node-id">${esc(it.target || 'Кредиторка')}</div><div class="ms-node-meta">Открыть раздел расчётов</div></div><div class="ms-node-bar ms-bar-orange">Кредиторка</div></div>`);
+  }
+  if (isKrz) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="closeDrawer();goSec('old_debts')"><div class="ms-node-body"><div class="ms-node-type">📜 Дебиторка (КРЗ)</div><div class="ms-node-id">${esc(it.target)}</div><div class="ms-node-meta">Открыть долги клиентов</div></div><div class="ms-node-bar ms-bar-green">Дебиторка</div></div>`);
+  }
+  if (it.receiptUrl) {
+    linkedNodes.push(`<div class="ms-node clickable" onclick="window.open('${esc(it.receiptUrl)}','_blank')"><div class="ms-node-body"><div class="ms-node-type">🧾 Банковский чек / квитанция</div><div class="ms-node-id">Фото чека (Google Диск)</div><div class="ms-node-meta">Открыть оригинал</div></div><div class="ms-node-bar ms-bar-green">Чек</div></div>`);
+  }
+
+  openDrawer(renderUnifiedDocShellErp({
+    prefix: 'cd',
+    title: `${docLabel} № КАС-${row}`,
+    date: it.date,
+    subtitleHtml: `${it.isStop ? '<span class="badge" style="background:#FEE2E2;color:#DC2626">🚫 СТОРНО</span> • ' : ''}<b>${esc(it.wallet)}</b> • ${esc(it.article)}${it.author ? (' • ' + esc(it.author)) : ''}`,
+    metrics: [
+      { label: 'Сумма', value: fmt(it.amount), color: isIncome ? 'var(--green)' : 'var(--red)' },
+      { label: 'Комиссия', value: fmt(it.bankFee) },
+      { label: 'Нетто', value: fmt(it.net) }
+    ],
+    saveOnClick: canEdit ? `saveCashEditErp(${row}, true)` : '',
+    createBasedOn: createBasedOn,
+    printOnClick: `printCashDocErp(${row})`,
+    copyOnClick: `copyTextErp('${docLabel} № КАС-${row} от ${esc(it.date)}\\nКошелёк: ${esc(it.wallet)}\\nСтатья: ${esc(it.article)}\\nКонтрагент: ${esc(it.target || '-')}\\nСумма: ${fmt(it.amount)} (Нетто: ${fmt(it.net)})\\nКомментарий: ${esc(it.comment || '-')}', 'Реквизиты ордера скопированы')`,
+    stornoOnClick: canEdit ? `stornoCashErp(${row})` : '',
+    mainHtml: mainHtml,
+    linkedCount: linkedNodes.length,
+    linkedHtml: linkedNodes.length ? `<div class="ms-tree-nodes" style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 0">${linkedNodes.join('')}</div>` : '<div style="padding:16px;color:#64748B;font-size:12.5px">Связанных документов по этой проводке нет</div>',
+    chatRefType: 'cash',
+    chatRefId: 'КАС-' + row,
+    chatTitle: `Касса КАС-${row} (${it.target || it.article})`
+  }));
+  if (canEdit && !window._cashLookupCache) ensureCashLookupErp().then(() => refreshCashCpComboErp('ce-cp', 'ce-cp-menu', it.type, (document.getElementById('ce-art') || {}).value || it.article));
+}
+
+function printCashDocErp(row) {
+  const it = (STATE.cashItems || []).find(x => x.row === row) || window._lastCashDocItem;
+  if (!it) return;
+  const isInc = it.type === 'Приход';
+  const title = isInc ? `ПРИХОДНЫЙ КАССОВЫЙ ОРДЕР № КАС-${row}` : `РАСХОДНЫЙ КАССОВЫЙ ОРДЕР № КАС-${row}`;
+  const html = `
+    <h1>${title}</h1>
+    <div class="meta">Организация: <b>Элтой Строй</b> • Дата: <b>${esc(it.date)}</b></div>
+    <table>
+      <tr><th style="width:200px">Касса / Кошелёк</th><td><b>${esc(it.wallet)}</b></td></tr>
+      <tr><th>Статья ДДС</th><td>${esc(it.article)}</td></tr>
+      <tr><th>${isInc ? 'Принято от' : 'Выдано кому'}</th><td><b>${esc(it.target || '—')}</b></td></tr>
+      <tr><th>Сумма</th><td><b style="font-size:15px">${fmt(it.amount)}</b>${Number(it.bankFee) > 0 ? ` (комиссия банка: ${fmt(it.bankFee)}, нетто: ${fmt(it.net)})` : ''}</td></tr>
+      <tr><th>Основание / Комментарий</th><td>${esc(it.comment || '—')}</td></tr>
+      <tr><th>Оформил</th><td>${esc(it.author || '—')}</td></tr>
+    </table>
+    <div class="signs"><div class="sign">Кассир: ___________________</div><div class="sign">${isInc ? 'Внёс деньги' : 'Получил деньги'}: ___________________</div></div>
+  `;
+  printHtmlDocumentErp(title, html);
 }
 async function saveCashEditErp(row, closeAfter = true) {
   const receiptBase64 = await fileToBase64('ce-file');
