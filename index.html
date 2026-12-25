@@ -2334,31 +2334,37 @@
             .invokeSecureRpcFromHtml(methodName, args, rawInitData, uidSig, SERVER_PC_SIG);
         });
       }
-      // v5.1: AbortController таймаут 25 сек (исключает вечное зависание на телефоне!)
-      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 25000) : null;
-      return fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, webSig: webSig, authVer: '5.1' }),
-        signal: ctrl ? ctrl.signal : undefined
-      }).then(function(resp) {
-        if (timer) clearTimeout(timer);
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        return resp.json();
-      }).then(function(data) {
-        if (data && data.code === 'SHIFT_NOT_OPEN') {
-          if (data.shiftLock) APP.shiftLock = data.shiftLock;
-          applyShiftLockUi_();
-        }
-        return data;
-      }).catch(function(err) {
-        if (timer) clearTimeout(timer);
-        if (err && err.name === 'AbortError') {
-          throw new Error('⏱ Сервер не ответил за 25 сек. Проверьте список перед повтором!');
-        }
-        throw err;
-      });
+      // v5.1 + v6.2.1: AbortController таймаут 25 сек + авторетрай при редком 302->GET редиректе Google (WEB_UI_MOVED)
+      const doPostFetch = function(attempt) {
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 25000) : null;
+        return fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ rpc: methodName, args: args, initData: rawInitData, uidSig: uidSig, webSig: webSig, authVer: '5.1' }),
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function(resp) {
+          if (timer) clearTimeout(timer);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          return resp.json();
+        }).then(function(data) {
+          if (data && data.code === 'WEB_UI_MOVED' && attempt < 2) {
+            return new Promise(function(res) { setTimeout(res, 450); }).then(function() { return doPostFetch(attempt + 1); });
+          }
+          if (data && data.code === 'SHIFT_NOT_OPEN') {
+            if (data.shiftLock) APP.shiftLock = data.shiftLock;
+            applyShiftLockUi_();
+          }
+          return data;
+        }).catch(function(err) {
+          if (timer) clearTimeout(timer);
+          if (err && err.name === 'AbortError') {
+            throw new Error('⏱ Сервер не ответил за 25 сек. Проверьте список перед повтором!');
+          }
+          throw err;
+        });
+      };
+      return doPostFetch(1);
     }
 
     /**
@@ -7824,6 +7830,13 @@
       runOrderQuickSearch(inp ? inp.value.trim() : '');
     }
 
+    function toggleMiniOrderCancelledFilter() {
+      ORDER_SEARCH_STATE.includeCancelled = !ORDER_SEARCH_STATE.includeCancelled;
+      ORDER_SEARCH_STATE.forceOpenOrder = false;
+      const inp = document.getElementById('os-query-inp');
+      runOrderQuickSearch(inp ? inp.value.trim() : '');
+    }
+
     async function runOrderQuickSearch(queryStr) {
       const q = String(queryStr !== undefined ? queryStr : ((document.getElementById('os-query-inp') || {}).value || '')).trim();
       const sec = ORDER_SEARCH_STATE.section || 'orders';
@@ -7839,7 +7852,7 @@
 
       try {
         const res = sec === 'orders'
-          ? await runGas('searchOrdersQuick', APP.uid, q)
+          ? await runGas('searchOrdersQuick', APP.uid, q, { includeCancelled: Boolean(ORDER_SEARCH_STATE.includeCancelled) })
           : await runGas('searchUniversalQuick', APP.uid, sec, q);
         if (seq !== ORDER_SEARCH_STATE.reqSeq) return;
         if (!res || !res.ok) {
@@ -8119,19 +8132,32 @@
       renderOrderQuickSearchResult(prev);
     }
 
+    function renderMiniCancelledToggleBar_(res) {
+      const hidCnt = Number(res && res.hiddenCancelledCount) || 0;
+      const incCanc = Boolean(ORDER_SEARCH_STATE.includeCancelled || (res && res.includeCancelled));
+      if (!incCanc && hidCnt <= 0) return '';
+      return '<div style="display:flex;justify-content:flex-end;margin-bottom:7px">' +
+        '<button type="button" onclick="toggleMiniOrderCancelledFilter()" style="border:1px solid ' + (incCanc ? '#93C5FD' : '#FCA5A5') + ';background:' + (incCanc ? '#EFF6FF' : '#FEF2F2') + ';color:' + (incCanc ? '#1E40AF' : '#991B1B') + ';border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer">' +
+          (incCanc ? '✅ Скрыть отменённые' : ('🚫 Показать отменённые (' + hidCnt + ')')) +
+        '</button>' +
+      '</div>';
+    }
+
     function renderOrderQuickSearchResult(res) {
       const box = document.getElementById('os-results-box');
       if (!box) return;
+      const cancBarHtml = renderMiniCancelledToggleBar_(res);
 
       // 1) Режим последних заказов (когда строка поиска пустая)
       if (res.recentMode) {
         ORDER_SEARCH_STATE.lastListRes = res;
         const list = res.matches || [];
         if (!list.length) {
-          box.innerHTML = '<div style="text-align:center;padding:18px;color:var(--muted);font-size:13px">Заказов пока нет.</div>';
+          box.innerHTML = cancBarHtml + '<div style="text-align:center;padding:18px;color:var(--muted);font-size:13px">Действующих заказов пока нет.</div>';
           return;
         }
         box.innerHTML =
+          cancBarHtml +
           '<div style="font-size:11.5px;font-weight:700;color:var(--slate);margin-bottom:8px">📋 Последние ' + list.length + ' заказов (нажмите для полной проверки):</div>' +
           list.map(m => renderOrderMatchChip(m, false)).join('');
         return;
@@ -8141,6 +8167,7 @@
       if (!res.order) {
         ORDER_SEARCH_STATE.lastListRes = null;
         box.innerHTML =
+          cancBarHtml +
           '<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px;text-align:center;color:#991B1B;font-size:13px">' +
             '<div style="font-size:22px;margin-bottom:4px">🔎</div>' +
             '<b>' + escapeClientHtml(res.message || ('Заказ «' + (res.query || '') + '» не найден')) + '</b>' +
@@ -8157,6 +8184,7 @@
         const sumTotal = res.matches.reduce((s, x) => s + (Number(x.sum) || 0), 0);
         const debtTotal = res.matches.reduce((s, x) => s + (Number(x.debt) || 0), 0);
         box.innerHTML =
+          cancBarHtml +
           '<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:9px;padding:7px 9px;margin-bottom:7px;font-size:11.5px;color:#1E3A8A">' +
             '<b>🔍 Найдено заказов по «' + escapeClientHtml(res.query || '') + '»: ' + totalCnt + '</b>' +
             (totalCnt > res.matches.length ? (' (показаны ' + res.matches.length + ')') : '') + '<br>' +
@@ -8194,7 +8222,8 @@
       const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
       const logs = Array.isArray(o.logistics) ? o.logistics : [];
       const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
-      const linkedCount = depReqs.length + pays.length + moves.length + logs.length + docs.length;
+      const linkedOrders = Array.isArray(o.linkedOrders) ? o.linkedOrders : [];
+      const linkedCount = linkedOrders.length + depReqs.length + pays.length + moves.length + logs.length + docs.length;
 
       html += '<div style="background:#fff;border:1.5px solid #CBD5E1;border-radius:10px;padding:9px 10px;margin-bottom:7px;box-shadow:0 1px 4px rgba(15,23,42,0.04)">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;flex-wrap:wrap">' +
@@ -8254,6 +8283,22 @@
       // ⚡ ВСЕ ПРОВОДКИ ПРЯМО ИЗ КАРТОЧКИ ЗАКАЗА (Касса / Отгрузка / Выкуп / Возврат / Изменение / B2B)
       ORDER_CARD_ACTION_STATE.currentOrder = o;
       html += renderOrderCardInlineActionsHtml(o);
+
+      // Связанные заказы / дубликаты (клик открывает связанный заказ)
+      if (linkedOrders.length > 0) {
+        html += '<div style="background:#EFF6FF;border:1.5px solid #93C5FD;border-radius:11px;padding:8px 10px;margin-bottom:8px;font-size:12px">' +
+          '<div style="font-size:11.5px;font-weight:800;color:#1E40AF;margin-bottom:5px">🔗 Связанные заказы / дубликаты (' + linkedOrders.length + ')</div>' +
+          linkedOrders.map((lo, idx) =>
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;' + (idx > 0 ? 'border-top:1px solid #DBEAFE;' : '') + '">' +
+              '<div>' +
+                '<span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:' + (lo.isCancelled ? '#FEE2E2' : '#DCFCE7') + ';color:' + (lo.isCancelled ? '#991B1B' : '#166534') + ';margin-right:4px">' + escapeClientHtml(lo.relationLabel || 'Связанный') + '</span>' +
+                '<b>' + escapeClientHtml(lo.orderId) + '</b> • ' + escapeClientHtml(lo.status || '') + ' • <b>' + fmtSomUi(lo.sum) + '</b>' +
+              '</div>' +
+              '<button type="button" onclick="pickOrderFromMatches(\'' + escapeClientHtml(lo.orderId) + '\')" style="border:0;background:var(--blue);color:#fff;border-radius:7px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer">Открыть ↗</button>' +
+            '</div>'
+          ).join('') +
+        '</div>';
+      }
 
       // Предупреждение по отметке оплаты из МойСклад / затёртой формуле + защищённая кнопка Админа
       if (o.formulaOverwritten || o.hasUnbackedMsPaid) {
@@ -8417,14 +8462,15 @@
     }
 
     function buildMiniOrderLinkedTreeHtml_(o) {
+      const linkedOrders = Array.isArray(o.linkedOrders) ? o.linkedOrders : [];
       const depReqs = Array.isArray(o.depositRequests) ? o.depositRequests : [];
       const pays = Array.isArray(o.payments) ? o.payments : [];
       const moves = Array.isArray(o.stockMovements) ? o.stockMovements : [];
       const logs = Array.isArray(o.logistics) ? o.logistics : [];
       const docs = Array.isArray(o.b2bDocs) ? o.b2bDocs : [];
       const rootBar = /отмен|возврат|брак/i.test(o.status || '') ? 'm-bar-r' : (Number(o.debt || 0) <= 0 ? 'm-bar-g' : 'm-bar-o');
-      const mNode = (icon, type, title, meta, sum, barCls, badge, extraHtml) =>
-        '<div class="m-node"><div class="m-node-b">' +
+      const mNode = (icon, type, title, meta, sum, barCls, badge, extraHtml, onClickAttr) =>
+        '<div class="m-node"' + (onClickAttr ? (' style="cursor:pointer" onclick="' + onClickAttr + '"') : '') + '><div class="m-node-b">' +
           '<div style="font-size:10px;font-weight:700;color:var(--muted)">' + icon + ' ' + escapeClientHtml(type) + '</div>' +
           '<div style="font-weight:800">' + escapeClientHtml(title) + '</div>' +
           (meta ? ('<div style="font-size:10.5px;color:var(--muted)">' + meta + '</div>') : '') +
@@ -8433,6 +8479,20 @@
         '</div><div class="m-node-bar ' + barCls + '">' + escapeClientHtml(badge) + '</div></div>';
 
       const grps = [];
+      if (linkedOrders.length) {
+        grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Связанные заказы / дубликаты (' + linkedOrders.length + ')</div>' +
+          linkedOrders.map(lo => mNode(
+            lo.isCancelled ? '🚫' : '🔗',
+            lo.relationLabel || 'Связанный заказ',
+            lo.orderId,
+            escapeClientHtml((lo.date || '') + ' • ' + (lo.client || '')),
+            fmtSomUi(lo.sum),
+            lo.isCancelled ? 'm-bar-r' : (Number(lo.debt || 0) <= 0 ? 'm-bar-g' : 'm-bar-o'),
+            lo.status || 'Новый',
+            '<div style="margin-top:2px;color:var(--blue);font-weight:700;font-size:11px">Открыть заказ ↗</div>',
+            'pickOrderFromMatches(\'' + escapeClientHtml(lo.orderId) + '\')'
+          )).join('') + '</div>');
+      }
       if (depReqs.length) {
         grps.push('<div class="m-tree-grp"><div class="m-tree-lbl">Заявки на оплату (ПД-*, ' + depReqs.length + ')</div>' +
           depReqs.map(d => mNode(
