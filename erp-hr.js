@@ -5,6 +5,7 @@
 
 // 1. ТАБЕЛЬ УЧЁТА РАБОЧЕГО ВРЕМЕНИ (МЕСЯЧНАЯ ШАХМАТКА + ЖУРНАЛ)
 async function renderTabel(main) {
+  main = resolveSecPane(main, 'tabel');
   const mIso = STATE.tabelMonth || new Date().toISOString().slice(0, 7);
   const r = await rpc('getTabelMonthlyMatrixV53', STATE.uid, mIso, STATE.tabelRegion);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
@@ -23,7 +24,7 @@ async function renderTabel(main) {
       <td style="font-weight:700">${e.workDays}</td><td style="color:var(--orange);font-weight:700">${e.lateDays}</td><td style="color:${e.totalFines>0?'var(--red)':'var(--green)'};font-weight:800">${fmt(e.totalFines)}</td></tr>`;
   }).join('');
 
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">⏰ Табель</h2>
       <input type="month" class="inp" value="${esc(r.month)}" onchange="STATE.tabelMonth=this.value;refreshCurrentPage()">
       ${r.canManageAll ? `<select class="inp" onchange="STATE.tabelRegion=this.value;refreshCurrentPage()"><option value="ALL"${r.activeRegion==='ALL'?' selected':''}>Все регионы</option><option value="BISHKEK"${r.activeRegion==='BISHKEK'?' selected':''}>Бишкек</option><option value="OSH"${r.activeRegion==='OSH'?' selected':''}>Ош</option></select>` : ''}
@@ -39,7 +40,7 @@ async function renderTabel(main) {
           <td style="white-space:nowrap">${j.photoUrl?`<a class="cbtn" href="${esc(j.photoUrl)}" target="_blank">📷 Фото</a> `:''}${j.gpsUrl?`<a class="cbtn" href="${esc(j.gpsUrl)}" target="_blank">📍 GPS</a>`:''}</td>
           <td style="max-width:220px;font-size:11px">${esc((j.comment||'').replace(/https?:\/\/\S+/g,'').trim())}</td></tr>`).join('')}
       </tbody></table></div>
-    </div>`;
+    </div>`);
 }
 
 function showTabelCellInfo(empIdx, day) {
@@ -207,6 +208,7 @@ async function respondHireInviteUi(code, action) {
 
 // 2. ЗАРАБОТНАЯ ПЛАТА (ВЕДОМОСТЬ + МИНИ-ОТЧЁТ + «ВСЕ МОИ ПРОДАЖИ ЗА МЕСЯЦ»)
 async function renderSalary(main, fio='') {
+  main = resolveSecPane(main, 'salary');
   const r = await rpc('getPayrollFullReportV53', STATE.uid, '', fio);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
   window._lastPayroll = r;
@@ -229,7 +231,7 @@ async function renderSalary(main, fio='') {
         <td><button class="cbtn" onclick="event.stopPropagation();openCashInputDrawer('Расход',{article:'ЗП и Аванс',counterparty:'${esc(x.fio).replace(/'/g,"\\'")}',amount:${Math.max(0,Math.round(x.toPayTotal||0))}})">💸 Выдать</button></td></tr>`).join('')}
     </tbody></table></div></div>` : '';
 
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Зарплата (Ведомость) — ${esc(r.month)}</h2>${sel}</div>
     ${tableHtml}
     <div class="kpi-grid">
@@ -260,7 +262,7 @@ async function renderSalary(main, fio='') {
     <div class="grid-2">
       <div class="card"><b>Личные авансы / удержания (${(r.advances||[]).length})</b><div style="max-height:160px;overflow-y:auto;margin-top:4px">${(r.advances||[]).map(a=>`<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid #F1F5F9">${esc(a.date)} — <b>${fmt(a.amount)} с</b> (${esc(a.article)}) ${esc(a.comment)}</div>`).join('') || 'Нет записей'}</div></div>
       <div class="card"><b>Штрафы табеля (${(r.tabelFines||[]).length})</b><div style="max-height:160px;overflow-y:auto;margin-top:4px">${(r.tabelFines||[]).map(f=>`<div style="font-size:11.5px;padding:2px 0;border-bottom:1px solid #F1F5F9">${esc(f.date)} ${esc(f.time)} — <b style="color:var(--red)">${fmt(f.fine)} с</b> (${esc(f.status)})</div>`).join('') || 'Штрафов нет ✅'}</div></div>
-    </div>`;
+    </div>`);
   applySalaryOrdersFilterLocal(flt);
 }
 
@@ -281,11 +283,12 @@ function applySalaryOrdersFilterLocal(flt) {
 
 // 3. ЕДИНЫЙ ЭКРАН СВЕРКИ МОЙСКЛАД ↔ НАША СИСТЕМА
 async function renderMsReconcile(main) {
+  main = resolveSecPane(main, 'ms_reconcile');
   const r = await rpc('getMoySkladReconciliationV53', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
   window._zeroCostRows = (r.zeroCostSales || []).map(x => [x.product, x.qty, x.revenue, x.lines]);
   const a = r.anomalies || {};
-  main.innerHTML = `
+  patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px">🔄 Сверка МойСклад ↔ Наша система</h2>
       <button class="btn btn-primary" onclick="rpc('syncAndVerifyMoySkladFull',STATE.uid,'',{dryRun:false}).then(x=>{alert(x.message||'Синхронизация завершена');refreshCurrentPage();})">🔄 Синхронизировать МС сейчас</button>
     </div>
@@ -303,18 +306,19 @@ async function renderMsReconcile(main) {
       <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th></tr></thead><tbody>
         ${(r.zeroCostSales||[]).map(x=>`<tr><td><b>${esc(x.product)}</b></td><td>${x.qty}</td><td><b>${fmt(x.revenue)}</b></td><td>${x.lines}</td></tr>`).join('') || '<tr><td colspan="4">Все позиции имеют себестоимость ✅</td></tr>'}
       </tbody></table></div>
-    </div>`;
+    </div>`);
 }
 
 // 4. АДМИНИСТРИРОВАНИЕ И АУДИТ
 async function renderAudit(main) {
+  main = resolveSecPane(main, 'audit');
   const [r, ros] = await Promise.all([
     rpc('getErpRegistryData', STATE.uid, 'audit', { limit: 60 }),
     rpc('getRolesRosterV53', STATE.uid).catch(() => ({ ok: false, employees: [] }))
   ]);
   const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
   const isAcc = Boolean(STATE.perms && STATE.perms.isAccountant);
-  main.innerHTML = `<div class="toolbar"><h2 style="font-size:18px">⚙️ Настройки и проверки</h2>
+  patchHtmlIfChanged(main, `<div class="toolbar"><h2 style="font-size:18px">⚙️ Настройки и проверки</h2>
     <button class="btn btn-primary" onclick="runAudit4BooksUi()">🔍 Проверить 4 таблицы</button>
     ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
     ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Проверка входа по коду</button>
@@ -352,7 +356,7 @@ async function renderAudit(main) {
   <details class="card"><summary style="cursor:pointer;font-weight:800;font-size:13px">Журнал ручных правок таблиц (Журнал_Аудит, ${(r.auditLog||[]).length})</summary>
     <div class="table-wrap" data-fixed-height="1" style="max-height:34vh;margin-top:6px"><table><thead><tr><th>Время</th><th>Лист</th><th>Ячейка</th><th>Стр.</th><th>Объект</th><th>Кол.</th><th>Было</th><th>Стало</th><th>Кто</th><th>Тип</th></tr></thead><tbody>
     ${(r.auditLog||[]).map(row=>`<tr>${row.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  </details>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`;
+  </details>` : `<div class="card">${esc(r.message || 'Журнал доступен руководству')}</div>`}`);
   window._auditRawEventsV56 = (r && r.eventLog) || [];
 }
 
@@ -379,6 +383,7 @@ async function runAudit4BooksUi() {
 
 // 5. ЭКРАН «⚠️ ТРЕБУЮТ РАЗБОРА» (УСИЛЕННЫЙ КОНТРОЛЬ АНОМАЛИЙ v5.5, 0-МС ФИЛЬТРЫ)
 async function renderAnomaliesReview(main, forceReload = false) {
+  main = resolveSecPane(main, 'anomalies');
   if (forceReload || !window._anomaliesCacheV55) {
     const r = await rpc('getAnomaliesReviewV55', STATE.uid);
     if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r && r.message) || 'Нет доступа')}</div>`; return; }
@@ -393,31 +398,33 @@ async function renderAnomaliesReview(main, forceReload = false) {
   const curQ = STATE.anomaliesQ || '';
   const showRes = Boolean(STATE.anomaliesShowResolved);
 
-  main.innerHTML = `
-    <div class="toolbar">
-      <h2>⚠️ Пульт решений — Требуют разбора</h2>
-      <span style="font-size:11px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
-      <button class="btn" onclick="renderAnomaliesReview(document.getElementById('reports-tab-body') || document.getElementById('main-content'), true)">↻</button>
-      <div class="stat-strip" style="margin:0 0 0 auto">
-        <div class="stat-pill clickable${curSev==='ALL'&&!showRes?' active':''}" data-ano-sev="ALL" onclick="setAnomaliesSevQuick('ALL')"><span class="lbl">Всего:</span><span class="val">${c.total || 0}</span></div>
-        <div class="stat-pill clickable${curSev==='CRIT'?' active':''}" data-ano-sev="CRIT" onclick="setAnomaliesSevQuick('CRIT')"><span class="lbl">🔴 Крит:</span><span class="val" style="color:var(--red)">${c.crit || 0}</span></div>
-        <div class="stat-pill clickable${curSev==='WARN'?' active':''}" data-ano-sev="WARN" onclick="setAnomaliesSevQuick('WARN')"><span class="lbl">🟡 Внимание:</span><span class="val" style="color:var(--orange)">${c.warn || 0}</span></div>
-        <div class="stat-pill clickable${showRes?' active':''}" id="ano-show-res-btn" onclick="STATE.anomaliesShowResolved=!STATE.anomaliesShowResolved;this.classList.toggle('active',STATE.anomaliesShowResolved);applyAnomaliesFilterLocal()"><span class="lbl">✅ Разобрано:</span><span class="val" style="color:var(--green)">${c.resolvedCount || 0}</span></div>
+  if (!document.getElementById('ano-wrap')) {
+    main.innerHTML = `
+      <div class="toolbar">
+        <h2>⚠️ Пульт решений — Требуют разбора</h2>
+        <span style="font-size:11px;color:var(--muted)">Срез: ${esc(r.generatedAt || '')}</span>
+        <button class="btn" onclick="renderAnomaliesReview(document.querySelector('#reports-tab-body .rep-sub-pane[data-rep-pane=\"anomalies\"]') || getSecPane('anomalies'), true)">↻</button>
+        <div class="stat-strip" style="margin:0 0 0 auto">
+          <div class="stat-pill clickable${curSev==='ALL'&&!showRes?' active':''}" data-ano-sev="ALL" onclick="setAnomaliesSevQuick('ALL')"><span class="lbl">Всего:</span><span class="val">${c.total || 0}</span></div>
+          <div class="stat-pill clickable${curSev==='CRIT'?' active':''}" data-ano-sev="CRIT" onclick="setAnomaliesSevQuick('CRIT')"><span class="lbl">🔴 Крит:</span><span class="val" style="color:var(--red)">${c.crit || 0}</span></div>
+          <div class="stat-pill clickable${curSev==='WARN'?' active':''}" data-ano-sev="WARN" onclick="setAnomaliesSevQuick('WARN')"><span class="lbl">🟡 Внимание:</span><span class="val" style="color:var(--orange)">${c.warn || 0}</span></div>
+          <div class="stat-pill clickable${showRes?' active':''}" id="ano-show-res-btn" onclick="STATE.anomaliesShowResolved=!STATE.anomaliesShowResolved;this.classList.toggle('active',STATE.anomaliesShowResolved);applyAnomaliesFilterLocal()"><span class="lbl">✅ Разобрано:</span><span class="val" style="color:var(--green)">${c.resolvedCount || 0}</span></div>
+        </div>
       </div>
-    </div>
-    <div class="toolbar">
-      <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:210px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
-      <select id="ano-sev-sel" class="inp" onchange="STATE.anomaliesSev=this.value;syncAnomaliesStatPills();applyAnomaliesFilterLocal()">
-        <option value="ALL"${curSev==='ALL'?' selected':''}>Любая важность</option>
-        <option value="CRIT"${curSev==='CRIT'?' selected':''}>🔴 Критичные</option>
-        <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Внимание</option>
-      </select>
-      <select class="inp" onchange="STATE.anomaliesCat=this.value;applyAnomaliesFilterLocal()">
-        <option value="ALL"${curCat==='ALL'?' selected':''}>Все категории</option>
-        ${cats.map(cat => `<option value="${esc(cat)}"${curCat===cat?' selected':''}>${esc(cat)}</option>`).join('')}
-      </select>
-    </div>
-    <div id="ano-wrap"></div>`;
+      <div class="toolbar">
+        <input id="ano-q" class="inp" value="${esc(curQ)}" placeholder="Поиск по заказу, клиенту, сумме..." style="width:210px" oninput="STATE.anomaliesQ=this.value;applyAnomaliesFilterLocal()">
+        <select id="ano-sev-sel" class="inp" onchange="STATE.anomaliesSev=this.value;syncAnomaliesStatPills();applyAnomaliesFilterLocal()">
+          <option value="ALL"${curSev==='ALL'?' selected':''}>Любая важность</option>
+          <option value="CRIT"${curSev==='CRIT'?' selected':''}>🔴 Критичные</option>
+          <option value="WARN"${curSev==='WARN'?' selected':''}>🟡 Внимание</option>
+        </select>
+        <select class="inp" onchange="STATE.anomaliesCat=this.value;applyAnomaliesFilterLocal()">
+          <option value="ALL"${curCat==='ALL'?' selected':''}>Все категории</option>
+          ${cats.map(cat => `<option value="${esc(cat)}"${curCat===cat?' selected':''}>${esc(cat)}</option>`).join('')}
+        </select>
+      </div>
+      <div id="ano-wrap"></div>`;
+  }
   applyAnomaliesFilterLocal();
 }
 
@@ -524,6 +531,7 @@ async function reopenDepFromAnoUi(reqIdVal) {
 
 // --- 📜 ОБЩИЙ ЖУРНАЛ (АУДИТ + ЛЕНТА ВСЕХ ОПЕРАЦИЙ) ---
 async function renderUnifiedJournal(main, forceReload=false) {
+  main = resolveSecPane(main, 'journal');
   const days = Number(STATE.journalDays) || 7;
   if (forceReload || !window._journalCacheV55 || (Number(window._journalCacheV55.days) || 0) < days) {
     const r = await rpc('getUnifiedAuditJournalV55', STATE.uid, { days, maxEvents: 400, maxFeed: 200 });
@@ -537,38 +545,40 @@ async function renderUnifiedJournal(main, forceReload=false) {
   const curQ = STATE.journalQ || '';
   const allActors = [...new Set((r.events || []).map(x => x.actor).concat((r.feed || []).map(x => x.actor)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
 
-  main.innerHTML = `
-    <div class="toolbar" style="margin-bottom:5px">
-      <h2>📜 Общий журнал</h2>
-      <button class="chip ${tab==='audit'?'active':''}" onclick="STATE.journalTab='audit';renderUnifiedJournal(document.getElementById('main-content'),false)">🛡️ Журнал действий (${(r.events||[]).length})</button>
-      <button class="chip ${tab==='feed'?'active':''}" onclick="STATE.journalTab='feed';renderUnifiedJournal(document.getElementById('main-content'),false)">⚡ Лента операций (${(r.feed||[]).length})</button>
-      <span style="font-size:11px;color:var(--muted);margin-left:auto">Срез: ${esc(r.generatedAt || '')}</span>
-      <button class="btn" onclick="exportJournalCsvUi()">⬇️ CSV</button>
-      <button class="btn" onclick="renderUnifiedJournal(document.getElementById('main-content'),true)">↻</button>
-    </div>
-    <div class="toolbar" style="margin-bottom:5px">
-      <input id="jrn-q" class="inp" value="${esc(curQ)}" placeholder="Поиск: ID, заказ, ФИО, текст..." style="width:230px" oninput="STATE.journalQ=this.value;applyJournalFilterLocal()">
-      <select class="inp" onchange="STATE.journalMod=this.value;applyJournalFilterLocal()">
-        <option value="ALL"${curMod==='ALL'?' selected':''}>Все модули</option>
-        <option value="ORDER"${curMod==='ORDER'?' selected':''}>📦 Заказы</option>
-        <option value="CASH"${curMod==='CASH'?' selected':''}>💰 Касса</option>
-        <option value="STOCK"${curMod==='STOCK'?' selected':''}>🏭 Склад</option>
-        <option value="LOGISTICS"${curMod==='LOGISTICS'?' selected':''}>🚚 Логистика</option>
-        <option value="CRM"${curMod==='CRM'?' selected':''}>👥 CRM</option>
-        <option value="ANOMALY"${curMod==='ANOMALY'?' selected':''}>⚠️ Аномалии</option>
-        <option value="AUDIT"${curMod==='AUDIT'?' selected':''}>🛡️ Аудит</option>
-        <option value="WEB_AUTH"${curMod==='WEB_AUTH'?' selected':''}>🔐 Входы</option>
-      </select>
-      <select class="inp" onchange="STATE.journalActor=this.value;applyJournalFilterLocal()">
-        <option value="ALL"${curActor==='ALL'?' selected':''}>Все сотрудники</option>
-        ${allActors.map(a => `<option value="${esc(a)}"${curActor===a?' selected':''}>${esc(a)}</option>`).join('')}
-      </select>
-      <select class="inp" onchange="STATE.journalDays=Number(this.value)||7;renderUnifiedJournal(document.getElementById('main-content'),false)">
-        ${[1,3,7,14,30].map(d => `<option value="${d}"${days===d?' selected':''}>За ${d} дн.</option>`).join('')}
-      </select>
-      <span id="jrn-count" style="font-size:11.5px;color:var(--muted)"></span>
-    </div>
-    <div id="jrn-wrap"></div>`;
+  if (!document.getElementById('jrn-wrap')) {
+    main.innerHTML = `
+      <div class="toolbar" style="margin-bottom:5px">
+        <h2>📜 Общий журнал</h2>
+        <button class="chip ${tab==='audit'?'active':''}" data-jtab="audit" onclick="STATE.journalTab='audit';document.querySelectorAll('[data-jtab]').forEach(b=>b.classList.toggle('active',b.dataset.jtab==='audit'));applyJournalFilterLocal()">🛡️ Журнал действий (${(r.events||[]).length})</button>
+        <button class="chip ${tab==='feed'?'active':''}" data-jtab="feed" onclick="STATE.journalTab='feed';document.querySelectorAll('[data-jtab]').forEach(b=>b.classList.toggle('active',b.dataset.jtab==='feed'));applyJournalFilterLocal()">⚡ Лента операций (${(r.feed||[]).length})</button>
+        <span style="font-size:11px;color:var(--muted);margin-left:auto">Срез: ${esc(r.generatedAt || '')}</span>
+        <button class="btn" onclick="exportJournalCsvUi()">⬇️ CSV</button>
+        <button class="btn" onclick="renderUnifiedJournal(getSecPane('journal'),true)">↻</button>
+      </div>
+      <div class="toolbar" style="margin-bottom:5px">
+        <input id="jrn-q" class="inp" value="${esc(curQ)}" placeholder="Поиск: ID, заказ, ФИО, текст..." style="width:230px" oninput="STATE.journalQ=this.value;applyJournalFilterLocal()">
+        <select class="inp" onchange="STATE.journalMod=this.value;applyJournalFilterLocal()">
+          <option value="ALL"${curMod==='ALL'?' selected':''}>Все модули</option>
+          <option value="ORDER"${curMod==='ORDER'?' selected':''}>📦 Заказы</option>
+          <option value="CASH"${curMod==='CASH'?' selected':''}>💰 Касса</option>
+          <option value="STOCK"${curMod==='STOCK'?' selected':''}>🏭 Склад</option>
+          <option value="LOGISTICS"${curMod==='LOGISTICS'?' selected':''}>🚚 Логистика</option>
+          <option value="CRM"${curMod==='CRM'?' selected':''}>👥 CRM</option>
+          <option value="ANOMALY"${curMod==='ANOMALY'?' selected':''}>⚠️ Аномалии</option>
+          <option value="AUDIT"${curMod==='AUDIT'?' selected':''}>🛡️ Аудит</option>
+          <option value="WEB_AUTH"${curMod==='WEB_AUTH'?' selected':''}>🔐 Входы</option>
+        </select>
+        <select class="inp" onchange="STATE.journalActor=this.value;applyJournalFilterLocal()">
+          <option value="ALL"${curActor==='ALL'?' selected':''}>Все сотрудники</option>
+          ${allActors.map(a => `<option value="${esc(a)}"${curActor===a?' selected':''}>${esc(a)}</option>`).join('')}
+        </select>
+        <select class="inp" onchange="STATE.journalDays=Number(this.value)||7;renderUnifiedJournal(getSecPane('journal'),true)">
+          ${[1,3,7,14,30].map(d => `<option value="${d}"${days===d?' selected':''}>За ${d} дн.</option>`).join('')}
+        </select>
+        <span id="jrn-count" style="font-size:11.5px;color:var(--muted)"></span>
+      </div>
+      <div id="jrn-wrap"></div>`;
+  }
   applyJournalFilterLocal();
 }
 
