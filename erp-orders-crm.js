@@ -681,11 +681,15 @@ function renderNewOrderDrawerHtml() {
       </div>
     </div>
     <div class="card" style="background:#FFFBEB;border-color:#FCD34D">
-      <b style="display:block;margin-bottom:6px">💳 Задаток / Оплата при оформлении</b>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+        <b>💳 Задаток / Оплата при оформлении (1 или 2–3+ кошелька)</b>
+        <button type="button" class="btn" style="font-size:11px;padding:3px 8px" onclick="addNewOrderDepPartErp()">➕ Ещё кошелёк</button>
+      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <input id="no-dep" class="inp" type="number" min="0" placeholder="Сумма задатка (0 = без задатка)">
+        <input id="no-dep" class="inp" type="number" min="0" placeholder="Сумма 1 (0 = без задатка)">
         <select id="no-wal" class="inp">${wallets.map(w => `<option>${esc(w)}</option>`).join('')}</select>
       </div>
+      <div id="no-dep-extra" style="margin-top:6px"></div>
     </div>
     <button class="btn btn-green" style="width:100%;padding:10px;font-size:14px" onclick="submitNewOrderErp()">✅ Создать заказ</button>
   `);
@@ -719,11 +723,38 @@ function pickNewOrderSku(idx, val) {
   renderNewOrderItemsOnly();
 }
 
+function addNewOrderDepPartErp() {
+  const box = document.getElementById('no-dep-extra');
+  const mainSel = document.getElementById('no-wal');
+  if (!box || !mainSel) return;
+  const opts = Array.from(mainSel.options).map(o => o.value);
+  const used = new Set([mainSel.value, ...Array.from(box.querySelectorAll('.no-dp-wal')).map(s => s.value)]);
+  const nextW = opts.find(w => !used.has(w)) || opts[0] || '';
+  const row = document.createElement('div');
+  row.className = 'no-dp-row';
+  row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 28px;gap:6px;margin-bottom:5px;align-items:center';
+  row.innerHTML = `<input class="inp no-dp-amt" type="number" min="0" placeholder="Сумма (сом)">` +
+    `<select class="inp no-dp-wal">${opts.map(w => `<option${w===nextW?' selected':''}>${esc(w)}</option>`).join('')}</select>` +
+    `<button type="button" class="cbtn" onclick="this.parentElement.remove()">×</button>`;
+  box.appendChild(row);
+}
+
 async function submitNewOrderErp() {
   const items = window._newOrderItems.filter(it => it.product && it.qty > 0);
   if (!items.length) { alert('Добавьте хотя бы один товар.'); return; }
   const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
   const dep = Math.max(0, Number(document.getElementById('no-dep').value) || 0);
+  const mainWal = document.getElementById('no-wal').value;
+  const depositParts = [];
+  if (dep > 0) depositParts.push({ wallet: mainWal, amount: dep });
+  document.querySelectorAll('#no-dep-extra .no-dp-row').forEach(row => {
+    const a = Math.max(0, Number((row.querySelector('.no-dp-amt') || {}).value) || 0);
+    const w = (row.querySelector('.no-dp-wal') || {}).value || '';
+    if (a > 0 && w) depositParts.push({ wallet: w, amount: a });
+  });
+  const totalDep = depositParts.reduce((s, d) => s + d.amount, 0);
+  const payTypeEl = document.getElementById('no-pt');
+  const effPayType = depositParts.length > 1 ? 'Смешанная оплата' : payTypeEl.value;
   const r = await rpc('createOrder', STATE.uid, {
     clientReqId: reqId('ord'),
     clientName: document.getElementById('no-cli').value.trim(),
@@ -731,12 +762,14 @@ async function submitNewOrderErp() {
     branch: document.getElementById('no-br').value,
     region: document.getElementById('no-reg').value.trim(),
     address: document.getElementById('no-addr').value.trim(),
-    payType: document.getElementById('no-pt').value,
+    payType: effPayType,
+    paymentParts: depositParts.length > 1 ? depositParts.map(d => ({ method: d.wallet, amount: d.amount })) : undefined,
     leadSource: document.getElementById('no-src').value.trim(),
     items,
     amount: total,
-    depositAmount: dep,
-    depositWallet: dep > 0 ? document.getElementById('no-wal').value : '',
+    depositAmount: totalDep,
+    depositWallet: depositParts.length > 0 ? depositParts[0].wallet : '',
+    depositParts: depositParts.length > 0 ? depositParts : undefined,
     inputMethod: 'Web ERP'
   });
   alert(r.message || (r.ok ? '✅ Заказ создан!' : 'Ошибка'));
@@ -826,6 +859,10 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
     ...dictStatuses
   ].filter(Boolean)));
   const payTypes = (STATE.dicts && STATE.dicts.payTypes) || ['Выкуп','Наличные','Перевод (МБанк / О! / Оптима)','Рассрочка (Зеро)','Рассрочка (Мадал)','Безнал по р/с (ОсОО / ИП)'];
+  const empListAdm = Array.from(new Set([
+    ...(o.manager ? [o.manager] : []),
+    ...((STATE.dicts && Array.isArray(STATE.dicts.employees)) ? STATE.dicts.employees.map(e => (e && e.fio) ? e.fio : String(e || '')).filter(Boolean) : [])
+  ]));
   const admHtml = isAdm ? `
     <div class="doc-card doc-edit-card">
       <div class="doc-card-title">✏️ Правка заказа (с защитой [LOCK_MS])</div>
@@ -837,6 +874,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
         <label style="font-size:11px">Клиент<input id="ao-cli" class="inp" style="width:100%" value="${esc(o.client||'')}"></label>
         <label style="font-size:11px">Телефон<input id="ao-ph" class="inp" style="width:100%" value="${esc(o.phone||'')}"></label>
       </div>
+      <label style="font-size:11px;display:block;margin-top:5px">👤 Менеджер заказа<select id="ao-mgr" class="inp" style="width:100%">${empListAdm.map(m=>`<option${m===o.manager?' selected':''}>${esc(m)}</option>`).join('')}</select></label>
       <label style="font-size:11px;display:block;margin-top:5px">Адрес<input id="ao-addr" class="inp" style="width:100%" value="${esc(o.address||'')}"></label>
       <label style="font-size:11px;display:block;margin-top:5px">💬 Комментарий к заказу<textarea id="ao-comment" class="inp" rows="2" style="width:100%;font-family:inherit">${esc(o.msComment||'')}</textarea></label>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
@@ -1312,6 +1350,7 @@ async function saveAdminEditOrder(oid, closeAfter = false) {
   const receiptBase64 = (typeof fileToBase64 === 'function') ? await fileToBase64('ao-file') : '';
   const r = await rpc('adminEditOrderV52', STATE.uid, {
     orderId: oid,
+    manager: (document.getElementById('ao-mgr') || {}).value,
     sum: document.getElementById('ao-sum').value,
     bankFee: document.getElementById('ao-fee').value,
     status: document.getElementById('ao-st').value,
