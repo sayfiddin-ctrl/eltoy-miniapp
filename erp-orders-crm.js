@@ -841,7 +841,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
       : '<span style="color:#B45309;margin-left:6px;font-size:11px">(без фото чека)</span>';
     const btns = (d.status === 'PENDING' && d.canApprove)
       ? `<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap">
-          <button type="button" class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','approve','${esc(o.orderId)}')">✅ Подтвердить → в Кассу</button>
+          <button type="button" class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','approve','${esc(o.orderId)}','${esc(d.wallet||'').replace(/'/g,"")}',${Number(d.amount)||0})">✅ Подтвердить → в Кассу</button>
           <button type="button" class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="respondDepositFromOrderDrawer('${esc(d.id)}','reject','${esc(o.orderId)}')">❌ Не поступило</button>
         </div>`
       : '';
@@ -1262,9 +1262,28 @@ function copyOrderInvoiceTextErp() {
   navigator.clipboard.writeText(txt).then(() => alert('✅ Накладная заказа скопирована!')).catch(() => prompt('Скопируйте накладную:', txt));
 }
 
-async function respondDepositFromOrderDrawer(reqId, act, orderId) {
-  if (act === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
-  const r = await rpc('respondDepositConfirmRequest', STATE.uid, reqId, act);
+async function respondDepositFromOrderDrawer(reqId, act, orderId, walletOpt, amountOpt) {
+  if (/^rej/i.test(String(act || '')) && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
+  let bankFeeArg;
+  if (/^app|^ok/i.test(String(act || '')) && /мадал|ab\s*business|абанк|рассроч/i.test(String(walletOpt || ''))) {
+    const amt = Math.max(0, Number(amountOpt) || 0);
+    const pt = String((window._curOrderObj && window._curOrderObj.payType) || '').toLowerCase();
+    let defPct = /мадал/i.test(String(walletOpt || '') + ' ' + pt) ? 5 : 0;
+    if (/зеро\s*12|12\s*м/.test(pt)) defPct = 15;
+    else if (/зеро\s*6|6\s*м/.test(pt)) defPct = 10;
+    else if (/зеро\s*3|3\s*м/.test(pt)) defPct = 5;
+    const defFee = Math.round(amt * defPct / 100);
+    const rawFee = prompt(
+      `Комиссия банка по заявке ${reqId} (${walletOpt}, ${fmt(amt)} сом):\n` +
+      `• Мадал / Зеро 3м = 5% (${fmt(Math.round(amt * 0.05))} сом)\n` +
+      `• Зеро 6м = 10% (${fmt(Math.round(amt * 0.10))} сом) | Зеро 12м = 15% (${fmt(Math.round(amt * 0.15))} сом)\n` +
+      `Оставьте 0, если комиссии нет:`,
+      String(defFee)
+    );
+    if (rawFee === null) return;
+    bankFeeArg = Math.max(0, Number(String(rawFee).replace(/[^\d.,]/g, '').replace(',', '.')) || 0);
+  }
+  const r = await rpc('respondDepositConfirmRequest', STATE.uid, reqId, act, bankFeeArg);
   alert((r && r.message) || 'Готово');
   if (r && r.ok) {
     openOrderDrawer(orderId);
