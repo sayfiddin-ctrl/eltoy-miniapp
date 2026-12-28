@@ -220,32 +220,93 @@ async function openShopSaleDrawer() {
   const cat = await ensureCatalogCache();
   const rawWallets = (STATE.dicts && STATE.dicts.wallets) || ['Наличка Магазин №1', 'Наличка Бишкек', 'Наличка Ош'];
   const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
+  window._shopSaleWalletsErp = wallets;
   const opts = cat.slice(0, 1200).map(x => `<option value="${esc(x.name || x.search)}">`).join('');
   openDrawer(`
     <h2 style="margin-bottom:8px">🏪 Быстрая офлайн-продажа</h2>
     <datalist id="shop-dl">${opts}</datalist>
-    <label style="display:block;margin-bottom:6px;font-weight:700">Товар *<input id="shs-prod" class="inp" list="shop-dl" style="width:100%" onchange="const f=(STATE.catalogCache||[]).find(x=>(x.name||x.search)===this.value);if(f)document.getElementById('shs-price').value=f.max||f.min||0;"></label>
+    <label style="display:block;margin-bottom:6px;font-weight:700">Товар *<input id="shs-prod" class="inp" list="shop-dl" style="width:100%" onchange="const f=(STATE.catalogCache||[]).find(x=>(x.name||x.search)===this.value);if(f){document.getElementById('shs-price').value=f.max||f.min||0;updateShopMixedTotalErp();}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
-      <label style="font-weight:700">Кол-во<input id="shs-qty" class="inp" type="number" min="1" value="1" style="width:100%"></label>
-      <label style="font-weight:700">Цена за шт<input id="shs-price" class="inp" type="number" min="0" value="0" style="width:100%"></label>
+      <label style="font-weight:700">Кол-во<input id="shs-qty" class="inp" type="number" min="1" value="1" style="width:100%" oninput="updateShopMixedTotalErp()"></label>
+      <label style="font-weight:700">Цена за шт<input id="shs-price" class="inp" type="number" min="0" value="0" style="width:100%" oninput="updateShopMixedTotalErp()"></label>
     </div>
-    <label style="display:block;margin-bottom:6px;font-weight:700">Кошелёк<select id="shs-wal" class="inp" style="width:100%">${wallets.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>
+    <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-weight:700">Кошелёк 1<select id="shs-wal" class="inp" style="width:100%">${wallets.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>
+      <label style="font-weight:700">Сумма 1 (пусто = вся)<input id="shs-amt1" class="inp" type="number" min="0" step="any" placeholder="Вся сумма" style="width:100%" oninput="updateShopMixedTotalErp()"></label>
+    </div>
+    <div style="margin-bottom:8px;padding:7px 9px;border:1px dashed #93C5FD;border-radius:8px;background:#F8FAFC">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <span style="font-size:11.5px;font-weight:700;color:#1E3A8A">🔀 Смешанная оплата (2–3+ кошелька)</span>
+        <button type="button" class="btn" style="font-size:11px;padding:3px 8px" onclick="addShopMixedPartErp()">➕ Добавить кошелёк</button>
+      </div>
+      <div id="shs-mix-box" style="margin-top:6px"></div>
+      <div id="shs-mix-tot" style="font-size:11.5px;font-weight:800;color:#065F46;margin-top:4px;display:none"></div>
+    </div>
     <label style="display:block;margin-bottom:6px;font-weight:700">Кто продал (консультант)<input id="shs-cons" class="inp" style="width:100%" value="${esc(STATE.user.fio)}"></label>
     <label style="display:block;margin-bottom:10px">Покупатель (необяз.)<input id="shs-cli" class="inp" style="width:100%" value="Покупатель магазина"></label>
     <button class="btn btn-green" style="width:100%;padding:10px" onclick="submitShopSaleUi()">✅ Провести продажу</button>
   `);
 }
+function addShopMixedPartErp() {
+  const box = document.getElementById('shs-mix-box');
+  if (!box) return;
+  const wallets = window._shopSaleWalletsErp || ['Наличка Магазин №1', 'МБанк Эрбол', 'AB Business'];
+  const mainWal = (document.getElementById('shs-wal') || {}).value || '';
+  const used = new Set([mainWal, ...Array.from(box.querySelectorAll('.shs-mp-wal')).map(s => s.value)]);
+  const nextWal = wallets.find(w => !used.has(w)) || wallets[0] || '';
+  const total = (Number((document.getElementById('shs-qty') || {}).value) || 1) * (Number((document.getElementById('shs-price') || {}).value) || 0);
+  const a1 = Number((document.getElementById('shs-amt1') || {}).value) || 0;
+  let prevExtra = 0;
+  box.querySelectorAll('.shs-mp-amt').forEach(el => { prevExtra += Number(el.value) || 0; });
+  const rest = Math.max(0, Math.round(total - a1 - prevExtra));
+  const row = document.createElement('div');
+  row.className = 'shs-mp-row';
+  row.style.cssText = 'display:grid;grid-template-columns:1.5fr 1fr 28px;gap:5px;margin-bottom:5px;align-items:center';
+  row.innerHTML = `<select class="inp shs-mp-wal" style="width:100%;font-size:11.5px">${wallets.map(w => `<option${w===nextWal?' selected':''}>${esc(w)}</option>`).join('')}</select>` +
+    `<input class="inp shs-mp-amt" type="number" min="0" step="any" value="${rest || ''}" placeholder="Сумма" style="width:100%;font-size:11.5px" oninput="updateShopMixedTotalErp()">` +
+    `<button type="button" class="cbtn" onclick="this.parentElement.remove();updateShopMixedTotalErp()">×</button>`;
+  box.appendChild(row);
+  updateShopMixedTotalErp();
+}
+function updateShopMixedTotalErp() {
+  const box = document.getElementById('shs-mix-box');
+  const totEl = document.getElementById('shs-mix-tot');
+  if (!box || !totEl) return;
+  const rows = box.querySelectorAll('.shs-mp-row');
+  if (!rows.length) { totEl.style.display = 'none'; return; }
+  const total = (Number((document.getElementById('shs-qty') || {}).value) || 1) * (Number((document.getElementById('shs-price') || {}).value) || 0);
+  const a1 = Number((document.getElementById('shs-amt1') || {}).value) || 0;
+  let sum = a1;
+  rows.forEach(r => { sum += Number((r.querySelector('.shs-mp-amt') || {}).value) || 0; });
+  const diff = total - sum;
+  totEl.style.display = 'block';
+  totEl.textContent = `Оплата по ${rows.length + 1} кошелькам: ${fmt(sum)} из ${fmt(total)} сом` + (Math.abs(diff) < 1 ? ' ✅' : (diff > 0 ? ` (остаток: ${fmt(diff)})` : ` (⚠️ лишнее: +${fmt(-diff)})`));
+}
 async function submitShopSaleUi() {
   const qty = Number(document.getElementById('shs-qty').value) || 1;
   const price = Number(document.getElementById('shs-price').value) || 0;
+  const mainWal = document.getElementById('shs-wal').value;
+  const amt1Raw = String((document.getElementById('shs-amt1') || {}).value || '').trim();
+  const extraRows = Array.from(document.querySelectorAll('#shs-mix-box .shs-mp-row'));
+  const paymentParts = [];
+  if (extraRows.length > 0) {
+    const a1 = Number(amt1Raw) || 0;
+    if (a1 > 0) paymentParts.push({ wallet: mainWal, amount: a1 });
+    extraRows.forEach(row => {
+      const w = (row.querySelector('.shs-mp-wal') || {}).value || '';
+      const a = Number((row.querySelector('.shs-mp-amt') || {}).value) || 0;
+      if (w && a > 0) paymentParts.push({ wallet: w, amount: a });
+    });
+  }
   const r = await rpc('createShopOfflineSale', STATE.uid, {
     clientReqId: reqId('shop'),
     branch: STATE.user.branch && !/все/i.test(STATE.user.branch) ? STATE.user.branch : 'Бишкек — Магазин №1',
     items: [{ product: document.getElementById('shs-prod').value.trim(), qty, price }],
-    wallet: document.getElementById('shs-wal').value,
+    wallet: mainWal,
+    paymentParts: paymentParts.length > 1 ? paymentParts : undefined,
     consultantFio: document.getElementById('shs-cons').value.trim(),
     clientName: document.getElementById('shs-cli').value.trim(),
-    payType: 'Наличные',
+    payType: paymentParts.length > 1 ? 'Смешанная оплата' : 'Наличные',
     inputMethod: 'Web ERP'
   });
   alert(r.message || 'Готово'); if (r.ok) { window._stockOvCache = null; closeDrawer(); refreshCurrentPage(); }
