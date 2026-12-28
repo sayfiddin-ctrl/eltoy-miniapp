@@ -484,12 +484,21 @@
               <div class="grid-2">
                 <div class="field">
                   <label>Оплачено сейчас (сом)</label>
-                  <input id="shop-paid" type="number" min="0" step="any" value="0">
+                  <input id="shop-paid" type="number" min="0" step="any" value="0" oninput="updateShopMixedTotalMini()">
                 </div>
                 <div class="field hidden" id="shop-bankfee-wrap">
                   <label>Комиссия банка (сом)</label>
                   <input id="shop-bankfee" type="number" min="0" step="any" value="0">
                 </div>
+              </div>
+
+              <div style="margin-bottom:10px;padding:8px;border:1px dashed #93C5FD;border-radius:10px;background:#F8FAFC">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <span style="font-size:11.5px;font-weight:700;color:#1E3A8A">🔀 Смешанная оплата (2–3+ кошелька)</span>
+                  <button type="button" class="btn btn-outline" style="width:auto;min-height:30px;padding:3px 9px;font-size:11.5px" onclick="addShopMixedPartMini()">➕ Ещё кошелёк</button>
+                </div>
+                <div id="shop-extra-parts" style="margin-top:6px"></div>
+                <div id="shop-mixed-total" style="font-size:11.5px;font-weight:800;color:#065F46;margin-top:4px" class="hidden"></div>
               </div>
 
               <details class="extra-box">
@@ -983,6 +992,8 @@
                   <select id="ord-mix-m2"><option>Наличка</option><option>MBank</option><option>Айыл Банк</option><option>Зеро 3м (5%)</option><option>Зеро 6м (10%)</option><option>Зеро 12м (15%)</option><option>Мадал 4м (5%)</option><option>Выкуп</option><option>Карыз</option></select>
                   <input id="ord-mix-a2" type="number" min="0" step="any" placeholder="Остаток 2 (сом)">
                 </div>
+                <div id="ord-mix-extra" style="margin-top:6px"></div>
+                <button type="button" class="btn btn-outline" style="min-height:30px;padding:3px 9px;font-size:11.5px;margin-top:6px" onclick="addOrderMixedPartMini()">➕ Добавить 3-й и далее способ</button>
               </div>
             </div>
 
@@ -1005,6 +1016,8 @@
                     <select id="ord-deposit-wallet" onchange="updateOrderDepositFlowHint()"></select>
                   </div>
                 </div>
+                <div id="ord-dep-extra" style="margin-bottom:6px"></div>
+                <button type="button" class="btn btn-outline" style="min-height:30px;padding:3px 9px;font-size:11.5px;margin-bottom:8px" onclick="addOrderDepPartMini()">🔀 + Ещё кошелёк (смешанный задаток)</button>
                 <div class="field" style="margin-bottom:8px">
                   <input id="ord-deposit-cam-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleOrderDepositPhoto(event)">
                   <input id="ord-deposit-photo-input" type="file" accept="image/*" style="display:none" onchange="handleOrderDepositPhoto(event)">
@@ -1619,12 +1632,21 @@
             <div class="grid-2">
               <div class="field">
                 <label>Сумма (сом) <span class="req">*</span></label>
-                <input id="cash-amount" type="number" min="1" step="any" placeholder="0" required oninput="updateCashNetPreview(); updateCashLimitHint(false)">
+                <input id="cash-amount" type="number" min="1" step="any" placeholder="0" required oninput="updateCashNetPreview(); updateCashLimitHint(false); updateCashMixedTotalMini()">
               </div>
               <div class="field" id="cash-bankfee-wrap">
                 <label>Комиссия банка (сом)</label>
                 <input id="cash-bankfee" type="number" min="0" step="any" value="0" oninput="updateCashNetPreview()">
               </div>
+            </div>
+
+            <div id="cash-mixed-wrap" style="margin-bottom:10px;padding:8px;border:1px dashed #93C5FD;border-radius:10px;background:#F8FAFC">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <span style="font-size:11.5px;font-weight:700;color:#1E3A8A">🔀 Смешанная оплата (2–3+ кошелька)</span>
+                <button type="button" class="btn btn-outline" style="width:auto;min-height:30px;padding:3px 9px;font-size:11.5px" onclick="addCashMixedPartMini()">➕ Ещё кошелёк</button>
+              </div>
+              <div id="cash-extra-parts" style="margin-top:6px"></div>
+              <div id="cash-mixed-total" style="font-size:11.5px;font-weight:800;color:#065F46;margin-top:4px" class="hidden"></div>
             </div>
 
             <div id="cash-net-preview" class="banner banner-info hidden" style="font-size:12px"></div>
@@ -3680,6 +3702,34 @@
       }
     }
 
+    function addOrderMixedPartMini() {
+      const box = document.getElementById('ord-mix-extra');
+      if (!box) return;
+      const row = document.createElement('div');
+      row.className = 'ord-mix-ex-row';
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px;gap:6px;margin-bottom:6px;align-items:center';
+      row.innerHTML = '<select class="ord-mx-m"><option>Наличка</option><option>MBank</option><option>Айыл Банк</option><option>Зеро 3м (5%)</option><option>Зеро 6м (10%)</option><option>Зеро 12м (15%)</option><option>Мадал 4м (5%)</option><option>Выкуп</option><option>Карыз</option></select>' +
+        '<input class="ord-mx-a" type="number" min="0" step="any" placeholder="Сумма (сом)">' +
+        '<button type="button" onclick="this.parentElement.remove()" style="border:1px solid #CBD5E1;background:#fff;border-radius:8px;height:34px;font-weight:800">×</button>';
+      box.appendChild(row);
+    }
+
+    function addOrderDepPartMini() {
+      const box = document.getElementById('ord-dep-extra');
+      const mainSel = document.getElementById('ord-deposit-wallet');
+      if (!box || !mainSel) return;
+      const opts = Array.from(mainSel.options).filter(o => o.value).map(o => o.value);
+      const used = new Set([mainSel.value].concat(Array.from(box.querySelectorAll('.ord-dp-w')).map(s => s.value)));
+      const nextW = opts.find(w => !used.has(w)) || opts[0] || '';
+      const row = document.createElement('div');
+      row.className = 'ord-dp-row';
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 30px;gap:6px;margin-bottom:6px;align-items:center';
+      row.innerHTML = '<input class="ord-dp-a" type="number" min="0" step="any" placeholder="Сумма (сом)">' +
+        '<select class="ord-dp-w">' + opts.map(w => '<option' + (w === nextW ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>').join('') + '</select>' +
+        '<button type="button" onclick="this.parentElement.remove()" style="border:1px solid #CBD5E1;background:#fff;border-radius:8px;height:34px;font-weight:800">×</button>';
+      box.appendChild(row);
+    }
+
     function resetOrderForm() {
       document.getElementById('form-order').reset();
       document.getElementById('ord-bankfee').value = '0';
@@ -3687,6 +3737,10 @@
       if (mixChk) mixChk.checked = false;
       const mixBox = document.getElementById('ord-mixed-box');
       if (mixBox) mixBox.classList.add('hidden');
+      const mixEx = document.getElementById('ord-mix-extra');
+      if (mixEx) mixEx.innerHTML = '';
+      const depEx = document.getElementById('ord-dep-extra');
+      if (depEx) depEx.innerHTML = '';
       selectOrderCommission('Да');
       selectDeliveryPayer('Бизден (компания)');
       clearOrderDepositPhoto();
@@ -3726,14 +3780,25 @@
       const totalQty = items.reduce((s, x) => s + x.qty, 0);
       const ordAmt = Number(document.getElementById('ord-amount').value) || 0;
       const depMode = ORDER_STATE.depositMode || 'none';
-      const depAmt = depMode === 'none' ? 0 : (Number(document.getElementById('ord-deposit-amount').value) || 0);
-      const depWallet = document.getElementById('ord-deposit-wallet').value;
+      const depAmt1 = depMode === 'none' ? 0 : (Number(document.getElementById('ord-deposit-amount').value) || 0);
+      const depWallet1 = document.getElementById('ord-deposit-wallet').value;
+      const depositParts = [];
+      if (depMode !== 'none') {
+        if (depAmt1 > 0) depositParts.push({ wallet: depWallet1, amount: depAmt1 });
+        document.querySelectorAll('#ord-dep-extra .ord-dp-row').forEach(r => {
+          const a = Math.max(0, Number((r.querySelector('.ord-dp-a') || {}).value) || 0);
+          const w = (r.querySelector('.ord-dp-w') || {}).value || '';
+          if (a > 0 && w) depositParts.push({ wallet: w, amount: a });
+        });
+      }
+      const depAmt = depositParts.reduce((s, d) => s + d.amount, 0);
+      const depWallet = depositParts.length > 0 ? depositParts[0].wallet : depWallet1;
       if (depMode !== 'none' && !(depAmt > 0)) {
         showToast('Укажите сумму задатка / оплаты больше 0!', 'err');
         return;
       }
-      if (depAmt > 0 && !depWallet) {
-        showToast('Выберите кошелёк, куда пришёл задаток!', 'err');
+      if (depAmt > 0 && depositParts.some(d => !d.wallet)) {
+        showToast('Выберите кошелёк для каждой части задатка!', 'err');
         return;
       }
       if (depAmt > ordAmt && ordAmt > 0) {
@@ -3751,6 +3816,11 @@
         const a2 = Number((document.getElementById('ord-mix-a2') || {}).value) || 0;
         if (a1 > 0 && m1) paymentParts.push({ method: m1, amount: a1 });
         if (a2 > 0 && m2) paymentParts.push({ method: m2, amount: a2 });
+        document.querySelectorAll('#ord-mix-extra .ord-mix-ex-row').forEach(r => {
+          const m = (r.querySelector('.ord-mx-m') || {}).value || '';
+          const a = Number((r.querySelector('.ord-mx-a') || {}).value) || 0;
+          if (a > 0 && m) paymentParts.push({ method: m, amount: a });
+        });
       }
       const btn = document.getElementById('ord-submit-btn');
       const payload = {
@@ -3765,12 +3835,13 @@
         product: items[0].product,
         qty: totalQty,
         amount: ordAmt,
-        payType: document.getElementById('ord-paytype').value,
-        paymentParts: paymentParts,
+        payType: depositParts.length > 1 ? 'Смешанная оплата' : document.getElementById('ord-paytype').value,
+        paymentParts: paymentParts.length > 1 ? paymentParts : (depositParts.length > 1 ? depositParts.map(d => ({ method: d.wallet, amount: d.amount })) : paymentParts),
         deliveryPayer: document.getElementById('ord-delivery-payer').value,
         depositKind: depMode,
         depositAmount: depAmt,
         depositWallet: depWallet,
+        depositParts: depositParts.length > 0 ? depositParts : undefined,
         depositPhotoBase64: ORDER_STATE.depositPhotoBase64,
         depositConfirmImmediate: Boolean(depImmediateChk && depImmediateChk.checked),
         comment: document.getElementById('ord-comment').value,
@@ -4259,6 +4330,14 @@
       }
       formCash.classList.remove('hidden');
       formZ.classList.add('hidden');
+      const cmWrap = document.getElementById('cash-mixed-wrap');
+      if (cmWrap) cmWrap.classList.toggle('hidden', mode !== 'Приход');
+      if (mode !== 'Приход') {
+        const cmEx = document.getElementById('cash-extra-parts');
+        if (cmEx) cmEx.innerHTML = '';
+        const cmTot = document.getElementById('cash-mixed-total');
+        if (cmTot) cmTot.classList.add('hidden');
+      }
 
       const normal = document.getElementById('cash-normal-fields');
       const transfer = document.getElementById('cash-transfer-fields');
@@ -4536,6 +4615,35 @@
       });
     }
 
+    function addCashMixedPartMini() {
+      const box = document.getElementById('cash-extra-parts');
+      const mainSel = document.getElementById('cash-wallet');
+      if (!box || !mainSel) return;
+      const opts = Array.from(mainSel.options).filter(o => o.value).map(o => o.value);
+      const used = new Set([mainSel.value].concat(Array.from(box.querySelectorAll('.cm-mp-wal')).map(s => s.value)));
+      const nextW = opts.find(w => !used.has(w)) || opts[0] || '';
+      const row = document.createElement('div');
+      row.className = 'cm-mp-row';
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 30px;gap:5px;margin-bottom:6px;align-items:center';
+      row.innerHTML = '<select class="cm-mp-wal">' + opts.map(w => '<option' + (w === nextW ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>').join('') + '</select>' +
+        '<input class="cm-mp-amt" type="number" min="0" step="any" placeholder="Сумма" oninput="updateCashMixedTotalMini()">' +
+        '<button type="button" onclick="this.parentElement.remove();updateCashMixedTotalMini()" style="border:1px solid #CBD5E1;background:#fff;border-radius:8px;height:34px;font-weight:800">×</button>';
+      box.appendChild(row);
+      updateCashMixedTotalMini();
+    }
+
+    function updateCashMixedTotalMini() {
+      const box = document.getElementById('cash-extra-parts');
+      const totEl = document.getElementById('cash-mixed-total');
+      if (!box || !totEl) return;
+      const rows = box.querySelectorAll('.cm-mp-row');
+      if (!rows.length) { totEl.classList.add('hidden'); return; }
+      let sum = Math.max(0, Number((document.getElementById('cash-amount') || {}).value) || 0);
+      rows.forEach(r => { sum += Math.max(0, Number((r.querySelector('.cm-mp-amt') || {}).value) || 0); });
+      totEl.classList.remove('hidden');
+      totEl.textContent = 'Итого по ' + (rows.length + 1) + ' кошелькам: ' + Math.round(sum).toLocaleString('ru-RU') + ' сом';
+    }
+
     async function handleCashSubmit(ev) {
       ev.preventDefault();
       const btn = document.getElementById('cash-submit-btn');
@@ -4591,6 +4699,17 @@
       }
 
       const pEmpEl = document.getElementById('cash-personal-emp');
+      const cashExtraRows = (mode === 'Приход') ? Array.from(document.querySelectorAll('#cash-extra-parts .cm-mp-row')) : [];
+      const cashParts = [];
+      if (cashExtraRows.length > 0) {
+        if (amtVal > 0) cashParts.push({ wallet: wVal, amount: amtVal, bankFee: Number(document.getElementById('cash-bankfee').value) || 0 });
+        cashExtraRows.forEach(r => {
+          const w = (r.querySelector('.cm-mp-wal') || {}).value || '';
+          const a = Math.max(0, Number((r.querySelector('.cm-mp-amt') || {}).value) || 0);
+          if (w && a > 0) cashParts.push({ wallet: w, amount: a, bankFee: 0 });
+        });
+      }
+      const totalCashAmt = cashParts.length > 0 ? cashParts.reduce((s, p) => s + p.amount, 0) : amtVal;
       const payload = {
         clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('cash') : ('cash_' + Date.now())),
         mode: mode,
@@ -4600,7 +4719,8 @@
         counterparty: finalCpVal,
         walletFrom: wFrom,
         walletTo: wTo,
-        amount: amtVal,
+        amount: totalCashAmt,
+        paymentParts: cashParts.length > 1 ? cashParts : undefined,
         bankFee: Number(document.getElementById('cash-bankfee').value) || 0,
         comment: document.getElementById('cash-comment').value,
         receiptBase64: CASH_STATE.receiptBase64
@@ -4621,6 +4741,10 @@
       document.getElementById('cash-bankfee').value = '0';
       document.getElementById('cash-cp').value = '';
       document.getElementById('cash-comment').value = '';
+      const cmEx = document.getElementById('cash-extra-parts');
+      if (cmEx) cmEx.innerHTML = '';
+      const cmTot = document.getElementById('cash-mixed-total');
+      if (cmTot) cmTot.classList.add('hidden');
       clearCashPhoto();
       updateCashNetPreview();
       updateCashLimitHint(false);
@@ -6072,6 +6196,41 @@
       if (typeof setCashMode === 'function') setCashMode('ZОтчет');
     }
 
+    function addShopMixedPartMini() {
+      const box = document.getElementById('shop-extra-parts');
+      const mainSel = document.getElementById('shop-wallet');
+      if (!box || !mainSel) return;
+      const opts = Array.from(mainSel.options).filter(o => o.value).map(o => o.value);
+      const used = new Set([mainSel.value].concat(Array.from(box.querySelectorAll('.sm-mp-wal')).map(s => s.value)));
+      const nextW = opts.find(w => !used.has(w)) || opts[0] || '';
+      const total = Number((document.getElementById('shop-amount') || {}).value) || 0;
+      let paid = Number((document.getElementById('shop-paid') || {}).value) || 0;
+      box.querySelectorAll('.sm-mp-amt').forEach(el => { paid += Number(el.value) || 0; });
+      const rest = Math.max(0, Math.round(total - paid));
+      const row = document.createElement('div');
+      row.className = 'sm-mp-row';
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 30px;gap:5px;margin-bottom:6px;align-items:center';
+      row.innerHTML = '<select class="sm-mp-wal">' + opts.map(w => '<option' + (w === nextW ? ' selected' : '') + '>' + escapeClientHtml(w) + '</option>').join('') + '</select>' +
+        '<input class="sm-mp-amt" type="number" min="0" step="any" value="' + (rest || '') + '" placeholder="Сумма" oninput="updateShopMixedTotalMini()">' +
+        '<button type="button" onclick="this.parentElement.remove();updateShopMixedTotalMini()" style="border:1px solid #CBD5E1;background:#fff;border-radius:8px;height:34px;font-weight:800">×</button>';
+      box.appendChild(row);
+      updateShopMixedTotalMini();
+    }
+
+    function updateShopMixedTotalMini() {
+      const box = document.getElementById('shop-extra-parts');
+      const totEl = document.getElementById('shop-mixed-total');
+      if (!box || !totEl) return;
+      const rows = box.querySelectorAll('.sm-mp-row');
+      if (!rows.length) { totEl.classList.add('hidden'); return; }
+      const total = Number((document.getElementById('shop-amount') || {}).value) || 0;
+      let sum = Math.max(0, Number((document.getElementById('shop-paid') || {}).value) || 0);
+      rows.forEach(r => { sum += Math.max(0, Number((r.querySelector('.sm-mp-amt') || {}).value) || 0); });
+      const diff = total - sum;
+      totEl.classList.remove('hidden');
+      totEl.textContent = 'Оплата по ' + (rows.length + 1) + ' кошелькам: ' + Math.round(sum).toLocaleString('ru-RU') + ' из ' + Math.round(total).toLocaleString('ru-RU') + ' сом' + (Math.abs(diff) < 1 ? ' ✅' : (diff > 0 ? ' (ост. ' + Math.round(diff) + ')' : ' (⚠️ +' + Math.round(-diff) + ')'));
+    }
+
     async function handleShopSaleSubmit(ev) {
       ev.preventDefault();
       const btn = document.getElementById('shop-submit-btn');
@@ -6097,6 +6256,18 @@
       const phone = (document.getElementById('shop-client-phone').value || '').trim();
       const comment = (document.getElementById('shop-comment').value || '').trim();
 
+      const shopExtraRows = Array.from(document.querySelectorAll('#shop-extra-parts .sm-mp-row'));
+      const shopParts = [];
+      if (shopExtraRows.length > 0) {
+        const p1 = Math.max(0, Number(paidAmount) || 0);
+        if (p1 > 0 && wallet) shopParts.push({ wallet: wallet, amount: p1, bankFee: bankFee });
+        shopExtraRows.forEach(r => {
+          const w = (r.querySelector('.sm-mp-wal') || {}).value || '';
+          const a = Math.max(0, Number((r.querySelector('.sm-mp-amt') || {}).value) || 0);
+          if (w && a > 0) shopParts.push({ wallet: w, amount: a, bankFee: 0 });
+        });
+      }
+
       const payload = {
         clientReqId: (typeof V51_CLIENT_REQ === 'function' ? V51_CLIENT_REQ('shop') : ('shop_' + Date.now())),
         branch: branch,
@@ -6105,9 +6276,10 @@
         qty: qty,
         amount: amount,
         consultantFio: consultantFio,
-        payType: payType,
+        payType: shopParts.length > 1 ? 'Смешанная оплата' : payType,
         wallet: wallet,
-        paidAmount: paidAmount,
+        paidAmount: shopParts.length > 0 ? shopParts.reduce((s, p) => s + p.amount, 0) : paidAmount,
+        paymentParts: shopParts.length > 1 ? shopParts : undefined,
         bankFee: bankFee,
         clientName: clientName,
         phone: phone,
@@ -6133,6 +6305,10 @@
           document.getElementById('shop-amount').value = '';
           document.getElementById('shop-paid').value = '0';
           document.getElementById('shop-bankfee').value = '0';
+          const smEx = document.getElementById('shop-extra-parts');
+          if (smEx) smEx.innerHTML = '';
+          const smTot = document.getElementById('shop-mixed-total');
+          if (smTot) smTot.classList.add('hidden');
           document.getElementById('shop-client-name').value = '';
           document.getElementById('shop-client-phone').value = '';
           document.getElementById('shop-comment').value = '';
@@ -10323,8 +10499,10 @@
 
       // 10) АДМИН: Прямая правка заказа (с тегом [LOCK_MS] и отменой дубля)
       if (isAdminRole) {
+        const admEmps = Array.from(new Set([].concat(o.manager ? [o.manager] : [], ((APP.dicts && APP.dicts.employees) || []).map(e => (e && e.fio) ? e.fio : String(e || '')).filter(Boolean))));
         h += '<div id="oca-panel-admin" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1.5px solid #F59E0B">' +
           '<div style="font-size:12.5px;font-weight:800;color:#92400E;margin-bottom:7px">⚙️ Админ-правка заказа ' + escapeClientHtml(o.orderId) + '</div>' +
+          '<div class="field" style="margin-bottom:6px"><label style="font-size:10.5px">👤 Менеджер заказа</label><select id="oca-adm-mgr" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(admEmps, o.manager || '', '—') + '</select></div>' +
           '<div class="grid-2" style="gap:6px;margin-bottom:6px">' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма (сом)</label><input id="oca-adm-sum" type="number" min="0" step="any" value="' + Math.round(o.sum || 0) + '" style="min-height:34px;font-size:12.5px;font-weight:700"></div>' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Комиссия банка</label><input id="oca-adm-fee" type="number" min="0" step="any" value="' + Math.round(o.bankFee || 0) + '" style="min-height:34px;font-size:12.5px"></div>' +
@@ -12141,6 +12319,7 @@
         if(dupOf && !confirm('Отменить заказ '+orderId+' как дубль '+dupOf+'?')) return;
         const r = await runGas('adminEditOrderV52', APP.uid, {
           orderId: orderId,
+          manager: document.getElementById('oca-adm-mgr')?.value,
           sum: document.getElementById('oca-adm-sum')?.value,
           bankFee: document.getElementById('oca-adm-fee')?.value,
           status: document.getElementById('oca-adm-status')?.value,
