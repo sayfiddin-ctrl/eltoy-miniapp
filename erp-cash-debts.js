@@ -314,6 +314,8 @@ async function openCashInputDrawer(mode, prefill) {
   const emps = (lookup && lookup.employees) || [];
   const firstArt = pf.article || ((mode==='Приход'?incArts:expArts)[0] || '');
   window._cashCpMode = mode;
+  window._cashIncomeWalletsErp = activeWallets;
+  window._cashTargetAmountErp = Number(pf.amount) || 0;
 
   openDrawer(`
     <h2 style="margin-bottom:8px">${mode === 'Приход' ? '➕ Приход в Кассу' : mode === 'Расход' ? '➖ Расход из Кассы' : '🔁 Перевод между кошельками'}</h2>
@@ -331,7 +333,7 @@ async function openCashInputDrawer(mode, prefill) {
       </div>
     `}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}"></label>
+      <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}" oninput="updateCashMixedTotalErp()"></label>
       ${mode === 'Приход' ? `<label style="font-size:11.5px;font-weight:700">Комиссия банка (Зеро/Мадал)<input id="ci-fee" class="inp" type="number" step="any" min="0" style="width:100%" value="0"></label>` : `<label style="font-size:11.5px;font-weight:700">Дата (необяз.)<input id="ci-dt" class="inp" type="date" style="width:100%"></label>`}
     </div>
     ${mode === 'Приход' ? `<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">
@@ -339,6 +341,14 @@ async function openCashInputDrawer(mode, prefill) {
       <button class="cbtn" onclick="calcCashFee(5)">Зеро 3м / Мадал (5%)</button>
       <button class="cbtn" onclick="calcCashFee(10)">Зеро 6м (10%)</button>
       <button class="cbtn" onclick="calcCashFee(15)">Зеро 12м (15%)</button>
+    </div>
+    <div id="ci-mixed-wrap" style="margin-bottom:8px;padding:7px 9px;border:1px dashed #93C5FD;border-radius:8px;background:#F8FAFC">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="font-size:11.5px;font-weight:700;color:#1E3A8A">🔀 Смешанная оплата (2–3+ кошелька)</span>
+        <button type="button" class="btn" style="font-size:11px;padding:3px 8px" onclick="addCashMixedPartErp()">➕ Добавить кошелёк</button>
+      </div>
+      <div id="ci-extra-parts" style="margin-top:6px"></div>
+      <div id="ci-mixed-total" style="font-size:11.5px;font-weight:800;color:#065F46;margin-top:4px;display:none"></div>
     </div>` : ''}
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Комментарий<input id="ci-cmt" class="inp" style="width:100%" value="${esc(pf.comment || '')}"></label>
     <label style="display:block;font-size:11.5px;margin-bottom:6px">Фото чека (необяз.)<input id="ci-file" type="file" accept="image/*" style="width:100%;margin-top:3px"></label>
@@ -617,15 +627,49 @@ function fileToBase64(inputId) {
   });
 }
 
+function addCashMixedPartErp() {
+  const box = document.getElementById('ci-extra-parts');
+  if (!box) return;
+  const wallets = window._cashIncomeWalletsErp || ['Наличка Бишкек', 'МБанк Эрбол', 'AB Business'];
+  const mainWal = (document.getElementById('ci-wal') || {}).value || '';
+  const used = new Set([mainWal, ...Array.from(box.querySelectorAll('.ci-mp-wal')).map(s => s.value)]);
+  const nextWal = wallets.find(w => !used.has(w)) || wallets[0] || '';
+  const row = document.createElement('div');
+  row.className = 'ci-mp-row';
+  row.style.cssText = 'display:grid;grid-template-columns:1.5fr 1fr 0.7fr 28px;gap:5px;margin-bottom:5px;align-items:center';
+  row.innerHTML = `<select class="inp ci-mp-wal" style="width:100%;font-size:11.5px">${wallets.map(w => `<option${w===nextWal?' selected':''}>${esc(w)}</option>`).join('')}</select>` +
+    `<input class="inp ci-mp-amt" type="number" min="0" step="any" placeholder="Сумма" style="width:100%;font-size:11.5px" oninput="updateCashMixedTotalErp()">` +
+    `<input class="inp ci-mp-fee" type="number" min="0" step="any" value="0" placeholder="Ком." title="Комиссия банка" style="width:100%;font-size:11.5px">` +
+    `<button type="button" class="cbtn" onclick="this.parentElement.remove();updateCashMixedTotalErp()">×</button>`;
+  box.appendChild(row);
+  updateCashMixedTotalErp();
+}
+
+function updateCashMixedTotalErp() {
+  const box = document.getElementById('ci-extra-parts');
+  const totEl = document.getElementById('ci-mixed-total');
+  if (!box || !totEl) return;
+  const rows = box.querySelectorAll('.ci-mp-row');
+  if (!rows.length) { totEl.style.display = 'none'; return; }
+  const mainAmt = Math.max(0, Number((document.getElementById('ci-amt') || {}).value) || 0);
+  let sum = mainAmt;
+  rows.forEach(r => { sum += Math.max(0, Number((r.querySelector('.ci-mp-amt') || {}).value) || 0); });
+  const target = Number(window._cashTargetAmountErp) || 0;
+  const diffTxt = target > 0 ? (Math.abs(target - sum) < 1 ? ' • ✅ Точно по долгу' : (sum < target ? ` • остаток: ${fmt(target - sum)} сом` : ` • сверх долга: +${fmt(sum - target)} сом`)) : '';
+  totEl.style.display = 'block';
+  totEl.textContent = `Итого по ${rows.length + 1} кошелькам: ${fmt(sum)} сом${diffTxt}`;
+}
+
 async function submitCashInputUi(mode) {
   const btn = document.getElementById('ci-save-btn');
   btn.disabled = true; btn.textContent = '⏳ Проводим...';
   try {
     const receiptBase64 = await fileToBase64('ci-file');
+    const mainAmt = Number(document.getElementById('ci-amt').value) || 0;
     const payload = {
       clientReqId: reqId('cash'),
       mode,
-      amount: Number(document.getElementById('ci-amt').value) || 0,
+      amount: mainAmt,
       comment: document.getElementById('ci-cmt').value.trim(),
       receiptBase64,
       inputMethod: 'Web ERP'
@@ -637,8 +681,24 @@ async function submitCashInputUi(mode) {
       payload.wallet = document.getElementById('ci-wal').value;
       payload.article = document.getElementById('ci-art').value;
       payload.counterparty = document.getElementById('ci-cp').value.trim();
-      if (mode === 'Приход') payload.bankFee = Number(document.getElementById('ci-fee').value) || 0;
-      else payload.opDateIso = document.getElementById('ci-dt').value || '';
+      if (mode === 'Приход') {
+        payload.bankFee = Number(document.getElementById('ci-fee').value) || 0;
+        const extraRows = Array.from(document.querySelectorAll('#ci-extra-parts .ci-mp-row'));
+        if (extraRows.length > 0) {
+          const parts = [];
+          if (mainAmt > 0) parts.push({ wallet: payload.wallet, amount: mainAmt, bankFee: payload.bankFee });
+          extraRows.forEach(row => {
+            const w = (row.querySelector('.ci-mp-wal') || {}).value || '';
+            const a = Math.max(0, Number((row.querySelector('.ci-mp-amt') || {}).value) || 0);
+            const f = Math.max(0, Number((row.querySelector('.ci-mp-fee') || {}).value) || 0);
+            if (w && a > 0) parts.push({ wallet: w, amount: a, bankFee: f });
+          });
+          if (parts.length > 0) {
+            payload.paymentParts = parts;
+            payload.amount = parts.reduce((s, p) => s + p.amount, 0);
+          }
+        }
+      } else payload.opDateIso = document.getElementById('ci-dt').value || '';
     }
     const r = await rpc('saveCashOperation', STATE.uid, payload);
     alert(r.message || (r.ok ? '✅ Проведено!' : 'Ошибка'));
@@ -649,7 +709,12 @@ async function submitCashInputUi(mode) {
         invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal', 'suppliers']);
         openOrderDrawer(retOid);
         refreshCurrentPage();
-      } else if (STATE.sec === 'cash' || STATE.sec === 'suppliers' || STATE.sec === 'old_debts') {
+      } else if ((r.parts && r.parts.length > 1) || !(STATE.sec === 'cash' || STATE.sec === 'suppliers' || STATE.sec === 'old_debts')) {
+        invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal', 'suppliers']);
+        window._cashLookupCache = null;
+        closeDrawer();
+        refreshCurrentPage();
+      } else {
         // v5.7.14: точечное 0-мс обновление без перезагрузки всей страницы и фильтров!
         invalidateErpCaches(['anomalies', 'orders', 'journal']);
         if (STATE.sec !== 'old_debts') invalidateErpCaches(['debts']);
@@ -657,10 +722,6 @@ async function submitCashInputUi(mode) {
         window._cashLookupCache = null;
         closeDrawer();
         applyCashMutationLocal(payload, r);
-      } else {
-        invalidateErpCaches(['cash', 'anomalies', 'orders', 'debts', 'journal', 'suppliers']);
-        closeDrawer();
-        refreshCurrentPage();
       }
     }
   } finally {
