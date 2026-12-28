@@ -40,7 +40,7 @@ async function renderCash(main, append=false) {
             ${recUrl ? `<a href="${esc(recUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Чек</a>` : '<span style="color:#B45309;margin-left:4px;font-size:11px">(без фото)</span>'}
           </div>
           <div style="display:flex;gap:4px">
-            <button type="button" class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="respondDepositUi('${esc(d.id)}','approve')">✅ Подтвердить</button>
+            <button type="button" class="btn btn-green" style="padding:2px 7px;font-size:11px" onclick="respondDepositUi('${esc(d.id)}','approve','${esc(d.wallet||'').replace(/'/g,"")}',${Number(d.amount)||0})">✅ Подтвердить</button>
             <button type="button" class="btn btn-danger" style="padding:2px 7px;font-size:11px" onclick="respondDepositUi('${esc(d.id)}','reject')">❌ Нет</button>
           </div>
         </div>`;
@@ -227,9 +227,24 @@ function applyCashMutationLocal(payload, r) {
   }
 }
 
-async function respondDepositUi(id, act) {
-  if (act === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + id + '?')) return;
-  const r = await rpc('respondDepositConfirmRequest', STATE.uid, id, act);
+async function respondDepositUi(id, act, walletOpt, amountOpt) {
+  if (/^rej/i.test(String(act || '')) && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + id + '?')) return;
+  let bankFeeArg;
+  if (/^app|^ok/i.test(String(act || '')) && /мадал|ab\s*business|абанк|рассроч/i.test(String(walletOpt || ''))) {
+    const amt = Math.max(0, Number(amountOpt) || 0);
+    const isMadal = /мадал/i.test(String(walletOpt || ''));
+    const defFee = isMadal ? Math.round(amt * 0.05) : 0;
+    const rawFee = prompt(
+      `Комиссия банка по заявке ${id} (${walletOpt}, ${fmt(amt)} сом):\n` +
+      `• Мадал / Зеро 3м = 5% (${fmt(Math.round(amt * 0.05))} сом)\n` +
+      `• Зеро 6м = 10% (${fmt(Math.round(amt * 0.10))} сом) | Зеро 12м = 15% (${fmt(Math.round(amt * 0.15))} сом)\n` +
+      `Оставьте 0, если это обычный перевод без комиссии:`,
+      String(defFee)
+    );
+    if (rawFee === null) return;
+    bankFeeArg = Math.max(0, Number(String(rawFee).replace(/[^\d.,]/g, '').replace(',', '.')) || 0);
+  }
+  const r = await rpc('respondDepositConfirmRequest', STATE.uid, id, act, bankFeeArg);
   alert(r.message || 'Готово');
   if (r.ok) refreshCurrentPage();
 }
@@ -333,7 +348,7 @@ async function openCashInputDrawer(mode, prefill) {
       </div>
     `}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}" oninput="updateCashMixedTotalErp()"></label>
+      <label style="font-size:11.5px;font-weight:700">Сумма (сом) *<input id="ci-amt" class="inp" type="number" step="any" min="0" style="width:100%" value="${pf.amount || ''}" oninput="onCashWalletFeeCheck('ci-wal','ci-fee');updateCashMixedTotalErp()"></label>
       ${mode === 'Приход' ? `<label style="font-size:11.5px;font-weight:700">Комиссия банка (Зеро/Мадал)<input id="ci-fee" class="inp" type="number" step="any" min="0" style="width:100%" value="0"></label>` : `<label style="font-size:11.5px;font-weight:700">Дата (необяз.)<input id="ci-dt" class="inp" type="date" style="width:100%"></label>`}
     </div>
     ${mode === 'Приход' ? `<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">
@@ -545,7 +560,14 @@ function onCashWalletFeeCheck(walId, feeId) {
   const walEl = document.getElementById(walId);
   const feeEl = document.getElementById(feeId);
   if (!walEl || !feeEl) return;
-  if (typeof isInstallmentPayOrWallet === 'function' && !isInstallmentPayOrWallet(walEl.value)) {
+  const wVal = String(walEl.value || '');
+  if (/мадал/i.test(wVal)) {
+    const amtEl = document.getElementById(feeId === 'ci-fee' ? 'ci-amt' : 'ce-amt');
+    const amt = amtEl ? (Number(amtEl.value) || 0) : 0;
+    if (amt > 0) feeEl.value = String(Math.round(amt * 0.05));
+    return;
+  }
+  if (typeof isInstallmentPayOrWallet === 'function' && !isInstallmentPayOrWallet(wVal)) {
     feeEl.value = '0';
   }
 }
