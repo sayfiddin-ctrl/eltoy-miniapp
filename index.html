@@ -1632,7 +1632,7 @@
             <div class="grid-2">
               <div class="field">
                 <label>Сумма (сом) <span class="req">*</span></label>
-                <input id="cash-amount" type="number" min="1" step="any" placeholder="0" required oninput="updateCashNetPreview(); updateCashLimitHint(false); updateCashMixedTotalMini()">
+                <input id="cash-amount" type="number" min="1" step="any" placeholder="0" required oninput="autoFillMadalCashFeeMini(); updateCashNetPreview(); updateCashLimitHint(false); updateCashMixedTotalMini()">
               </div>
               <div class="field" id="cash-bankfee-wrap">
                 <label>Комиссия банка (сом)</label>
@@ -4028,10 +4028,29 @@
     }
 
     async function handlePendingDepositDecision(reqId, action, btn) {
-      if (action === 'rej' && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
+      if (/^rej/i.test(String(action || '')) && !window.confirm('Вы уверены, что хотите отклонить заявку на задаток ' + reqId + '?')) return;
+      let bankFeeArg;
+      if (/^app|^ok/i.test(String(action || ''))) {
+        const reqObj = (CASH_STATE.pendingDeposits || []).find(x => x && String(x.id || '') === String(reqId || ''));
+        const wName = reqObj ? String(reqObj.wallet || '') : '';
+        const amt = reqObj ? (Number(reqObj.amount) || 0) : 0;
+        if (/мадал|ab\s*business|абанк|рассроч/i.test(wName)) {
+          const isMadal = /мадал/i.test(wName);
+          const defFee = isMadal ? Math.round(amt * 0.05) : 0;
+          const rawFee = window.prompt(
+            'Комиссия банка по заявке ' + reqId + ' (' + wName + ', ' + Math.round(amt).toLocaleString('ru-RU') + ' сом):\n' +
+            '• Мадал / Зеро 3м = 5% (' + Math.round(amt * 0.05) + ' сом)\n' +
+            '• Зеро 6м = 10% (' + Math.round(amt * 0.10) + ') | Зеро 12м = 15% (' + Math.round(amt * 0.15) + ')\n' +
+            'Оставьте 0, если это обычный перевод:',
+            String(defFee)
+          );
+          if (rawFee === null) return;
+          bankFeeArg = Math.max(0, Number(String(rawFee).replace(/[^\d.,]/g, '').replace(',', '.')) || 0);
+        }
+      }
       await withSubmitLock(btn, '⏳ ...', async () => {
         try {
-          const res = await runGas('respondDepositConfirmRequest', APP.uid, reqId, action);
+          const res = await runGas('respondDepositConfirmRequest', APP.uid, reqId, action, bankFeeArg);
           if (!res || !res.ok) {
             showToast((res && res.message) || 'Не удалось обработать заявку', 'err');
             await refreshCashLookups();
@@ -4385,6 +4404,17 @@
       updateCashLimitHint(false);
     }
 
+    function autoFillMadalCashFeeMini() {
+      if (CASH_STATE.mode !== 'Приход') return;
+      const w = String((document.getElementById('cash-wallet') || {}).value || '');
+      const feeEl = document.getElementById('cash-bankfee');
+      if (!feeEl) return;
+      if (/мадал/i.test(w)) {
+        const amt = Number((document.getElementById('cash-amount') || {}).value) || 0;
+        if (amt > 0) feeEl.value = String(Math.round(amt * 0.05));
+      }
+    }
+
     function updateCashBankFeeVisibility() {
       const wrap = document.getElementById('cash-bankfee-wrap');
       const feeEl = document.getElementById('cash-bankfee');
@@ -4404,6 +4434,9 @@
       wrap.classList.toggle('hidden', hideFee);
       if (hideFee) {
         feeEl.value = '0';
+        updateCashNetPreview();
+      } else {
+        autoFillMadalCashFeeMini();
         updateCashNetPreview();
       }
     }
