@@ -8628,8 +8628,8 @@
         (pays.length === 0
           ? '<div style="font-size:12px;color:var(--muted)">Через Кассу бота оплат по этому заказу пока не проводилось.</div>'
           : pays.map((p, idx) => {
-              const isRet = p.article === 'Возврат покупателю';
-              const badgeTxt = p.isStop ? '🚫 СТОП (не проведён)' : (isRet ? '↩️ Возврат' : ('✅ ' + (p.article || p.type)));
+              const isRet = p.type === 'Расход' || p.article === 'Возврат покупателю';
+              const badgeTxt = p.isStop ? '🚫 СТОП (не проведён)' : (isRet ? (p.article === 'Возврат покупателю' ? '↩️ Возврат' : ('💸 ' + (p.article || 'Расход'))) : ('✅ ' + (p.article || p.type)));
               const amtCol = p.isStop ? '#94A3B8' : (isRet ? '#DC2626' : '#055E44');
               return '<div style="padding:6px 0;' + (idx > 0 ? 'border-top:1px dashed #E2E8F0;' : '') + 'font-size:12px">' +
                 '<div style="display:flex;justify-content:space-between;gap:8px">' +
