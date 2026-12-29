@@ -1296,6 +1296,8 @@ function openPartialReturnDrawer() {
   const items = o.items || [];
   const rawWallets = (STATE.dicts && (STATE.dicts.allWallets || STATE.dicts.wallets)) || ['Наличка Бишкек', 'Наличка Ош'];
   const wallets = (typeof cleanFormWallets === 'function') ? cleanFormWallets(rawWallets) : rawWallets;
+  const retBranches = ['Бишкек — Склад №1', 'Бишкек — Магазин №1', 'Ош — Склад №2'];
+  const defRetBranch = retBranches.includes(o.branch) ? o.branch : 'Бишкек — Склад №1';
   openDrawer(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <h2>🔄 Возврат / обмен (${esc(o.orderId)})</h2><button class="btn" onclick="openOrderDrawer('${esc(o.orderId)}')">←</button>
@@ -1317,6 +1319,9 @@ function openPartialReturnDrawer() {
       </div>
     </div>
     <label style="display:flex;gap:6px;align-items:center;margin-bottom:8px;font-weight:700"><input type="checkbox" id="pr-tostk" checked> Оприходовать возвращённый товар обратно на склад</label>
+    <label style="display:block;margin-bottom:8px;font-weight:700">Склад возврата
+      <select id="pr-ret-branch" class="inp" style="width:100%">${retBranches.map(b => `<option${b === defRetBranch ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>
+    </label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
       <input id="pr-ref-amt" class="inp" type="number" min="0" placeholder="Возврат денег клиенту (сом)">
       <select id="pr-ref-wal" class="inp"><option value="">Без возврата денег</option>${wallets.map(w => `<option>${esc(w)}</option>`).join('')}</select>
@@ -1341,6 +1346,7 @@ async function submitPartialReturnUi() {
     mode: document.getElementById('pr-mode').value,
     returnItems, exchangeItems,
     returnToStock: document.getElementById('pr-tostk').checked,
+    returnBranch: (document.getElementById('pr-ret-branch') || {}).value || o.branch || '',
     refundAmount: Number(document.getElementById('pr-ref-amt').value) || 0,
     refundWallet: document.getElementById('pr-ref-wal').value,
     reason: document.getElementById('pr-reason').value.trim()
