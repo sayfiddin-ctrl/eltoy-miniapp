@@ -426,6 +426,14 @@ function isInstallmentPayOrWallet(val) {
   return /зеро|мадал|рассроч|ab\s*business|абанк/i.test(String(val || ''));
 }
 
+function formatWalletOptionLabel(w) {
+  const s = String(w || '').trim();
+  const low = s.toLowerCase();
+  if (low === 'ab business') return 'AB Business (рассрочка)';
+  if (low === 'ab business (ип жоодар)') return 'AB Business (ИП Жоодар, рассрочка)';
+  return s;
+}
+
 function cleanFormWallets(list, keepValOpt) {
   const arr = Array.isArray(list) ? list.filter(Boolean) : [];
   const keepLow = String(keepValOpt || '').trim().toLowerCase();
