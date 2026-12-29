@@ -1426,8 +1426,28 @@ async function moveOrderStage(oid, st) {
 }
 
 // ============================================================================
-// 4. ПОЛНОЦЕННАЯ CRM (0-МС ФИЛЬТРЫ БЕЗ ПЕРЕЗАГРУЗКИ + DRAG-AND-DROP + СОРТИРОВКА)
+// 4. ПОЛНОЦЕННАЯ CRM В СТИЛЕ amoCRM (v6.5.0: 6 СТАДИЙ + БЮДЖЕТЫ + СВЕТОФОР ЗАДАЧ + 2-КОЛОНОЧНАЯ КАРТОЧКА + КП)
 // ============================================================================
+
+function crmInitials_(fio) {
+  const parts = String(fio || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+function crmTaskLightLabel_(light) {
+  if (light === 'red') return 'Просрочена задача / перезвон';
+  if (light === 'orange') return 'Нет задачи (нужен след. шаг!)';
+  if (light === 'green') return 'Задача поставлена';
+  return 'Сделка закрыта';
+}
+
+function crmDefaultDueIso_(daysAhead = 0) {
+  const d = new Date(Date.now() + daysAhead * 86400000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 async function renderCrm(main, forceReload = false) {
   main = resolveSecPane(main, 'crm');
@@ -1438,22 +1458,26 @@ async function renderCrm(main, forceReload = false) {
   }
   const r = window._crmCache;
   const f = STATE.crmFilter;
+  if (f.noTaskOnly === undefined) f.noTaskOnly = false;
   const fc = r.facets || {};
   window._crmLeadMap = {};
   (r.items || []).forEach(l => { window._crmLeadMap[l.row] = l; });
 
   if (!document.getElementById('crm-body')) {
+    const openTasksCnt = (r.tasks || []).filter(t => t.isOpen).length;
     main.innerHTML = `
       <div class="toolbar">
-        <h2 style="font-size:18px;margin-right:6px">👥 Клиенты и заявки (CRM)</h2>
-        <button class="chip ${STATE.crmView==='kanban'?'active':''}" data-cview="kanban" onclick="switchCrmView('kanban')">🧩 Канбан</button>
+        <h2 style="font-size:18px;margin-right:6px">👥 CRM • Воронка сделок</h2>
+        <button class="chip ${STATE.crmView==='kanban'?'active':''}" data-cview="kanban" onclick="switchCrmView('kanban')">🧩 Воронка</button>
         <button class="chip ${STATE.crmView==='table'?'active':''}" data-cview="table" onclick="switchCrmView('table')">📊 Таблица</button>
+        <button class="chip ${STATE.crmView==='tasks'?'active':''}" data-cview="tasks" onclick="switchCrmView('tasks')">☑️ Задачи <span id="crm-tasks-tab-cnt">${openTasksCnt ? '(' + openTasksCnt + ')' : ''}</span></button>
+        <button class="chip ${STATE.crmView==='dash'?'active':''}" data-cview="dash" onclick="switchCrmView('dash')">📈 Дашборд CRM</button>
         <button class="btn" onclick="renderCrm(document.getElementById('main-content'), true)">↻ Обновить</button>
-        <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая заявка</button>
+        <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая сделка</button>
       </div>
       <div class="toolbar">
         <div style="display:inline-flex;gap:4px;align-items:center">
-          <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара..." style="width:180px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;applyCrmViewLocal()}">
+          <input id="crm-q" class="inp" value="${esc(f.search)}" placeholder="Поиск клиента, тел., товара, тега..." style="width:205px" onkeydown="if(event.key==='Enter'){STATE.crmFilter.search=this.value;applyCrmViewLocal()}">
           <button type="button" class="btn btn-primary" onclick="STATE.crmFilter.search=document.getElementById('crm-q').value;applyCrmViewLocal()">🔍 Найти</button>
         </div>
         <select class="inp" onchange="STATE.crmFilter.period=this.value;applyCrmViewLocal()">
@@ -1465,10 +1489,17 @@ async function renderCrm(main, forceReload = false) {
         <select class="inp" onchange="STATE.crmFilter.manager=this.value;applyCrmViewLocal()"><option value="ALL">Все менеджеры</option>${(fc.managers||[]).map(m=>`<option value="${esc(m)}"${f.manager===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
         <select class="inp" onchange="STATE.crmFilter.source=this.value;applyCrmViewLocal()"><option value="ALL">Все источники</option>${(fc.sources||[]).map(m=>`<option value="${esc(m)}"${f.source===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
         <select class="inp" onchange="STATE.crmFilter.region=this.value;applyCrmViewLocal()"><option value="ALL">Все регионы</option>${(fc.regions||[]).map(m=>`<option value="${esc(m)}"${f.region===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
-        <label style="font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> Просроч. перезвон</label>
+        <label style="font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ${f.overdueOnly?'checked':''} onchange="STATE.crmFilter.overdueOnly=this.checked;applyCrmViewLocal()"> 🔴 Просроч.</label>
+        <label style="font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ${f.noTaskOnly?'checked':''} onchange="STATE.crmFilter.noTaskOnly=this.checked;applyCrmViewLocal()"> 🟠 Без задач</label>
       </div>
       <div id="crm-kpi" class="stat-strip"></div>
       <div id="crm-body"></div>`;
+  } else {
+    const cntEl = document.getElementById('crm-tasks-tab-cnt');
+    if (cntEl) {
+      const openTasksCnt = (r.tasks || []).filter(t => t.isOpen).length;
+      cntEl.textContent = openTasksCnt ? `(${openTasksCnt})` : '';
+    }
   }
 
   applyCrmViewLocal();
@@ -1483,7 +1514,7 @@ function switchCrmView(view) {
 function toggleCrmSort(key) {
   const st = STATE.crmSort || { key: '', dir: -1 };
   if (st.key === key) st.dir = -st.dir;
-  else { st.key = key; st.dir = (key === 'date' || key === 'callbackDate') ? -1 : 1; }
+  else { st.key = key; st.dir = (key === 'date' || key === 'callbackDate' || key === 'budget') ? -1 : 1; }
   STATE.crmSort = st;
   applyCrmViewLocal();
 }
@@ -1511,11 +1542,12 @@ function applyCrmViewLocal() {
     if (src && String(l.source || '').toLowerCase() !== src) return false;
     if (reg && String(l.region || '').toLowerCase() !== reg) return false;
     if (f.overdueOnly && !l.isOverdue) return false;
+    if (f.noTaskOnly && l.taskLight !== 'orange') return false;
     if (cutoffMs > 0) {
       const ms = parseRuDateMs(l.date);
       if (ms && ms < cutoffMs) return false;
     }
-    if (q && (String(l.name || '') + ' ' + String(l.phone || '') + ' ' + String(l.product || '') + ' ' + String(l.comment || '') + ' ' + String(l.manager || '') + ' ' + String(l.region || '')).toLowerCase().indexOf(q) === -1) return false;
+    if (q && (String(l.name || '') + ' ' + String(l.phone || '') + ' ' + String(l.product || '') + ' ' + String(l.comment || '') + ' ' + String(l.manager || '') + ' ' + String(l.region || '') + ' ' + (l.tags || []).join(' ') + ' ' + String(l.lostReason || '')).toLowerCase().indexOf(q) === -1) return false;
     return true;
   });
 
@@ -1523,43 +1555,82 @@ function applyCrmViewLocal() {
   const converted = filtered.filter(x => x.stage === '✅ Заказ жасалды').length;
   const convPct = total > 0 ? Math.round((converted / total) * 1000) / 10 : 0;
   const overdue = filtered.filter(x => x.isOverdue).length;
-  const stale3d = filtered.filter(x => x.isStale).length;
+  const noTask = filtered.filter(x => x.taskLight === 'orange').length;
+  const activeBudget = filtered.filter(x => x.stage !== '✅ Заказ жасалды' && x.stage !== '❌ Отказ').reduce((s, x) => s + (Number(x.budget) || 0), 0);
 
   kpiEl.innerHTML = `
-    <div class="stat-pill"><span class="lbl">Лидов:</span><span class="val">${total}</span></div>
+    <div class="stat-pill"><span class="lbl">Сделок:</span><span class="val">${total}</span></div>
+    <div class="stat-pill"><span class="lbl">В воронке:</span><span class="val" style="color:var(--blue)">${fmtNum(activeBudget)} сом</span></div>
     <div class="stat-pill"><span class="lbl">Конверсия:</span><span class="val" style="color:var(--green)">${convPct}% (${converted})</span></div>
-    <div class="stat-pill"><span class="lbl">Просроч. перезвоны:</span><span class="val" style="color:var(--red)">${overdue}</span></div>
-    <div class="stat-pill"><span class="lbl">Зависли >3 дн.:</span><span class="val" style="color:var(--orange)">${stale3d}</span></div>`;
+    <div class="stat-pill clickable ${f.overdueOnly?'active':''}" onclick="STATE.crmFilter.overdueOnly=!STATE.crmFilter.overdueOnly;applyCrmViewLocal()"><span class="lbl">🔴 Просроч.:</span><span class="val" style="color:var(--red)">${overdue}</span></div>
+    <div class="stat-pill clickable ${f.noTaskOnly?'active':''}" onclick="STATE.crmFilter.noTaskOnly=!STATE.crmFilter.noTaskOnly;applyCrmViewLocal()"><span class="lbl">🟠 Без задач:</span><span class="val" style="color:var(--orange)">${noTask}</span></div>`;
+
+  if (STATE.crmView === 'tasks') {
+    renderCrmTasksTab_(bodyEl, r.tasks || []);
+    return;
+  }
+  if (STATE.crmView === 'dash') {
+    renderCrmDashTab_(bodyEl, filtered, r);
+    return;
+  }
 
   if (STATE.crmView === 'kanban') {
     const columns = {};
-    (r.stages || []).forEach(st => { columns[st] = []; });
+    const colSums = {};
+    (r.stages || []).forEach(st => { columns[st] = []; colSums[st] = 0; });
     filtered.forEach(l => {
-      if (columns[l.stage] && columns[l.stage].length < 80) columns[l.stage].push(l);
+      if (columns[l.stage]) {
+        colSums[l.stage] += (Number(l.budget) || 0);
+        if (columns[l.stage].length < 80) columns[l.stage].push(l);
+      }
     });
     bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap">
-      <span>🖐 Тяните мышкой за <b>пустое место</b> между карточками, чтобы двигать доску влево и вправо.</span>
+      <span>🖐 Тяните за пустое место для скролла • <span class="amo-dot red"></span> просрочена &nbsp;<span class="amo-dot orange"></span> нет задачи &nbsp;<span class="amo-dot green"></span> есть задача</span>
       <span style="display:inline-flex;gap:3px">
-        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(-340)" title="Прокрутить влево">◀</button>
-        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)" title="Прокрутить вправо">▶</button>
+        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(-340)">◀</button>
+        <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)">▶</button>
       </span>
     </div>
     <div class="kanban-board">${(r.stages || []).map(st => {
       const cards = columns[st] || [];
-      return `<div class="kb-col" data-stage="${esc(st)}"
+      const sumB = colSums[st] || 0;
+      const isInbox = st === '📥 Неразобранное';
+      return `<div class="kb-col ${isInbox?'kb-gate':''}" data-stage="${esc(st)}"
           ondragover="event.preventDefault();this.classList.add('drag-over')"
           ondragleave="this.classList.remove('drag-over')"
           ondrop="handleLeadDrop(event,'${esc(st).replace(/'/g, "\\'")}',this)">
-        <div class="kb-col-head"><span>${esc(st)}</span><span class="badge" style="background:#fff">${cards.length}</span></div>
-        ${cards.map(l => `<div class="kb-card" draggable="true"
-            ondragstart="window._dragLeadRow=${l.row};window._dragLeadEl=this;window._dragLeadObj=window._crmLeadMap[${l.row}];this.classList.add('dragging')"
-            ondragend="this.classList.remove('dragging')"
-            onclick="openLeadDrawer(${l.row})">
-          <div style="font-weight:700">${esc(l.name || 'Без имени')} ${l.isOverdue?'<span class="badge" style="background:#FEE2E2;color:#991B1B">проср.</span>':''}</div>
-          <div style="font-size:11.5px;color:var(--muted);margin:2px 0">${esc(l.product || '—')}</div>
-          <div style="font-size:11px">${esc(l.region)} • ${esc(l.source)}</div>
-          <div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(l.manager)} • ${l.callbackDate ? ('☎️ ' + esc(l.callbackDate)) : esc(l.date)}</div>
-        </div>`).join('')}
+        <div class="kb-col-head" style="flex-direction:column;align-items:stretch;gap:2px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+            <span>${esc(st)}</span>
+            <span class="badge" style="background:#fff">${cards.length}</span>
+          </div>
+          <div style="font-size:10.5px;color:var(--ms-topbar-dark);font-weight:700">${sumB > 0 ? fmtNum(sumB) + ' сом' : '—'}</div>
+        </div>
+        ${cards.map(l => {
+          const light = l.taskLight || 'orange';
+          const nt = l.nextTask;
+          return `<div class="kb-card" draggable="true"
+              ondragstart="window._dragLeadRow=${l.row};window._dragLeadEl=this;window._dragLeadObj=window._crmLeadMap[${l.row}];this.classList.add('dragging')"
+              ondragend="this.classList.remove('dragging')"
+              onclick="openLeadDrawer(${l.row})">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px">
+              <div style="font-weight:700;line-height:1.25">${esc(l.name || 'Без имени')}</div>
+              <span class="amo-dot ${light}" title="${esc(crmTaskLightLabel_(light))}"></span>
+            </div>
+            ${l.budget > 0 ? `<div class="kb-sum" style="margin-top:2px">${fmtNum(l.budget)} сом</div>` : ''}
+            <div style="font-size:11px;color:var(--muted);margin:2px 0">${esc(l.product || '—')}</div>
+            ${(l.tags && l.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:3px 0">${l.tags.map(t => `<span class="amo-tag">${esc(t)}</span>`).join('')}</div>` : ''}
+            ${l.stage === '❌ Отказ' && l.lostReason ? `<div style="font-size:10.5px;color:#991B1B;background:#FEF2F2;padding:2px 5px;border-radius:4px;margin:2px 0">❌ ${esc(l.lostReason)}</div>` : ''}
+            ${nt ? `<div style="font-size:10.5px;color:${nt.isOverdue?'#991B1B':'#065F46'};background:${nt.isOverdue?'#FEE2E2':'#ECFDF5'};padding:2px 5px;border-radius:4px;margin:3px 0">${esc(nt.type)}: ${esc(nt.dueAt)}</div>` : (light === 'orange' ? `<div style="font-size:10px;color:#92400E;margin-top:2px">⚠️ Нет задачи</div>` : '')}
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;padding-top:4px;border-top:1px solid #F1F5F9">
+              <div style="display:flex;align-items:center;gap:4px;min-width:0">
+                <span class="amo-avatar" title="${esc(l.manager)}">${esc(crmInitials_(l.manager))}</span>
+                <span style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.region || '')} • ${esc(l.source || '')}</span>
+              </div>
+              ${light !== 'done' ? `<button type="button" class="cbtn" style="color:var(--blue);border-color:#93C5FD" onclick="event.stopPropagation();openQuickCrmTaskModal(${l.row})" title="Поставить задачу без открытия сделки">+ Задача</button>` : ''}
+            </div>
+          </div>`;
+        }).join('')}
       </div>`;
     }).join('')}</div>`;
   } else {
@@ -1567,28 +1638,254 @@ function applyCrmViewLocal() {
     const sorted = sortList(filtered, st, {
       date: l => parseRuDateMs(l.date),
       name: l => l.name || '',
+      budget: l => Number(l.budget) || 0,
       manager: l => l.manager || '',
       region: l => l.region || '',
       stage: l => l.stage || '',
       callbackDate: l => parseRuDateMs(l.callbackDate)
     });
     bodyEl.innerHTML = `<div class="table-wrap"><table><thead><tr>
+      <th></th>
       ${thSort('Дата', 'date', st, 'toggleCrmSort')}
       ${thSort('Клиент', 'name', st, 'toggleCrmSort')}
+      ${thSort('Бюджет', 'budget', st, 'toggleCrmSort')}
       <th>Телефон / Связь</th>
       ${thSort('Менеджер', 'manager', st, 'toggleCrmSort')}
-      ${thSort('Регион', 'region', st, 'toggleCrmSort')}
-      <th>Источник</th><th>Товар</th>
+      <th>Товар / Теги</th>
       ${thSort('Статус', 'stage', st, 'toggleCrmSort')}
-      ${thSort('Перезвон', 'callbackDate', st, 'toggleCrmSort')}
+      ${thSort('Задача / Перезвон', 'callbackDate', st, 'toggleCrmSort')}
       <th></th>
     </tr></thead><tbody>
       ${sorted.map(l => `<tr onclick="openLeadDrawer(${l.row})" style="cursor:pointer">
-        <td>${esc(l.date)}</td><td><b>${esc(l.name||'—')}</b></td><td>${contactHtml(l.phone)}</td>
-        <td>${esc(l.manager)}</td><td>${esc(l.region)}</td><td>${esc(l.source)}</td><td>${esc(l.product)}</td>
-        <td>${statusPill(l.stage)} ${l.isOverdue?'<span class="badge" style="background:#FEE2E2;color:#991B1B">проср.</span>':''}</td><td>${esc(l.callbackDate)}</td>
-        <td><button class="cbtn" onclick="event.stopPropagation();openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Заказ</button></td>
-      </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">По фильтру лидов нет</td></tr>'}</tbody></table></div>`;
+        <td><span class="amo-dot ${l.taskLight || 'orange'}" title="${esc(crmTaskLightLabel_(l.taskLight))}"></span></td>
+        <td>${esc(l.date)}</td>
+        <td><b>${esc(l.name||'—')}</b><div style="font-size:10.5px;color:var(--muted)">${esc(l.region)} • ${esc(l.source)}</div></td>
+        <td style="font-weight:800;white-space:nowrap">${l.budget > 0 ? fmtNum(l.budget) + ' сом' : '—'}</td>
+        <td>${contactHtml(l.phone)}</td>
+        <td>${esc(l.manager)}</td>
+        <td>${esc(l.product)}${(l.tags && l.tags.length) ? '<div>' + l.tags.map(t => `<span class="amo-tag">${esc(t)}</span>`).join(' ') + '</div>' : ''}</td>
+        <td>${statusPill(l.stage)}${l.lostReason ? `<div style="font-size:10px;color:#991B1B">❌ ${esc(l.lostReason)}</div>` : ''}</td>
+        <td>${l.nextTask ? `<span style="color:${l.nextTask.isOverdue?'#DC2626':'#0D8A56'};font-weight:700">${esc(l.nextTask.type)} ${esc(l.nextTask.dueAt)}</span>` : esc(l.callbackDate || '—')}</td>
+        <td style="white-space:nowrap">
+          <button class="cbtn" onclick="event.stopPropagation();openQuickCrmTaskModal(${l.row})">+ Задача</button>
+          <button class="cbtn" onclick="event.stopPropagation();openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Заказ</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:18px">По фильтру сделок нет</td></tr>'}</tbody></table></div>`;
+  }
+}
+
+function renderCrmTasksTab_(bodyEl, tasks) {
+  const tf = window._crmTaskFilter || 'open';
+  const list = (tasks || []).filter(t => {
+    if (tf === 'overdue') return t.isOpen && t.isOverdue;
+    if (tf === 'today') return t.isOpen && t.isToday;
+    if (tf === 'done') return !t.isOpen;
+    return t.isOpen;
+  });
+  const cntOver = (tasks || []).filter(t => t.isOpen && t.isOverdue).length;
+  const cntToday = (tasks || []).filter(t => t.isOpen && t.isToday).length;
+  const cntOpen = (tasks || []).filter(t => t.isOpen).length;
+  bodyEl.innerHTML = `
+    <div class="toolbar">
+      <button class="chip ${tf==='open'?'active':''}" onclick="window._crmTaskFilter='open';applyCrmViewLocal()">Все открытые (${cntOpen})</button>
+      <button class="chip ${tf==='overdue'?'active':''}" style="${cntOver?'border-color:#EF4444;color:#DC2626':''}" onclick="window._crmTaskFilter='overdue';applyCrmViewLocal()">🔴 Просрочено (${cntOver})</button>
+      <button class="chip ${tf==='today'?'active':''}" onclick="window._crmTaskFilter='today';applyCrmViewLocal()">📅 На сегодня (${cntToday})</button>
+      <button class="chip ${tf==='done'?'active':''}" onclick="window._crmTaskFilter='done';applyCrmViewLocal()">✅ Выполненные</button>
+    </div>
+    <div class="table-wrap"><table><thead><tr>
+      <th>Срок</th><th>Тип</th><th>Задача</th><th>Клиент / Сделка</th><th>Ответственный</th><th>Статус / Действие</th>
+    </tr></thead><tbody>
+      ${list.map(t => `<tr style="cursor:pointer" onclick="${t.leadRow ? `openLeadDrawer(${t.leadRow})` : ''}">
+        <td style="white-space:nowrap;font-weight:700;color:${t.isOverdue?'#DC2626':(t.isToday?'#036CE5':'var(--text)')}">${esc(t.dueAt)} ${t.isOverdue?'🔴':''}</td>
+        <td style="white-space:nowrap">${esc(t.type)}</td>
+        <td><b>${esc(t.text)}</b>${t.result ? `<div style="font-size:11px;color:#065F46">↳ ${esc(t.result)}</div>` : ''}</td>
+        <td><b>${esc(t.clientName || '—')}</b><div style="font-size:11px;color:var(--muted)">${esc(t.phone)}</div></td>
+        <td>${esc(t.assignee)}</td>
+        <td onclick="event.stopPropagation()">
+          ${t.isOpen ? `<button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="completeCrmTaskUi('${esc(t.id)}')">✅ Выполнить</button>` : `<span class="badge" style="background:#DCFCE7;color:#166534">${esc(t.status)}</span>`}
+        </td>
+      </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Задач в этой категории нет</td></tr>'}
+    </tbody></table></div>`;
+}
+
+function renderCrmDashTab_(bodyEl, filtered, r) {
+  const active = filtered.filter(x => x.stage !== '✅ Заказ жасалды' && x.stage !== '❌ Отказ');
+  const won = filtered.filter(x => x.stage === '✅ Заказ жасалды');
+  const lost = filtered.filter(x => x.stage === '❌ Отказ');
+  const activeSum = active.reduce((s, x) => s + (Number(x.budget) || 0), 0);
+  const wonSum = won.reduce((s, x) => s + (Number(x.budget) || 0), 0);
+  const noTaskCnt = active.filter(x => x.taskLight === 'orange').length;
+  const overdueCnt = active.filter(x => x.isOverdue).length;
+
+  // Причины отказов по отфильтрованным
+  const lostMap = {};
+  lost.forEach(x => { const k = x.lostReason || 'Не указана'; lostMap[k] = (lostMap[k] || 0) + 1; });
+  const lostList = Object.entries(lostMap).sort((a, b) => b[1] - a[1]);
+
+  // По менеджерам
+  const mgrMap = {};
+  filtered.forEach(x => {
+    const m = x.manager || 'Не указан';
+    if (!mgrMap[m]) mgrMap[m] = { total: 0, won: 0, lost: 0, noTask: 0, budget: 0 };
+    mgrMap[m].total++;
+    if (x.stage === '✅ Заказ жасалды') mgrMap[m].won++;
+    else if (x.stage === '❌ Отказ') mgrMap[m].lost++;
+    else {
+      mgrMap[m].budget += (Number(x.budget) || 0);
+      if (x.taskLight === 'orange') mgrMap[m].noTask++;
+    }
+  });
+  const mgrRows = Object.entries(mgrMap).sort((a, b) => b[1].won - a[1].won || b[1].total - a[1].total);
+
+  bodyEl.innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="lbl">Активных сделок</div><div class="val">${active.length}</div></div>
+      <div class="kpi"><div class="lbl">Сумма на кону (воронка)</div><div class="val" style="color:var(--blue)">${fmtNum(activeSum)} сом</div></div>
+      <div class="kpi"><div class="lbl">Выиграно (Заказ)</div><div class="val" style="color:var(--green)">${won.length} (${fmtNum(wonSum)} сом)</div></div>
+      <div class="kpi"><div class="lbl">🟠 Сделок БЕЗ задач</div><div class="val" style="color:var(--orange)">${noTaskCnt}</div></div>
+      <div class="kpi"><div class="lbl">🔴 Просроченных задач</div><div class="val" style="color:var(--red)">${overdueCnt}</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>📊 Воронка по этапам</h3>
+        ${(r.stages || []).map(st => {
+          const list = filtered.filter(x => x.stage === st);
+          const sum = list.reduce((s, x) => s + (Number(x.budget) || 0), 0);
+          const pct = filtered.length ? Math.round((list.length / filtered.length) * 100) : 0;
+          return `<div style="margin-bottom:6px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>${esc(st)}</span><span>${list.length} шт. • ${fmtNum(sum)} сом</span></div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${st==='❌ Отказ'?'#EF4444':(st==='✅ Заказ жасалды'?'#10B981':'var(--blue)')}"></div></div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="card">
+        <h3>❌ Топ причин отказов (${lost.length})</h3>
+        ${lostList.length ? lostList.map(([reason, cnt]) => {
+          const pct = lost.length ? Math.round((cnt / lost.length) * 100) : 0;
+          return `<div style="margin-bottom:6px">
+            <div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(reason)}</span><b>${cnt} (${pct}%)</b></div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:#EF4444"></div></div>
+          </div>`;
+        }).join('') : '<div style="color:var(--muted);padding:12px">Отказов за выбранный период нет</div>'}
+      </div>
+    </div>
+    <div class="card">
+      <h3>👥 Эффективность менеджеров в CRM</h3>
+      <div class="table-wrap"><table><thead><tr><th>Менеджер</th><th>Всего лидов</th><th>Заказов</th><th>Конверсия</th><th>В воронке (сом)</th><th>🟠 Без задач</th><th>❌ Отказов</th></tr></thead><tbody>
+        ${mgrRows.map(([m, d]) => `<tr>
+          <td><b>${esc(m)}</b></td><td>${d.total}</td><td style="color:var(--green);font-weight:700">${d.won}</td>
+          <td><b>${d.total ? Math.round((d.won / d.total) * 100) : 0}%</b></td>
+          <td>${fmtNum(d.budget)} сом</td>
+          <td style="color:${d.noTask?'#D97706':'var(--muted)'};font-weight:700">${d.noTask}</td>
+          <td style="color:var(--red)">${d.lost}</td>
+        </tr>`).join('')}
+      </tbody></table></div>
+    </div>`;
+}
+
+// Модалка обязательной причины отказа (amoCRM защита от слива)
+function openLostReasonModal_(lead, onConfirm, onCancel) {
+  const reasons = (window._crmCache && window._crmCache.lostReasons && window._crmCache.lostReasons.length)
+    ? window._crmCache.lostReasons
+    : ['Дорого / не устроила цена', 'Нет в наличии нужного товара', 'Купил у конкурентов', 'Недозвон / не отвечает', 'Отложил покупку на потом', 'Нецелевой / ошибка номера', 'Другое'];
+  const wrap = document.createElement('div');
+  wrap.className = 'amo-modal-bg';
+  wrap.id = 'amo-lost-modal';
+  wrap.innerHTML = `<div class="amo-modal">
+    <h3 style="margin-bottom:6px;color:#991B1B">❌ Причина отказа — ${esc(lead.name || 'Сделка')}</h3>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">В стиле amoCRM нельзя закрыть сделку в «Отказ» без указания причины — это помогает РОПу видеть, где теряются продажи.</p>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Причина отказа *
+      <select id="amo-lost-sel" class="inp" style="width:100%;margin-top:3px">
+        <option value="">— Выберите причину —</option>
+        ${reasons.map(x => `<option value="${esc(x)}"${lead.lostReason===x?' selected':''}>${esc(x)}</option>`).join('')}
+      </select>
+    </label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Комментарий (необязательно)
+      <textarea id="amo-lost-cmt" class="inp" style="width:100%;height:60px;margin-top:3px" placeholder="Подробности: какую цену просил, что выбрал..."></textarea>
+    </label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" id="amo-lost-cancel">Отмена</button>
+      <button type="button" class="btn btn-danger" id="amo-lost-ok">❌ Закрыть в отказ</button>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  const cleanup = () => { const el = document.getElementById('amo-lost-modal'); if (el) el.remove(); };
+  document.getElementById('amo-lost-cancel').onclick = () => { cleanup(); if (onCancel) onCancel(); };
+  document.getElementById('amo-lost-ok').onclick = () => {
+    const reason = document.getElementById('amo-lost-sel').value.trim();
+    const cmt = document.getElementById('amo-lost-cmt').value.trim();
+    if (!reason) { alert('Выберите причину отказа из списка!'); return; }
+    cleanup();
+    if (onConfirm) onConfirm(reason, cmt);
+  };
+}
+
+// Быстрая постановка задачи прямо с карточки воронки (как в amoCRM)
+function openQuickCrmTaskModal(leadRow) {
+  const lead = window._crmLeadMap && window._crmLeadMap[leadRow];
+  if (!lead) return;
+  const types = (window._crmCache && window._crmCache.taskTypes && window._crmCache.taskTypes.length)
+    ? window._crmCache.taskTypes
+    : ['📞 Позвонить', '💬 Написать WhatsApp', '📄 Отправить КП', '🤝 Встреча', '🔥 Дожим'];
+  const wrap = document.createElement('div');
+  wrap.className = 'amo-modal-bg';
+  wrap.id = 'amo-task-modal';
+  wrap.innerHTML = `<div class="amo-modal">
+    <h3 style="margin-bottom:6px">☑️ Новая задача — ${esc(lead.name || 'Клиент')}</h3>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${esc(lead.phone)} • ${esc(lead.product || '—')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-size:11.5px;font-weight:700">Тип задачи
+        <select id="qt-type" class="inp" style="width:100%;margin-top:3px">${types.map(t => `<option>${esc(t)}</option>`).join('')}</select>
+      </label>
+      <label style="font-size:11.5px;font-weight:700">Срок (дата) *
+        <input id="qt-due" type="date" class="inp" style="width:100%;margin-top:3px" value="${crmDefaultDueIso_(0)}">
+      </label>
+    </div>
+    <div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">
+      <button type="button" class="cbtn" onclick="document.getElementById('qt-due').value='${crmDefaultDueIso_(0)}'">Сегодня</button>
+      <button type="button" class="cbtn" onclick="document.getElementById('qt-due').value='${crmDefaultDueIso_(1)}'">Завтра</button>
+      <button type="button" class="cbtn" onclick="document.getElementById('qt-due').value='${crmDefaultDueIso_(3)}'">Через 3 дня</button>
+      <button type="button" class="cbtn" onclick="document.getElementById('qt-due').value='${crmDefaultDueIso_(7)}'">Через неделю</button>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Что сделать *
+      <input id="qt-text" class="inp" style="width:100%;margin-top:3px" placeholder="Например: Уточнить по рассрочке и дожать до оплаты" onkeydown="if(event.key==='Enter')document.getElementById('qt-save').click()">
+    </label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="document.getElementById('amo-task-modal').remove()">Отмена</button>
+      <button type="button" class="btn btn-primary" id="qt-save">💾 Поставить задачу</button>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  setTimeout(() => { const inp = document.getElementById('qt-text'); if (inp) inp.focus(); }, 50);
+  document.getElementById('qt-save').onclick = async () => {
+    const type = document.getElementById('qt-type').value;
+    const dueAt = document.getElementById('qt-due').value;
+    const text = document.getElementById('qt-text').value.trim();
+    if (!text) { alert('Напишите текст задачи.'); return; }
+    const btn = document.getElementById('qt-save');
+    btn.disabled = true; btn.textContent = '⏳...';
+    const r = await rpc('createCrmTaskV65', STATE.uid, { leadRow: lead.row, phone: lead.phone, clientName: lead.name, type, dueAt, text });
+    if (r && r.ok) {
+      document.getElementById('amo-task-modal').remove();
+      invalidateErpCaches(['crm']);
+      renderCrm(document.getElementById('main-content'), true);
+    } else {
+      alert((r && r.message) || 'Ошибка создания задачи');
+      btn.disabled = false; btn.textContent = '💾 Поставить задачу';
+    }
+  };
+}
+
+async function completeCrmTaskUi(taskId, reloadLeadRow = 0) {
+  const resText = prompt('Результат выполнения задачи (попадёт в ленту сделки):', 'Связались, договорились');
+  if (resText === null) return;
+  const r = await rpc('completeCrmTaskV65', STATE.uid, { id: taskId, status: 'Выполнена', result: resText });
+  if (r && r.ok) {
+    invalidateErpCaches(['crm']);
+    if (reloadLeadRow) openLeadDrawer(reloadLeadRow);
+    renderCrm(document.getElementById('main-content'), true);
+  } else {
+    alert((r && r.message) || 'Ошибка');
   }
 }
 
@@ -1599,74 +1896,333 @@ async function handleLeadDrop(ev, toStage, colEl) {
   const cardEl = window._dragLeadEl;
   if (!lead || lead.stage === toStage) return;
   if (toStage === '✅ Заказ жасалды') {
-    if (confirm(`Открыть форму «Новый заказ» для лида «${lead.name}»?\nПосле сохранения лид сам закроется как «Заказ жасалды».`)) {
+    if (confirm(`Открыть форму «Новый заказ» для сделки «${lead.name}»?\nПосле сохранения сделка сама закроется как «Заказ жасалды».`)) {
       openNewOrderDrawer(lead);
       return;
     }
   }
-  // Плавное перемещение лида НА САМЫЙ ВЕРХ колонки без перезагрузки!
-  const prevCol = cardEl ? cardEl.parentElement : null;
-  const prevNext = cardEl ? cardEl.nextSibling : null;
-  const prevStage = lead.stage;
-  if (cardEl && prevCol) {
-    const head = colEl.querySelector('.kb-col-head');
-    if (head && head.nextSibling) colEl.insertBefore(cardEl, head.nextSibling);
-    else colEl.appendChild(cardEl);
-    lead.stage = toStage;
-    cardEl.classList.add('just-moved');
-    setTimeout(() => cardEl.classList.remove('just-moved'), 1400);
-    updateKanbanColBadges();
-  }
-  try {
-    const r = await rpc('moveCrmLeadStageV53', STATE.uid, { row: lead.row, phone: lead.phone, toStage });
-    if (!r.ok) {
+  const doMove = async (lostReason, lostComment) => {
+    const prevCol = cardEl ? cardEl.parentElement : null;
+    const prevNext = cardEl ? cardEl.nextSibling : null;
+    const prevStage = lead.stage;
+    if (cardEl && prevCol) {
+      const head = colEl.querySelector('.kb-col-head');
+      if (head && head.nextSibling) colEl.insertBefore(cardEl, head.nextSibling);
+      else colEl.appendChild(cardEl);
+      lead.stage = toStage;
+      if (lostReason) lead.lostReason = lostReason;
+      cardEl.classList.add('just-moved');
+      setTimeout(() => cardEl.classList.remove('just-moved'), 1400);
+      updateKanbanColBadges();
+    }
+    try {
+      const r = await rpc('moveCrmLeadStageV53', STATE.uid, { row: lead.row, phone: lead.phone, toStage, lostReason: lostReason || '', comment: lostComment || '' });
+      if (!r.ok) {
+        if (cardEl && prevCol) {
+          if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
+          else prevCol.appendChild(cardEl);
+          lead.stage = prevStage;
+          updateKanbanColBadges();
+        }
+        alert(r.message);
+      } else {
+        invalidateErpCaches(['crm']);
+        renderCrm(document.getElementById('main-content'), true);
+      }
+    } catch (e) {
       if (cardEl && prevCol) {
         if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
         else prevCol.appendChild(cardEl);
         lead.stage = prevStage;
         updateKanbanColBadges();
       }
-      alert(r.message);
+      alert('Ошибка сети: ' + e.message);
     }
-  } catch (e) {
-    if (cardEl && prevCol) {
-      if (prevNext && prevNext.parentElement === prevCol) prevCol.insertBefore(cardEl, prevNext);
-      else prevCol.appendChild(cardEl);
-      lead.stage = prevStage;
-      updateKanbanColBadges();
-    }
-    alert('Ошибка сети: ' + e.message);
+  };
+
+  if (toStage === '❌ Отказ') {
+    openLostReasonModal_(lead, (reason, cmt) => doMove(reason, cmt));
+    return;
   }
+  await doMove('', '');
 }
 
-function openLeadDrawer(row) {
-  const l = row ? (window._crmLeadMap && window._crmLeadMap[row]) : null;
-  const isEdit = Boolean(l);
-  const stages = ['🆕 Жаңы кардар', '📞 Байланышта / Ойлонууда', '🔥 Кайра чалуу / Ысык', '✅ Заказ жасалды', '❌ Отказ'];
+// Двухколоночная карточка сделки в стиле amoCRM × 1С (или форма создания новой сделки)
+async function openLeadDrawer(row) {
+  const isEdit = Boolean(row && Number(row) >= 2);
+  const stages = (window._crmCache && window._crmCache.stages) || ['📥 Неразобранное', '🆕 Жаңы кардар', '📞 Байланышта / Ойлонууда', '🔥 Кайра чалуу / Ысык', '✅ Заказ жасалды', '❌ Отказ'];
+  const lostReasons = (window._crmCache && window._crmCache.lostReasons) || ['Дорого / не устроила цена', 'Нет в наличии нужного товара', 'Купил у конкурентов', 'Недозвон / не отвечает', 'Отложил покупку на потом', 'Нецелевой / ошибка номера', 'Другое'];
+
+  if (!isEdit) {
+    openDrawer(`
+      <h2 style="margin-bottom:8px">➕ Новая сделка (CRM)</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+        <label style="font-size:11.5px;font-weight:700">Имя клиента *<input id="ld-name" class="inp" style="width:100%"></label>
+        <label style="font-size:11.5px;font-weight:700">Телефон *<input id="ld-ph" class="inp" style="width:100%" placeholder="0555123456"></label>
+        <label style="font-size:11.5px;font-weight:700">Бюджет сделки (сом)<input id="ld-budget" type="number" class="inp" style="width:100%" placeholder="Например: 25000"></label>
+        <label style="font-size:11.5px;font-weight:700">Теги (через запятую)<input id="ld-tags" class="inp" style="width:100%" placeholder="Опт, Рассрочка, Срочно"></label>
+        <label style="font-size:11.5px;font-weight:700">Регион *<input id="ld-reg" class="inp" style="width:100%" value="Бишкек"></label>
+        <label style="font-size:11.5px;font-weight:700">Источник *<input id="ld-src" class="inp" style="width:100%" value="Instagram"></label>
+        <label style="font-size:11.5px;font-weight:700">Этап воронки<select id="ld-st" class="inp" style="width:100%">${stages.map(s=>`<option${s==='🆕 Жаңы кардар'?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Дата перезвона<input id="ld-cb" class="inp" type="date" style="width:100%"></label>
+      </div>
+      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Интересующий товар<input id="ld-prod" class="inp" style="width:100%"></label>
+      <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Комментарий<textarea id="ld-cmt" class="inp" style="width:100%;height:70px"></textarea></label>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(0, true)">💾 Сохранить сделку</button>
+      </div>
+    `);
+    return;
+  }
+
+  openDrawer(`<div style="padding:28px;text-align:center;color:var(--muted)">⏳ Загрузка карточки сделки...</div>`);
+  const card = await rpc('getCrmLeadCardV65', STATE.uid, { row: Number(row) });
+  if (!card || !card.ok) {
+    openDrawer(`<div class="card">${esc((card && card.message) || 'Не удалось загрузить сделку')}</div>`);
+    return;
+  }
+  window._amoActiveCard = card;
+  const l = card.lead;
+  const cardStages = card.stages || stages;
+  const cardReasons = card.lostReasons || lostReasons;
+  const taskTypes = card.taskTypes || ['📞 Позвонить', '💬 Написать WhatsApp', '📄 Отправить КП', '🤝 Встреча', '🔥 Дожим'];
+  const waTpls = card.waTemplates || [];
+  const openTasks = (card.tasks || []).filter(t => t.isOpen);
+  const doneTasks = (card.tasks || []).filter(t => !t.isOpen);
+
+  const renderTimelineHtml = () => {
+    const items = [];
+    (card.timeline || []).forEach(ev => {
+      const cls = ev.event === 'CRM_MOVE' ? 'tl-move'
+        : ev.event === 'CRM_WA' ? 'tl-wa'
+        : ev.event === 'CRM_DOC' ? 'tl-doc'
+        : ev.event === 'CRM_TASK_DONE' ? 'tl-task-done'
+        : ev.event === 'CRM_TASK_NEW' ? 'tl-task' : '';
+      const icon = ev.event === 'CRM_MOVE' ? '🔀 Смена этапа'
+        : ev.event === 'CRM_WA' ? '💬 WhatsApp'
+        : ev.event === 'CRM_DOC' ? '📄 КП / Договор'
+        : ev.event === 'CRM_TASK_NEW' ? '☑️ Новая задача'
+        : ev.event === 'CRM_TASK_DONE' ? '✅ Задача выполнена'
+        : ev.event === 'CRM_MANAGER' ? '👤 Смена менеджера' : '📝 Примечание';
+      items.push(`<div class="amo-tl-item ${cls}">
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:2px">
+          <b>${icon} • ${esc(ev.actor || '')}</b><span>${esc(ev.date)}</span>
+        </div>
+        ${(ev.oldVal || ev.newVal) ? `<div style="font-weight:700">${ev.oldVal ? esc(ev.oldVal) + ' → ' : ''}${esc(ev.newVal)}</div>` : ''}
+        ${ev.comment ? `<div style="margin-top:2px">${esc(ev.comment)}</div>` : ''}
+      </div>`);
+    });
+    if (!items.length && l.comment) {
+      items.push(`<div class="amo-tl-item"><div style="font-size:10.5px;color:var(--muted)">📝 Комментарий карточки</div><div>${esc(l.comment)}</div></div>`);
+    }
+    return items.join('') || '<div style="color:var(--muted);font-size:11.5px;padding:8px">История пока пуста — добавьте примечание или задачу ниже.</div>';
+  };
+
   openDrawer(`
-    <h2 style="margin-bottom:8px">${isEdit ? '👤 Карточка лида' : '➕ Новый лид'}</h2>
-    ${isEdit ? `<div style="margin-bottom:10px">${contactHtml(l.phone)}</div>` : ''}
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-      <label style="font-size:11.5px;font-weight:700">Имя клиента *<input id="ld-name" class="inp" style="width:100%" value="${esc(l ? l.name : '')}"></label>
-      <label style="font-size:11.5px;font-weight:700">Телефон *<input id="ld-ph" class="inp" style="width:100%" value="${esc(l ? l.phone : '')}" placeholder="0555123456"></label>
-      <label style="font-size:11.5px;font-weight:700">Регион *<input id="ld-reg" class="inp" style="width:100%" value="${esc(l ? l.region : 'Бишкек')}"></label>
-      <label style="font-size:11.5px;font-weight:700">Источник *<input id="ld-src" class="inp" style="width:100%" value="${esc(l ? l.source : 'Instagram')}"></label>
-      <label style="font-size:11.5px;font-weight:700">Статус<select id="ld-st" class="inp" style="width:100%">${stages.map(s=>`<option${l && l.stage===s?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
-      <label style="font-size:11.5px;font-weight:700">Дата перезвона<input id="ld-cb" class="inp" type="date" style="width:100%" value="${esc(l ? l.callbackDate : '')}"></label>
+    <div class="ms-doc-bar">
+      <button class="btn btn-primary" onclick="saveLeadFromErp(${l.row}, false)">💾 Сохранить</button>
+      <button class="btn" onclick="saveLeadFromErp(${l.row}, true)">💾 Сохранить и закрыть</button>
+      <button class="btn btn-green" onclick="openNewOrderDrawer(window._amoActiveCard.lead)">📦 Создать заказ</button>
+      <button class="btn" onclick="printCrmProposalErp()">📄 КП / Договор</button>
+      <span style="margin-left:auto;font-size:11.5px;color:var(--muted)">Сделка #${l.row} • ${esc(l.date)}</span>
     </div>
-    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Интересующий товар<input id="ld-prod" class="inp" style="width:100%" value="${esc(l ? l.product : '')}"></label>
-    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:12px">Комментарий<textarea id="ld-cmt" class="inp" style="width:100%;height:70px">${esc(l ? l.comment : '')}</textarea></label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn btn-primary" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0}, true)">💾 Сохранить и закрыть</button>
-      <button class="btn" style="flex:1" onclick="saveLeadFromErp(${isEdit ? l.row : 0}, false)">💾 Сохранить</button>
-      ${isEdit ? `<button class="btn btn-green" style="flex:1" onclick="openNewOrderDrawer(window._crmLeadMap[${l.row}])">📦 Создать заказ из лида</button>` : ''}
+
+    <div class="amo-stage-bar">
+      ${cardStages.map(st => {
+        const isAct = l.stage === st;
+        const extra = st === '✅ Заказ жасалды' ? 'won' : (st === '❌ Отказ' ? 'lost' : '');
+        return `<button type="button" class="amo-stage-step ${extra} ${isAct?'active':''}" onclick="amoQuickStageChange(${l.row}, '${esc(st).replace(/'/g, "\\'")}')">${esc(st)}</button>`;
+      }).join('')}
+    </div>
+
+    <div class="amo-card-grid">
+      <div>
+        <div class="doc-card">
+          <div class="doc-card-title">👤 Данные сделки и клиента</div>
+          <div style="margin-bottom:8px">${contactHtml(l.phone)}</div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">
+            ${waTpls.map(t => `<button type="button" class="cbtn" style="background:#F0FDF4;border-color:#86EFAC;color:#166534" onclick="sendCrmWaTemplateErp('${esc(t.id)}')">${esc(t.title)}</button>`).join('')}
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+            <label style="font-size:11px;font-weight:700">Бюджет (сом)<input id="ld-budget" type="number" class="inp" style="width:100%;font-weight:800;color:var(--blue)" value="${l.budget || ''}"></label>
+            <label style="font-size:11px;font-weight:700">Имя клиента *<input id="ld-name" class="inp" style="width:100%" value="${esc(l.name)}"></label>
+            <label style="font-size:11px;font-weight:700">Телефон *<input id="ld-ph" class="inp" style="width:100%" value="${esc(l.phone)}"></label>
+            <label style="font-size:11px;font-weight:700">Менеджер${card.canChangeManager
+              ? `<select id="ld-mgr" class="inp" style="width:100%">${(card.managers||[]).map(m => `<option${m===l.manager?' selected':''}>${esc(m)}</option>`).join('')}</select>`
+              : `<input id="ld-mgr" class="inp" style="width:100%;background:#F8FAFC" value="${esc(l.manager)}" readonly>`}</label>
+            <label style="font-size:11px;font-weight:700">Регион *<input id="ld-reg" class="inp" style="width:100%" value="${esc(l.region)}"></label>
+            <label style="font-size:11px;font-weight:700">Источник *<input id="ld-src" class="inp" style="width:100%" value="${esc(l.source)}"></label>
+            <label style="font-size:11px;font-weight:700">Статус<select id="ld-st" class="inp" style="width:100%" onchange="document.getElementById('ld-lost-wrap').style.display=this.value==='❌ Отказ'?'block':'none'">${cardStages.map(s=>`<option${l.stage===s?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+            <label style="font-size:11px;font-weight:700">Перезвон<input id="ld-cb" type="date" class="inp" style="width:100%" value="${esc(l.callbackDate)}"></label>
+          </div>
+          <div id="ld-lost-wrap" style="display:${l.stage==='❌ Отказ'?'block':'none'};margin-bottom:6px;background:#FEF2F2;padding:6px;border-radius:6px;border:1px solid #FCA5A5">
+            <label style="display:block;font-size:11px;font-weight:700;color:#991B1B">Причина отказа *
+              <select id="ld-lost" class="inp" style="width:100%;margin-top:2px">
+                <option value="">— Выберите причину —</option>
+                ${cardReasons.map(x => `<option value="${esc(x)}"${l.lostReason===x?' selected':''}>${esc(x)}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <label style="display:block;font-size:11px;font-weight:700;margin-bottom:6px">Интересующий товар<input id="ld-prod" class="inp" style="width:100%" value="${esc(l.product)}"></label>
+          <label style="display:block;font-size:11px;font-weight:700;margin-bottom:6px">Теги (через запятую)<input id="ld-tags" class="inp" style="width:100%" value="${esc((l.tags||[]).join(', '))}" placeholder="Опт, Рассрочка, Срочно"></label>
+          <label style="display:block;font-size:11px;font-weight:700">Основной комментарий<textarea id="ld-cmt" class="inp" style="width:100%;height:54px">${esc(l.comment)}</textarea></label>
+        </div>
+
+        <div class="doc-card">
+          <div class="doc-card-title">📦 История заказов клиента (${(card.orders||[]).length})</div>
+          ${(card.orders && card.orders.length) ? card.orders.map(o => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #F1F5F9;font-size:11.5px;cursor:pointer" onclick="openOrderDrawer('${esc(o.orderId)}')">
+            <div><b>${esc(o.orderId)}</b> <span style="color:var(--muted)">${esc(o.date)}</span><div style="font-size:10.5px;color:var(--muted)">${esc(o.product)}</div></div>
+            <div style="text-align:right;white-space:nowrap"><b>${fmtNum(o.sum)} сом</b><div style="font-size:10px;color:${o.debt>0?'#DC2626':'#0D8A56'}">${esc(o.status)}</div></div>
+          </div>`).join('') : '<div style="font-size:11.5px;color:var(--muted)">Заказов по этому номеру пока нет</div>'}
+        </div>
+      </div>
+
+      <div>
+        <div class="doc-card" style="background:${openTasks.length?'#FFFBEB':'#FEF2F2'};border-color:${openTasks.length?'#FCD34D':'#FCA5A5'}">
+          <div class="doc-card-title">☑️ Активные задачи (${openTasks.length}) ${!openTasks.length && l.stage!=='✅ Заказ жасалды' && l.stage!=='❌ Отказ' ? '<span style="color:#DC2626">— поставьте следующий шаг!</span>' : ''}</div>
+          ${openTasks.length ? openTasks.map(t => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(0,0,0,0.06)">
+            <div style="font-size:11.5px"><b>${esc(t.type)}</b> <span style="color:${t.isOverdue?'#DC2626':'#036CE5'};font-weight:700">до ${esc(t.dueAt)}</span><div>${esc(t.text)}</div></div>
+            <button type="button" class="btn btn-green" style="padding:3px 7px;font-size:11px;white-space:nowrap" onclick="completeCrmTaskUi('${esc(t.id)}', ${l.row})">✅ Готово</button>
+          </div>`).join('') : '<div style="font-size:11.5px;color:#92400E">Активных задач нет — добавьте ниже, чтобы сделка не зависла.</div>'}
+        </div>
+
+        <div class="doc-card">
+          <div class="doc-card-title">📜 Лента событий и примечаний</div>
+          <div class="amo-timeline">${renderTimelineHtml()}</div>
+          ${doneTasks.length ? `<details style="margin-top:6px;font-size:11px;color:var(--muted)"><summary style="cursor:pointer">Выполненные задачи (${doneTasks.length})</summary>${doneTasks.map(t => `<div style="padding:3px 0;border-top:1px solid #F1F5F9">✅ ${esc(t.type)} (${esc(t.completedAt)}): ${esc(t.text)} — <i>${esc(t.result)}</i></div>`).join('')}</details>` : ''}
+        </div>
+
+        <div class="doc-card" style="background:#F8FAFC">
+          <div style="display:flex;gap:6px;margin-bottom:6px">
+            <button type="button" class="chip active" id="amo-add-tab-note" onclick="switchAmoInputMode_('note')">📝 Примечание</button>
+            <button type="button" class="chip" id="amo-add-tab-task" onclick="switchAmoInputMode_('task')">☑️ Поставить задачу</button>
+          </div>
+          <div id="amo-add-note-box">
+            <textarea id="amo-note-txt" class="inp" style="width:100%;height:54px;margin-bottom:5px" placeholder="Напишите итог звонка или заметку по клиенту..."></textarea>
+            <button type="button" class="btn btn-primary" onclick="submitAmoNoteErp(${l.row})">📝 Добавить в ленту</button>
+          </div>
+          <div id="amo-add-task-box" class="hidden">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:5px">
+              <select id="amo-t-type" class="inp">${taskTypes.map(t => `<option>${esc(t)}</option>`).join('')}</select>
+              <input id="amo-t-due" type="date" class="inp" value="${crmDefaultDueIso_(0)}">
+            </div>
+            <input id="amo-t-txt" class="inp" style="width:100%;margin-bottom:5px" placeholder="Что нужно сделать по этой сделке?">
+            <button type="button" class="btn btn-primary" onclick="submitAmoTaskFromCardErp(${l.row})">☑️ Поставить задачу</button>
+          </div>
+        </div>
+      </div>
     </div>
   `);
 }
 
+function switchAmoInputMode_(mode) {
+  document.getElementById('amo-add-tab-note')?.classList.toggle('active', mode === 'note');
+  document.getElementById('amo-add-tab-task')?.classList.toggle('active', mode === 'task');
+  document.getElementById('amo-add-note-box')?.classList.toggle('hidden', mode !== 'note');
+  document.getElementById('amo-add-task-box')?.classList.toggle('hidden', mode !== 'task');
+}
+
+async function submitAmoNoteErp(leadRow) {
+  const el = document.getElementById('amo-note-txt');
+  const text = (el ? el.value : '').trim();
+  if (!text) return;
+  const r = await rpc('addCrmTimelineNoteV65', STATE.uid, { leadRow, phone: window._amoActiveCard?.lead?.phone, event: 'CRM_NOTE', text });
+  if (r && r.ok) {
+    invalidateErpCaches(['crm']);
+    openLeadDrawer(leadRow);
+  } else alert((r && r.message) || 'Ошибка');
+}
+
+async function submitAmoTaskFromCardErp(leadRow) {
+  const type = document.getElementById('amo-t-type')?.value || '📞 Позвонить';
+  const dueAt = document.getElementById('amo-t-due')?.value || crmDefaultDueIso_(0);
+  const text = (document.getElementById('amo-t-txt')?.value || '').trim();
+  if (!text) { alert('Введите текст задачи.'); return; }
+  const l = window._amoActiveCard?.lead || {};
+  const r = await rpc('createCrmTaskV65', STATE.uid, { leadRow, phone: l.phone, clientName: l.name, type, dueAt, text });
+  if (r && r.ok) {
+    invalidateErpCaches(['crm']);
+    openLeadDrawer(leadRow);
+    renderCrm(document.getElementById('main-content'), true);
+  } else alert((r && r.message) || 'Ошибка');
+}
+
+async function amoQuickStageChange(leadRow, toStage) {
+  const l = window._amoActiveCard?.lead;
+  if (!l || l.stage === toStage) return;
+  if (toStage === '✅ Заказ жасалды') {
+    if (confirm(`Создать заказ для «${l.name}»?`)) { openNewOrderDrawer(l); return; }
+  }
+  const run = async (lostReason, comment) => {
+    const r = await rpc('moveCrmLeadStageV53', STATE.uid, { row: leadRow, phone: l.phone, toStage, lostReason: lostReason || '', comment: comment || '' });
+    if (r && r.ok) {
+      invalidateErpCaches(['crm']);
+      openLeadDrawer(leadRow);
+      renderCrm(document.getElementById('main-content'), true);
+    } else alert((r && r.message) || 'Ошибка');
+  };
+  if (toStage === '❌ Отказ') {
+    openLostReasonModal_(l, (reason, cmt) => run(reason, cmt));
+    return;
+  }
+  await run('', '');
+}
+
+async function sendCrmWaTemplateErp(tplId) {
+  const card = window._amoActiveCard;
+  if (!card || !card.lead) return;
+  const l = card.lead;
+  const tpl = (card.waTemplates || []).find(t => t.id === tplId);
+  if (!tpl) return;
+  const text = tpl.text
+    .replace(/\{name\}/g, l.name || 'клиент')
+    .replace(/\{manager\}/g, l.manager || STATE.user?.fio || 'менеджер')
+    .replace(/\{product\}/g, l.product || 'оборудование')
+    .replace(/\{budget\}/g, l.budget > 0 ? fmtNum(l.budget) : 'уточняется');
+  const digits = String(l.phone || '').replace(/\D/g, '');
+  const waNum = digits.length === 9 ? ('996' + digits) : (digits.startsWith('0') ? ('996' + digits.slice(1)) : digits);
+  window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(text)}`, '_blank');
+  await rpc('addCrmTimelineNoteV65', STATE.uid, { leadRow: l.row, phone: l.phone, event: 'CRM_WA', label: tpl.title, text });
+  openLeadDrawer(l.row);
+}
+
+async function printCrmProposalErp() {
+  const card = window._amoActiveCard;
+  if (!card || !card.lead) return;
+  const l = card.lead;
+  const today = new Date().toLocaleDateString('ru-RU');
+  const sumStr = l.budget > 0 ? (fmtNum(l.budget) + ' сом') : 'по согласованию';
+  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>КП / Договор — ${esc(l.name)}</title>
+  <style>body{font-family:Arial,sans-serif;padding:28px;color:#111;max-width:780px;margin:0 auto;font-size:13.5px;line-height:1.45}
+  .hdr{display:flex;justify-content:space-between;border-bottom:2px solid #1F75A8;padding-bottom:10px;margin-bottom:16px}
+  table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #CBD5E1;padding:8px;text-align:left}th{background:#F1F5F9}
+  .tot{font-size:16px;font-weight:800;text-align:right;margin-top:10px}.sign{display:flex;justify-content:space-between;margin-top:36px}</style></head><body>
+  <div class="hdr"><div><h2 style="margin:0;color:#1F75A8">⚡ ЭЛТОЙ СТРОЙ</h2><div>Строительное и промышленное оборудование • Бишкек / Ош</div></div>
+  <div style="text-align:right"><b>Коммерческое предложение № КП-${l.row}</b><div>от ${today}</div></div></div>
+  <p><b>Клиент:</b> ${esc(l.name || '—')} &nbsp;|&nbsp; <b>Телефон:</b> ${esc(l.phone || '—')} &nbsp;|&nbsp; <b>Регион:</b> ${esc(l.region || '—')}</p>
+  <table><thead><tr><th>№</th><th>Наименование товара / оборудования</th><th>Сумма</th></tr></thead>
+  <tbody><tr><td>1</td><td>${esc(l.product || 'Оборудование по согласованию')}</td><td><b>${sumStr}</b></td></tr></tbody></table>
+  <div class="tot">Итого к оплате: ${sumStr}</div>
+  <p style="margin-top:14px"><b>Условия:</b> оплата наличными, переводом (MBank / Айыл Банк / Оптима) или в рассрочку <b>Зеро (3/6/12 мес.)</b> и <b>Мадал (4 мес.)</b>. Доставка по Бишкеку, Ошу и всем регионам КР.</p>
+  <div class="sign"><div><b>Менеджер:</b> ${esc(l.manager || STATE.user?.fio || '—')}</div><div><b>Клиент:</b> ___________________</div></div>
+  <script>window.onload=function(){window.print();}</script></body></html>`;
+  const w = window.open('', '_blank', 'width=840,height=720');
+  if (w) { w.document.write(html); w.document.close(); }
+  await rpc('addCrmTimelineNoteV65', STATE.uid, { leadRow: l.row, phone: l.phone, event: 'CRM_DOC', label: 'КП / Договор', text: `Сформировано КП № КП-${l.row} (${l.product || '—'}, ${sumStr})` });
+  openLeadDrawer(l.row);
+}
+
 async function saveLeadFromErp(editRow, closeAfter = true) {
   const isEdit = Number(editRow) >= 2;
-  const r = await rpc('saveOrUpdateLead', STATE.uid, {
+  const stVal = document.getElementById('ld-st').value;
+  const lostEl = document.getElementById('ld-lost');
+  const lostReason = lostEl ? lostEl.value.trim() : '';
+  if (stVal === '❌ Отказ' && !lostReason) {
+    alert('Выберите причину отказа перед сохранением!');
+    return;
+  }
+  const mgrEl = document.getElementById('ld-mgr');
+  const r = await rpc('updateCrmLeadAmoV65', STATE.uid, {
     row: isEdit ? Number(editRow) : undefined,
     allowUpdate: isEdit,
     replaceFields: isEdit,
@@ -1674,15 +2230,20 @@ async function saveLeadFromErp(editRow, closeAfter = true) {
     phone: document.getElementById('ld-ph').value.trim(),
     region: document.getElementById('ld-reg').value.trim(),
     leadSource: document.getElementById('ld-src').value.trim(),
-    leadStatus: document.getElementById('ld-st').value,
+    leadStatus: stVal,
     callbackDate: document.getElementById('ld-cb').value,
     product: document.getElementById('ld-prod').value.trim(),
-    comment: document.getElementById('ld-cmt').value.trim()
+    comment: document.getElementById('ld-cmt').value.trim(),
+    budget: document.getElementById('ld-budget') ? document.getElementById('ld-budget').value : '',
+    tags: document.getElementById('ld-tags') ? document.getElementById('ld-tags').value : '',
+    lostReason: lostReason,
+    manager: (mgrEl && !mgrEl.readOnly) ? mgrEl.value : undefined
   });
   alert(r.message || (r.ok ? '✅ Сохранено' : 'Ошибка'));
   if (r.ok) {
     invalidateErpCaches(['crm', 'orders']);
     renderCrm(document.getElementById('main-content'), true);
     if (closeAfter) closeDrawer();
+    else if (r.row) openLeadDrawer(r.row);
   }
 }
