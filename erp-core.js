@@ -340,7 +340,7 @@ const RU_ENTITY_DICT = {
   TRANSFER: '🔁 Перемещение',
   INVENTORY: '📋 Ревизия',
   SERVICE: '🔧 Сервис',
-  B2B: '📄 Документ B2B',
+  B2B: '📄 Документ юрлицу',
   PURCHASE_REQ: '🛒 Заявка на закуп',
   PERSONAL_DEBT: '💳 Личный счёт',
   SALARY: '💵 Зарплата',
