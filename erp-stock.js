@@ -140,14 +140,14 @@ async function renderStock(main, appendJournal=false) {
         ${pend.map(t => `<tr>
           <td><b>${esc(t.id)}</b></td>
           <td style="white-space:nowrap">${esc(t.createdAt)}</td>
-          <td>${esc(t.fromBranch)} →<br><b>${esc(t.toBranch)}</b></td>
+          <td>${esc(t.fromBranch)} →<br><span style="display:inline-block;margin-top:2px;padding:2px 7px;border-radius:6px;background:${/магазин/i.test(t.toBranch)?'#FEF3C7':'#DBEAFE'};color:${/магазин/i.test(t.toBranch)?'#92400E':'#1E40AF'};font-weight:800;font-size:11.5px">📍 ${esc(t.toBranch)}</span></td>
           <td><b>${esc(t.product)}</b>${t.comment?`<div style="font-size:11px;color:var(--muted)">${esc(t.comment)}</div>`:''}${t.photoUrl?`<div><a href="${esc(t.photoUrl)}" target="_blank" style="font-size:11px">📷 Фото</a></div>`:''}</td>
           <td><b>${t.sentQty} шт.</b></td>
           <td>${esc(t.senderFio)}</td>
-          <td style="min-width:230px">
+          <td style="min-width:250px">
             ${t.canReceive ? `<div style="display:flex;gap:5px;align-items:center;margin-bottom:5px">
               <input id="trf-qty-${esc(t.id)}" class="inp" type="number" min="0" step="1" value="${t.sentQty}" style="width:74px" title="Факт шт.">
-              <button class="btn btn-green" style="padding:5px 9px;font-size:11.5px" onclick="confirmTransferErp('${esc(t.id)}', ${t.sentQty})">✅ Принять</button>
+              <button class="btn btn-green" style="padding:5px 9px;font-size:11.5px" onclick="confirmTransferErp('${esc(t.id)}', ${t.sentQty}, '${esc(t.toBranch)}', '${esc(t.product)}')">✅ Принять на «${esc(t.toBranch)}»</button>
             </div>
             <input id="trf-cmt-${esc(t.id)}" class="inp" placeholder="Комментарий (обяз. при расхождении)" style="width:100%;font-size:11.5px;margin-bottom:4px">` : `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Ожидает приёмки на «${esc(t.toBranch)}»</div>`}
             ${t.canCancel ? `<button class="btn btn-danger" style="padding:4px 8px;font-size:11px" onclick="cancelTransferErp('${esc(t.id)}')">❌ Отменить / Вернуть</button>` : ''}
@@ -564,7 +564,7 @@ async function submitStockDocUi() {
   if (r.ok) { window._stockOvCache = null; window._trfCacheV534 = null; closeDrawer(); refreshCurrentPage(); }
 }
 
-async function confirmTransferErp(trId, sentQty) {
+async function confirmTransferErp(trId, sentQty, toBranch, product) {
   const qtyEl = document.getElementById('trf-qty-' + trId);
   const cmtEl = document.getElementById('trf-cmt-' + trId);
   const recQty = qtyEl ? Number(qtyEl.value) : sentQty;
@@ -574,9 +574,11 @@ async function confirmTransferErp(trId, sentQty) {
     if (cmtEl) cmtEl.focus();
     return;
   }
+  const whLine = toBranch ? ('\n\n📍 СКЛАД ПРИЁМКИ: «' + toBranch + '»\nТовар физически приехал именно на этот склад?') : '';
+  const prodLine = product ? ('\nТовар: ' + product) : '';
   const msg = recQty === sentQty
-    ? ('Подтвердить приёмку ' + trId + ' (' + recQty + ' шт.)?')
-    : ('Подтвердить приёмку ' + trId + ' с расхождением: ' + recQty + ' из ' + sentQty + ' шт.? Собственникам уйдёт алерт!');
+    ? ('Подтвердить приёмку ' + trId + ' (' + recQty + ' шт.)?' + prodLine + whLine)
+    : ('Подтвердить приёмку ' + trId + ' с расхождением: ' + recQty + ' из ' + sentQty + ' шт.? Собственникам уйдёт алерт!' + prodLine + whLine);
   if (!confirm(msg)) return;
   const r = await rpc('confirmStockTransferV534', STATE.uid, { transferId: trId, receivedQty: recQty, comment: cmt, inputMethod: 'Web ERP' });
   alert((r && r.message) || 'Готово');
