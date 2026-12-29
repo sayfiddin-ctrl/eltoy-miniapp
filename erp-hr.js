@@ -35,10 +35,10 @@ async function renderTabel(main) {
     <div style="font-size:10.5px;color:var(--muted);margin-bottom:4px">Коды: <b>Я</b> — вовремя/на работе, <b>О</b> — опоздание, <b>Н</b> — отсутствие, <b>В</b> — выходной (Эс алуу), <b>С</b> — отпросился (Суранды)</div>
     <div class="table-wrap" data-fixed-height="1" style="max-height:46vh;margin-bottom:7px"><table class="tabel-matrix"><thead><tr><th style="position:sticky;left:0;z-index:3;min-width:148px">Сотрудник</th>${headDays}<th>Раб.</th><th>Оп.</th><th>Штр.</th></tr></thead><tbody>${bodyRows}</tbody></table></div>
     <div class="card"><h3 style="margin-bottom:5px">Журнал отметок (${(r.journal||[]).length})</h3>
-      <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>Дата</th><th>ФИО</th><th>Точка</th><th>Время</th><th>Статус</th><th>Штраф</th><th>Фото / GPS</th><th>Комментарий</th></tr></thead><tbody>
-        ${(r.journal||[]).map(j=>`<tr><td>${esc(j.date)}</td><td><b>${esc(j.fio)}</b></td><td>${esc(j.branch)}</td><td>${esc(j.time)}</td><td>${esc(j.status)}</td><td style="color:${j.fine>0?'var(--red)':'var(--green)'}">${fmt(j.fine)}</td>
-          <td style="white-space:nowrap">${j.photoUrl?`<a class="cbtn" href="${esc(j.photoUrl)}" target="_blank">📷 Фото</a> `:''}${j.gpsUrl?`<a class="cbtn" href="${esc(j.gpsUrl)}" target="_blank">📍 GPS</a>`:''}</td>
-          <td style="max-width:220px;font-size:11px">${esc((j.comment||'').replace(/https?:\/\/\S+/g,'').trim())}</td></tr>`).join('')}
+      <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>Дата</th><th>ФИО</th><th>Точка</th><th>Время</th><th>Статус</th><th>Штраф</th><th>Фото / GPS</th><th>Комментарий</th>${r.canManageRegion?'<th></th>':''}</tr></thead><tbody>
+        ${(r.journal||[]).map((j, jIdx)=>`<tr${r.canManageRegion?` class="clickable-row" onclick="openEditTabelEntryByJournalIdx(${jIdx})"`:''}><td>${esc(j.date)}</td><td><b>${esc(j.fio)}</b></td><td>${esc(j.branch)}</td><td>${esc(j.time)}</td><td>${esc(j.status)}</td><td style="color:${j.fine>0?'var(--red)':'var(--green)'};font-weight:700">${fmt(j.fine)}</td>
+          <td style="white-space:nowrap" onclick="event.stopPropagation()">${j.photoUrl?`<a class="cbtn" href="${esc(j.photoUrl)}" target="_blank">📷 Фото</a> `:''}${j.gpsUrl?`<a class="cbtn" href="${esc(j.gpsUrl)}" target="_blank">📍 GPS</a>`:''}</td>
+          <td style="max-width:220px;font-size:11px">${esc((j.comment||'').replace(/https?:\/\/\S+/g,'').trim())}</td>${r.canManageRegion?`<td><button class="cbtn" onclick="event.stopPropagation();openEditTabelEntryByJournalIdx(${jIdx})">✏️</button></td>`:''}</tr>`).join('')}
       </tbody></table></div>
     </div>`);
 }
@@ -48,7 +48,80 @@ function showTabelCellInfo(empIdx, day) {
   const e = r && r.employees && r.employees[empIdx];
   const c = e && e.cells && e.cells[day];
   if (!e || !c) return;
+  if (r.canManageRegion && c.id) {
+    openEditTabelEntryDrawer({
+      id: c.id,
+      date: (day < 10 ? '0' + day : String(day)) + '.' + String(r.month || '').split('-').reverse().join('.'),
+      fio: e.fio,
+      time: c.time || '',
+      status: c.status || '',
+      fine: c.fine || 0,
+      comment: c.comment || ''
+    });
+    return;
+  }
   alert(`${e.fio} (${day}.${r.month}): ${c.status} ${c.time || ''}\nШтраф: ${c.fine || 0} сом\n${c.comment || ''}`);
+}
+
+function openEditTabelEntryByJournalIdx(idx) {
+  const r = window._tabelData;
+  const j = r && r.journal && r.journal[idx];
+  if (!j) return;
+  openEditTabelEntryDrawer(j);
+}
+
+function openEditTabelEntryDrawer(entry) {
+  const stOpts = [
+    'Вовремя (<09:00)', 'Опоздание 09:00-09:29', 'Опоздание 09:30-10:29',
+    'Опоздание ≥10:30', 'Смена открыта (без штрафа)', 'Выход в свой выходной',
+    'Эс алуу (выходной)', 'Суранды (отпросился)', 'Отсутствовал'
+  ];
+  const curSt = String(entry.status || '');
+  openDrawer(`
+    <h2 style="margin-bottom:6px">✏️ Правка отметки табеля (${esc(entry.id)})</h2>
+    <div class="card" style="background:#F8FAFC;font-size:12.5px;margin-bottom:8px">
+      <b>${esc(entry.fio)}</b> • Дата: <b>${esc(entry.date || '')}</b>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:12px;font-weight:700">Время прихода<input id="te-time" class="inp" style="width:100%;margin-top:2px" value="${esc(entry.time || '')}" placeholder="08:55"></label>
+      <label style="font-size:12px;font-weight:700">Штраф (сом)
+        <div style="display:flex;gap:4px;margin-top:2px">
+          <input id="te-fine" class="inp" type="number" min="0" style="flex:1" value="${Math.round(Number(entry.fine) || 0)}">
+          <button type="button" class="btn" style="padding:4px 8px;font-size:11px" onclick="document.getElementById('te-fine').value=0">0 сом</button>
+        </div>
+      </label>
+    </div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Статус
+      <select id="te-st" class="inp" style="width:100%;margin-top:2px">
+        ${stOpts.map(s => `<option value="${esc(s)}"${curSt === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}
+        ${curSt && !stOpts.includes(curSt) ? `<option value="${esc(curSt)}" selected>${esc(curSt)}</option>` : ''}
+      </select>
+    </label>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:10px">Комментарий<textarea id="te-cmt" class="inp" style="width:100%;height:60px;margin-top:2px">${esc(entry.comment || '')}</textarea></label>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-green" style="flex:1" onclick="saveEditTabelEntryUi('${esc(entry.id).replace(/'/g,"\\'")}')">💾 Сохранить</button>
+      <button class="btn btn-danger" onclick="deleteTabelEntryUi('${esc(entry.id).replace(/'/g,"\\'")}')">🗑 Удалить</button>
+    </div>
+  `);
+}
+
+async function saveEditTabelEntryUi(entryId) {
+  const r = await rpc('updateTabelEntryAdminV67', STATE.uid, {
+    entryId: entryId,
+    time: document.getElementById('te-time').value.trim(),
+    status: document.getElementById('te-st').value,
+    fine: Number(document.getElementById('te-fine').value) || 0,
+    comment: document.getElementById('te-cmt').value.trim()
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
+}
+
+async function deleteTabelEntryUi(entryId) {
+  if (!confirm('Удалить отметку табеля ' + entryId + '?\n(Используйте для удаления дублей или ошибочных отметок)')) return;
+  const r = await rpc('deleteTabelEntryV67', STATE.uid, entryId);
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
 async function quickSelfCheckinUi() {
@@ -232,8 +305,9 @@ async function renderSalary(main, fio='') {
         <td><button class="cbtn" onclick="event.stopPropagation();openCashInputDrawer('Расход',{article:'ЗП и Аванс',counterparty:'${esc(x.fio).replace(/'/g,"\\'")}',amount:${Math.max(0,Math.round(x.toPayTotal||0))}})">💸 Выдать</button></td></tr>`).join('')}
     </tbody></table></div></div>` : '';
 
+  const canBonusFine = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
   patchHtmlIfChanged(main, `
-    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Зарплата (Ведомость) — ${esc(r.month)}</h2>${sel}</div>
+    <div class="toolbar"><h2 style="font-size:18px;margin-right:6px">💵 Зарплата (Ведомость) — ${esc(r.month)}</h2>${sel}${canBonusFine ? `<button class="btn btn-primary" onclick="openPayrollBonusFineDrawer('${esc(s.fio || '').replace(/'/g,"\\'")}')">➕ Бонус / Штраф</button>` : ''}</div>
     ${tableHtml}
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">Начислено (${esc(s.fio)})</div><div class="val" style="color:var(--green)">${fmt(s.accrued)} сом</div><div style="font-size:11px;color:var(--muted)">Оклад: ${fmt(s.salary)} • %: ${fmt(s.commission)} • Бонус: ${fmt(s.bonus)}</div></div>
@@ -304,10 +378,55 @@ async function renderMsReconcile(main) {
         <h3>⚠️ ТОП товаров ${esc(r.month)} БЕЗ себестоимости (для точного ОПиУ)</h3>
         <button class="btn" onclick="exportCsv('zero_cost_sales.csv',['Товар','Кол-во','Выручка сом','Строк'],window._zeroCostRows)">⬇️ CSV</button>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th></tr></thead><tbody>
-        ${(r.zeroCostSales||[]).map(x=>`<tr><td><b>${esc(x.product)}</b></td><td>${x.qty}</td><td><b>${fmt(x.revenue)}</b></td><td>${x.lines}</td></tr>`).join('') || '<tr><td colspan="4">Все позиции имеют себестоимость ✅</td></tr>'}
+      <div class="table-wrap"><table><thead><tr><th>Товар</th><th>Кол-во</th><th>Выручка (сом)</th><th>Строк заказов</th><th>Цена закупа</th></tr></thead><tbody>
+        ${(r.zeroCostSales||[]).map(x=>`<tr class="clickable-row" onclick="openEditSkuDrawer('${esc(x.product).replace(/'/g,"\\'")}')"><td><b>${esc(x.product)}</b></td><td>${x.qty}</td><td><b>${fmt(x.revenue)}</b></td><td>${x.lines}</td><td><button class="cbtn" onclick="event.stopPropagation();openEditSkuDrawer('${esc(x.product).replace(/'/g,"\\'")}')">✏️ Вписать цену</button></td></tr>`).join('') || '<tr><td colspan="5">Все позиции имеют себестоимость ✅</td></tr>'}
       </tbody></table></div>
     </div>`);
+}
+
+function openPayrollBonusFineDrawer(defaultFio) {
+  const emps = (window._lastPayroll && window._lastPayroll.selectableEmployees) || [];
+  openDrawer(`
+    <h2 style="margin-bottom:6px">➕ Начислить бонус или удержать штраф</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Проводится через Кассу (статья «Бонус / Мотивация» или «Штраф / Недостача») и автоматически отражается в Ведомости ЗП и всех 4 таблицах.</div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Сотрудник *
+      <select id="pbf-emp" class="inp" style="width:100%;margin-top:2px">${emps.map(f => `<option value="${esc(f)}"${f === defaultFio ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>
+    </label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:12px;font-weight:700">Тип операции *
+        <select id="pbf-art" class="inp" style="width:100%;margin-top:2px">
+          <option value="Бонус / Мотивация">🏆 Бонус / Премия (+ к ЗП)</option>
+          <option value="Штраф / Недостача">⚠️ Штраф / Удержание (− из ЗП)</option>
+        </select>
+      </label>
+      <label style="font-size:12px;font-weight:700">Сумма (сом) *<input id="pbf-amt" class="inp" type="number" min="1" style="width:100%;margin-top:2px" placeholder="0"></label>
+    </div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Кошелёк
+      <select id="pbf-wal" class="inp" style="width:100%;margin-top:2px"><option>Наличка Бишкек</option><option>МБанк Эрбол</option><option>МБанк Нур</option><option>Наличка Ош</option><option>Наличка Магазин №1</option></select>
+    </label>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:10px">Причина / Комментарий *<input id="pbf-cmt" class="inp" style="width:100%;margin-top:2px" placeholder="За выполнение плана / за недостачу..."></label>
+    <button class="btn btn-green" style="width:100%" onclick="submitPayrollBonusFineUi()">✅ Провести</button>
+  `);
+}
+
+async function submitPayrollBonusFineUi() {
+  const emp = document.getElementById('pbf-emp').value;
+  const art = document.getElementById('pbf-art').value;
+  const amt = Math.round(Number(document.getElementById('pbf-amt').value) || 0);
+  const wal = document.getElementById('pbf-wal').value;
+  const cmt = document.getElementById('pbf-cmt').value.trim();
+  if (!emp || !(amt > 0) || !cmt) { alert('Выберите сотрудника, сумму больше 0 и укажите причину.'); return; }
+  const r = await rpc('saveCashOperation', STATE.uid, {
+    type: 'Расход',
+    wallet: wal,
+    article: art,
+    counterparty: emp,
+    amount: amt,
+    comment: cmt,
+    branch: (STATE.user && STATE.user.branch) || 'Бишкек — Магазин №1'
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
 // 4. АДМИНИСТРИРОВАНИЕ И АУДИТ
@@ -319,9 +438,10 @@ async function renderAudit(main) {
   ]);
   const isSupAdm = Boolean(STATE.perms && STATE.perms.isSuperAdmin);
   const isAcc = Boolean(STATE.perms && STATE.perms.isAccountant);
+  window._rolesRosterV67 = (ros && ros.employees) || [];
   patchHtmlIfChanged(main, `<div class="toolbar"><h2 style="font-size:18px">⚙️ Настройки и проверки</h2>
     <button class="btn btn-primary" onclick="runAudit4BooksUi()">🔍 Проверить 4 таблицы</button>
-    ${(isSupAdm || isAcc) ? `<button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
+    ${(isSupAdm || isAcc) ? `<button class="btn btn-primary" onclick="openDictManagerDrawer()">📚 Справочники</button><button class="btn" onclick="openMonthCloseDrawer()">🔒 Закрытие месяца</button>` : ''}
     ${isSupAdm ? `<button class="btn" onclick="diagnoseLoginPromptUi()">🩺 Проверка входа по коду</button>
     <button class="btn" onclick="openHireEmployeeDrawer()">➕ Принять сотрудника</button>
     <span class="btn-badge-wrap"><button class="btn btn-primary" onclick="openSendHireInviteDrawer()">📩 Отправить анкету</button><span class="btn-corner-badge hire-invite-badge${((STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0)>0?'':' hidden'}">${(STATE.notifData&&STATE.notifData.counts&&STATE.notifData.counts.hire)||0}</span></span>
@@ -330,11 +450,15 @@ async function renderAudit(main) {
   </div>
   ${ros && ros.ok ? `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <h3>👥 Штат и роли (${ros.employees.length})</h3>
+      <h3>👥 Штат и роли (${ros.employees.length})${isSupAdm ? ' <span style="font-size:11px;font-weight:500;color:var(--muted)">— нажмите на сотрудника, чтобы выдать/снять роль или уволить</span>' : ''}</h3>
       ${(ros.missingTgIds||[]).length ? `<span class="badge" style="background:#FEE2E2;color:#991B1B">Без Telegram ID: ${ros.missingTgIds.map(x=>esc(x.fio)).join(', ')}</span>` : ''}
     </div>
-    <div class="table-wrap" data-fixed-height="1" style="max-height:34vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Точка</th><th>Статус</th><th>Telegram ID</th><th>Телефон</th><th>Снабж.</th></tr></thead><tbody>
-      ${ros.employees.map(e=>`<tr style="${!e.hasTgId && e.status.toLowerCase()==='активен'?'background:#FEF2F2':''}"><td><b>${esc(e.fio)}</b></td><td>${esc(e.role)}</td><td>${esc(e.branch)}</td><td>${esc(e.status)}</td><td>${e.hasTgId?esc(e.telegramId):'<b style="color:#DC2626">Впишите ID</b>'}</td><td>${esc(e.phone)}</td><td>${e.isSupplier?('Да ('+esc(e.supplierRegions)+')'):'—'}</td></tr>`).join('')}
+    <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>ФИО</th><th>Роль</th><th>Точка</th><th>Статус</th><th>Telegram ID</th><th>Телефон</th><th>Снабж.</th>${isSupAdm?'<th>Управление</th>':''}</tr></thead><tbody>
+      ${ros.employees.map((e, idx)=>{
+        const isFired = !/^актив/i.test(String(e.status||''));
+        const rowStyle = isFired ? 'opacity:.55;background:#F8FAFC' : (!e.hasTgId ? 'background:#FEF2F2' : '');
+        return `<tr${isSupAdm ? ` class="clickable-row" onclick="openEditEmployeeRoleDrawer(${idx})"` : ''} style="${rowStyle}"><td><b>${esc(e.fio)}</b></td><td>${esc(e.role)}</td><td>${esc(e.branch)}</td><td><span class="st-pill ${isFired?'st-red':'st-paid'}">${esc(e.status)}</span></td><td>${e.hasTgId?esc(e.telegramId):'<b style="color:#DC2626">Не указан</b>'}</td><td>${esc(e.phone)}</td><td>${e.isSupplier?('Да ('+esc(e.supplierRegions)+')'):'—'}</td>${isSupAdm?`<td><button class="cbtn" onclick="event.stopPropagation();openEditEmployeeRoleDrawer(${idx})">✏️ Роль / доступ</button></td>`:''}</tr>`;
+      }).join('')}
     </tbody></table></div>
   </div>` : ''}
   ${r.ok ? `
@@ -825,4 +949,179 @@ async function diagnoseLoginPromptUi() {
       Активный OTP-код: ${r.cacheState?.otpCodeActive ? '⏳ да' : 'нет'} • Rate-limit (45с): ${r.cacheState?.rateLimitActive ? '⏳ да' : 'нет'}</div>
     <div class="card"><b>Последние входы:</b><br>${(r.recentLogins||[]).map(x=>`• ${esc(x.time)} — ${esc(x.event)} (${esc(x.actor)})`).join('<br>') || 'Нет записей'}</div>
   `);
+}
+
+// --- v6.7.0: РЕДАКТИРОВАНИЕ РОЛЕЙ, ПРАВ И СТАТУСА СОТРУДНИКА ---
+const ERP_ROLE_CHIPS_V67 = [
+  'Менеджер', 'РОП', 'Касса', 'Склад', 'Логист', 'Сервис',
+  'Управляющий', 'Бухгалтер', 'Снабженец', 'Собственник', 'Админ', 'Сотрудник (только Табель)'
+];
+
+function openEditEmployeeRoleDrawer(idx) {
+  const e = (window._rolesRosterV67 || [])[idx];
+  if (!e) return;
+  const curRoles = String(e.role || '').split(/[,;/+]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+  const hasRoleChip = (lbl) => {
+    const l = lbl.toLowerCase();
+    return curRoles.some(r => r === l || (l === 'менеджер' && (r === 'продажи' || r === 'продавец')) || (l === 'логист' && r === 'логистика'));
+  };
+  const rateDisplay = e.ratePct > 0 && e.ratePct <= 1 ? Math.round(e.ratePct * 1000) / 10 : (Number(e.ratePct) || 0);
+  const branches = ['Все', 'Бишкек — Магазин №1', 'Бишкек — Склад №1', 'Ош — Склад №2'];
+  const isFired = !/^актив/i.test(String(e.status || ''));
+
+  openDrawer(`
+    <h2 style="margin-bottom:6px">👤 ${esc(e.fio)}</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Выдача / снятие ролей, прав доступа и отключение сотрудника без входа в Google Таблицу.</div>
+
+    <div class="card" style="margin-bottom:8px;background:${isFired?'#FEF2F2':'#F0FDF4'};border-color:${isFired?'#FCA5A5':'#86EFAC'}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><b>Доступ к системе (Бот, Mini App, ПК-кабинет):</b></div>
+        <select id="er-status" class="inp" style="font-weight:800;min-width:170px">
+          <option value="Активен"${!isFired?' selected':''}>✅ Активен (доступ есть)</option>
+          <option value="Уволен"${isFired?' selected':''}>🚫 Уволен (доступ закрыт)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:8px">
+      <div style="font-size:12px;font-weight:800;margin-bottom:6px">🔑 Выберите роли (можно несколько сразу):</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        ${ERP_ROLE_CHIPS_V67.map(rl => `<label style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;border:1px solid #CBD5E1;background:#F8FAFC;font-size:12px;cursor:pointer">
+          <input type="checkbox" class="er-role-cb" value="${esc(rl)}"${hasRoleChip(rl)?' checked':''} onchange="syncEmpRoleInputFromCbs()"> ${esc(rl)}
+        </label>`).join('')}
+      </div>
+      <label style="display:block;font-size:11.5px;color:var(--muted)">Итоговая строка ролей (через запятую):
+        <input id="er-role-txt" class="inp" style="width:100%;margin-top:2px;font-weight:700" value="${esc(e.role || '')}">
+      </label>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-size:12px;font-weight:700">ФИО<input id="er-fio" class="inp" style="width:100%;margin-top:2px" value="${esc(e.fio)}"></label>
+      <label style="font-size:12px;font-weight:700">Точка / Филиал
+        <select id="er-branch" class="inp" style="width:100%;margin-top:2px">
+          ${branches.map(b => `<option value="${esc(b)}"${e.branch===b?' selected':''}>${esc(b)}</option>`).join('')}
+          ${e.branch && !branches.includes(e.branch) ? `<option value="${esc(e.branch)}" selected>${esc(e.branch)}</option>` : ''}
+        </select>
+      </label>
+      <label style="font-size:12px;font-weight:700">Telegram ID (цифры)<input id="er-tid" class="inp" style="width:100%;margin-top:2px" value="${esc(e.telegramId || '')}" placeholder="Например: 607834503"></label>
+      <label style="font-size:12px;font-weight:700">Телефон<input id="er-phone" class="inp" style="width:100%;margin-top:2px" value="${esc(e.phone || '')}" placeholder="+996..."></label>
+      <label style="font-size:12px;font-weight:700">Оклад (сом)<input id="er-sal" class="inp" type="number" min="0" style="width:100%;margin-top:2px" value="${Math.round(Number(e.salary) || 0)}"></label>
+      <label style="font-size:12px;font-weight:700">Базовая ставка (%)<input id="er-rate" class="inp" type="number" min="0" max="100" step="0.5" style="width:100%;margin-top:2px" value="${rateDisplay}"></label>
+      <label style="font-size:12px;font-weight:700">Выходные дни<input id="er-off" class="inp" style="width:100%;margin-top:2px" value="${esc(e.daysOff || '')}" placeholder="Например: Вс или Сб, Вс"></label>
+      <label style="font-size:12px;font-weight:700">Google Email (для ПК)<input id="er-email" class="inp" style="width:100%;margin-top:2px" value="${esc(e.email || '')}" placeholder="name@gmail.com"></label>
+    </div>
+
+    <div class="card" style="margin-bottom:12px;display:grid;gap:6px;font-size:12.5px">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="er-nofine"${e.noFine?' checked':''}> <b>Без штрафов в табеле</b> (0 сом при любом времени прихода)</label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="er-taball"${e.tabelAllRegions?' checked':''}> <b>Табель: видеть все регионы</b> (Бишкек + Ош)</label>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="er-issup"${e.isSupplier?' checked':''}> <b>Право снабженца (Закуп)</b></label>
+        <select id="er-supreg" class="inp" style="padding:3px 6px;font-size:12px">
+          <option value="Все"${!e.supplierRegions||e.supplierRegions==='Все'?' selected':''}>Регион: Все</option>
+          <option value="Бишкек"${e.supplierRegions==='Бишкек'?' selected':''}>Регион: Бишкек</option>
+          <option value="Ош"${e.supplierRegions==='Ош'?' selected':''}>Регион: Ош</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="btn btn-green" style="width:100%" onclick="saveEmployeeRoleUi(${Number(e.row)})">💾 Сохранить права и роль</button>
+  `);
+}
+
+function syncEmpRoleInputFromCbs() {
+  const checked = Array.from(document.querySelectorAll('.er-role-cb:checked')).map(cb => cb.value);
+  const inp = document.getElementById('er-role-txt');
+  if (inp) inp.value = checked.join(', ');
+}
+
+async function saveEmployeeRoleUi(row) {
+  const r = await rpc('updateEmployeeRoleV67', STATE.uid, {
+    row: row,
+    fio: document.getElementById('er-fio').value.trim(),
+    telegramId: document.getElementById('er-tid').value.trim(),
+    branch: document.getElementById('er-branch').value,
+    role: document.getElementById('er-role-txt').value.trim(),
+    status: document.getElementById('er-status').value,
+    salary: Number(document.getElementById('er-sal').value) || 0,
+    ratePct: Number(document.getElementById('er-rate').value) || 0,
+    daysOff: document.getElementById('er-off').value.trim(),
+    email: document.getElementById('er-email').value.trim(),
+    phone: document.getElementById('er-phone').value.trim(),
+    noFine: document.getElementById('er-nofine').checked,
+    tabelAllRegions: document.getElementById('er-taball').checked,
+    isSupplier: document.getElementById('er-issup').checked,
+    supplierRegions: document.getElementById('er-supreg').value
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
+}
+
+// --- v6.7.0: УПРАВЛЕНИЕ СПРАВОЧНИКАМИ (БЕЗ GOOGLE ТАБЛИЦЫ) ---
+async function openDictManagerDrawer(activeKeyOpt) {
+  openDrawer('<div style="padding:20px">⏳ Загружаем справочники системы...</div>');
+  const r = await rpc('getDictionaryManagerV67', STATE.uid);
+  if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`); return; }
+  window._dictMgrV67 = r;
+  const curKey = activeKeyOpt || window._dictMgrKeyV67 || ((r.lists && r.lists[0] && r.lists[0].key) || 'expenseArts');
+  window._dictMgrKeyV67 = curKey;
+
+  openDrawer(`
+    <h2 style="margin-bottom:6px">📚 Справочники системы</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Добавляйте и редактируйте статьи расходов, кошельки, контрагентов, курьеров, бренды и другие списки прямо здесь. Системные элементы с замком 🔒 защищены от удаления.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      ${(r.lists || []).map(l => `<button class="chip${l.key===curKey?' active':''}" data-dkey="${esc(l.key)}" onclick="switchDictManagerListUi('${esc(l.key)}')">${esc(l.title)} (${l.count})</button>`).join('')}
+    </div>
+    ${r.canEdit ? `<div style="display:flex;gap:6px;margin-bottom:10px">
+      <input id="dm-new-val" class="inp" style="flex:1" placeholder="Введите новое значение и нажмите «Добавить»..." onkeydown="if(event.key==='Enter')dictManagerActionUi('add')">
+      <button class="btn btn-primary" onclick="dictManagerActionUi('add')">➕ Добавить</button>
+    </div>` : ''}
+    <div id="dm-items-wrap"></div>
+  `);
+  renderDictManagerListUi();
+}
+
+function switchDictManagerListUi(key) {
+  window._dictMgrKeyV67 = key;
+  document.querySelectorAll('[data-dkey]').forEach(el => el.classList.toggle('active', el.dataset.dkey === key));
+  renderDictManagerListUi();
+}
+
+function renderDictManagerListUi() {
+  const wrap = document.getElementById('dm-items-wrap');
+  const r = window._dictMgrV67;
+  if (!wrap || !r) return;
+  const list = (r.lists || []).find(l => l.key === window._dictMgrKeyV67);
+  if (!list) { wrap.innerHTML = '<div class="card">Список не найден</div>'; return; }
+  wrap.innerHTML = `<div class="table-wrap" style="max-height:52vh"><table><thead><tr><th>№</th><th>Значение (${esc(list.title)})</th>${r.canEdit?'<th style="width:150px">Действия</th>':''}</tr></thead><tbody>
+    ${list.items.map((it, i) => `<tr>
+      <td style="width:36px;color:var(--muted)">${i + 1}</td>
+      <td><b>${esc(it.value)}</b> ${it.isProtected ? '<span class="badge" style="background:#EFF6FF;color:#1D4ED8">🔒 Системный</span>' : ''}</td>
+      ${r.canEdit ? `<td style="white-space:nowrap">${it.isProtected ? '<span style="font-size:11px;color:var(--muted)">Защищён</span>' : `
+        <button class="cbtn" onclick="dictManagerActionUi('rename','${esc(it.value).replace(/'/g,"\\'")}')">✏️</button>
+        <button class="cbtn" style="color:var(--red)" onclick="dictManagerActionUi('delete','${esc(it.value).replace(/'/g,"\\'")}')">🗑</button>
+      `}</td>` : ''}
+    </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:14px">Список пуст</td></tr>'}
+  </tbody></table></div>`;
+}
+
+async function dictManagerActionUi(action, oldVal) {
+  const listKey = window._dictMgrKeyV67;
+  if (!listKey) return;
+  const payload = { listKey, action };
+  if (action === 'add') {
+    const inp = document.getElementById('dm-new-val');
+    payload.value = inp ? inp.value.trim() : '';
+    if (!payload.value) { alert('Введите название нового элемента.'); return; }
+  } else if (action === 'rename') {
+    const nv = prompt('Новое название для «' + oldVal + '»:', oldVal);
+    if (!nv || nv.trim() === oldVal) return;
+    payload.oldValue = oldVal;
+    payload.newValue = nv.trim();
+  } else if (action === 'delete') {
+    if (!confirm('Удалить «' + oldVal + '» из справочника?')) return;
+    payload.oldValue = oldVal;
+  }
+  const r = await rpc('manageDictionaryItemV67', STATE.uid, payload);
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) openDictManagerDrawer(listKey);
 }
