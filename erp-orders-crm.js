@@ -880,7 +880,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
       <div class="doc-card-title">✏️ Правка заказа (с защитой [LOCK_MS])</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
         <label style="font-size:11px">Сумма<input id="ao-sum" class="inp" type="number" style="width:100%" value="${Math.round(o.sum||0)}"></label>
-        <label style="font-size:11px">Комиссия банка<input id="ao-fee" class="inp" type="number" style="width:100%" value="${Math.round(o.bankFee||0)}"></label>
+        <label style="font-size:11px">Комиссия банка (из Кассы)<input id="ao-fee" class="inp" type="number" step="any" style="width:100%;background:#F1F5F9;color:#64748B" value="${Math.round(o.bankFee||0)}" readonly title="Комиссия меняется только в проводке Кассы и автоматически обновляется здесь"></label>
         <label style="font-size:11px">Статус<select id="ao-st" class="inp" style="width:100%">${statuses.map(s=>`<option${s===o.status?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
         <label style="font-size:11px">Тип оплаты<select id="ao-pt" class="inp" style="width:100%" onchange="onAdminOrderPayTypeChange()">${payTypes.map(s=>`<option${s===o.payType?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
         <label style="font-size:11px">Клиент<input id="ao-cli" class="inp" style="width:100%" value="${esc(o.client||'')}"></label>
