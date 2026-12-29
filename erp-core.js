@@ -114,6 +114,7 @@ async function verifyOtpErp() {
 
 const reqId = (p) => (p || 'erp') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
+const fmtNum = fmt;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function normPhone(raw) {
