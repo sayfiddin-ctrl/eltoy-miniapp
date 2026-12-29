@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v6.6.2</title>
+  <title>Элтой Строй — Mini App v6.7.0</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -292,7 +292,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v6.6.2…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v6.7.0…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -313,7 +313,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v6.6.2</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v6.7.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -630,6 +630,16 @@
             <button type="button" id="btn-toggle-hire" class="btn btn-outline hidden" style="margin-bottom:10px;min-height:38px;font-size:13px" onclick="toggleHirePanel()">
               ➕ Принять сотрудника на работу
             </button>
+            <div id="v67-admin-panel" class="hidden" style="background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:12px;padding:10px;margin-bottom:10px">
+              <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:6px">⚙️ Управление без Google Таблиц</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px;padding:6px" onclick="openMiniRolesModalV67()">👥 Штат и роли</button>
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px;padding:6px" onclick="openMiniDictModalV67()">📚 Справочники</button>
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px;padding:6px" onclick="openMiniBonusFineModalV67()">➕ Бонус / Штраф</button>
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px;padding:6px" onclick="openMiniDebtModalV67()">➕ Долг / Кредиторка</button>
+                <button type="button" class="btn btn-outline" style="min-height:36px;font-size:12px;padding:6px;grid-column:span 2" onclick="openMiniOurEntitiesModalV67()">🏢 Наши реквизиты (счета юрлицам)</button>
+              </div>
+            </div>
             <div id="hire-panel" class="hidden" style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:12px;margin-bottom:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                 <span style="font-size:13px;font-weight:700;color:var(--navy)">🆕 Приём сотрудника в штат</span>
@@ -941,7 +951,7 @@
           <div class="seg" id="ord-mode-seg" style="margin-bottom:10px">
             <button type="button" class="seg-btn active" data-om="new" onclick="setOrderMode('new')">➕ Новый</button>
             <button type="button" class="seg-btn" data-om="edit" onclick="setOrderMode('edit')">✏️ Изменить</button>
-            <button type="button" class="seg-btn" data-om="b2b" onclick="setOrderMode('b2b')">📄 B2B</button>
+            <button type="button" class="seg-btn" data-om="b2b" onclick="setOrderMode('b2b')">📄 Юрлица</button>
             <button type="button" class="seg-btn" onclick="openOrderSearchModal()">🔍 Статус</button>
           </div>
 
@@ -1182,14 +1192,15 @@
           <!-- Режим 3: Официальные контрагенты B2B (Юрлица, PDF Счёт/Накладная/Договор, ЕНД 2%/4%, ЭСФ/ЭТТН) -->
           <div id="b2b-panel" class="hidden">
             <div id="b2b-setup-box" class="banner banner-warn hidden" style="font-size:12px">
-              <div>Листы B2B (<code>Наши_Реквизиты</code>, <code>База_Юрлица</code>, <code>Реестр_Документов</code>) ещё не созданы.</div>
-              <button type="button" id="b2b-setup-btn" class="btn btn-primary" style="margin-top:8px;min-height:38px" onclick="runB2BSetup()">⚙️ Установить модуль B2B в 1 клик</button>
+              <div>Листы документов юрлицам (<code>Наши_Реквизиты</code>, <code>База_Юрлица</code>, <code>Реестр_Документов</code>) ещё не созданы.</div>
+              <button type="button" id="b2b-setup-btn" class="btn btn-primary" style="margin-top:8px;min-height:38px" onclick="runB2BSetup()">⚙️ Настроить раздел «Счета юрлицам»</button>
             </div>
 
             <div class="seg" id="b2b-sub-seg" style="margin-bottom:10px">
               <button type="button" class="seg-btn active" data-b2b="doc" onclick="setB2BSubTab('doc')">📄 Выписать</button>
               <button type="button" class="seg-btn" data-b2b="cp" onclick="setB2BSubTab('cp')">🏢 Юрлица</button>
               <button type="button" class="seg-btn" data-b2b="reg" onclick="setB2BSubTab('reg')">📋 Реестр / ГНС</button>
+              <button type="button" class="seg-btn" onclick="openMiniOurEntitiesModalV67()">⚙️ Наши рекв.</button>
             </div>
 
             <div id="b2b-role-hint" class="banner banner-info hidden" style="font-size:12px"></div>
@@ -6539,9 +6550,8 @@
           'Если нужно поправить заказ до отгрузки («Новый» / «Ожидает отправки») — откройте вверху «✏️ Изменить / Отменить».'
         ],
         pcSteps: [
-          'Откройте лист «ПК_CRM» или «ПК_Заказ» в таблице «Операционка Элтой».',
-          'Выберите своё ФИО в выпадающем списке, заполните жёлтые поля и нажмите кнопку проведения.',
-          'Остатки и Мин./Макс. цены смотрите на листе «Остатки_Склада» — в «Каталог_Товаров» формулы не трогать.'
+          'Откройте ПК-кабинет (Web ERP) → разделы «📋 Заказы» и «👥 Клиенты и заявки (CRM)».',
+          'Остатки и Мин./Макс. цены проверяйте в разделе «📦 Склад и остатки» — заходить в Google Таблицы не нужно.'
         ],
         warn: 'Продажа ниже Мин. цены мгновенно шлёт красный алерт руководителю. Заказы «Опт / Тендер», «Отмена», «Возврат / Брак» и «Комиссия = Нет» в % ЗП не идут.'
       },
@@ -6556,8 +6566,7 @@
           'Заполните счётчики: новые лиды, звонки, презентации, перезвоны, необработанные, статуски видео и нажмите «Отправить».'
         ],
         pcSteps: [
-          'На листе «ПК_Отчет_ОП» выберите дату и своё ФИО.',
-          'Впишите показатели смены в жёлтые ячейки и нажмите кнопку отправки — строка запишется в «База_Отчет_ОП».'
+          'В ПК-кабинете откройте «📊 Отчёты и аналитика → Отчёты ОП»: показатели из CRM и продаж подтянутся автоматически, нажмите «Отправить».'
         ],
         warn: 'В 20:00 контролёр аномалий проверяет всех менеджеров и отправляет в Telegram список «Жазган жок», кто не сдал отчёт.'
       },
@@ -6573,8 +6582,7 @@
           'Вечером перед уходом перейдите в «🔒 Z-отчёт» и закройте смену по фактическому остатку денег.'
         ],
         pcSteps: [
-          'На ПК используйте «ПК_Касса» (приход/расход), «ПК_Склад» (перемещение на Магазин №1) и «ПК_Z_Отчет» для вечерней сверки.',
-          'Остатки по всем точкам контролируйте в «Остатки_Склада» и «Показатели_МС».'
+          'В ПК-кабинете используйте разделы «🏪 Магазин (касса)», «💰 Касса и банки (ДДС)» и «📦 Склад и остатки» — всё проводится без входа в Google Таблицы.'
         ],
         warn: 'Не продавайте товар, которого 0 шт. на точке — сначала проведите перемещение в «📦 Склад точки». Не оставляйте смену без Z-отчёта.'
       },
@@ -6590,10 +6598,10 @@
           'В конце смены откройте «🔒 Сверка (Z)», пересчитайте деньги в кассе/банках и введите фактические остатки.'
         ],
         pcSteps: [
-          'На листе «ПК_Касса» заполняйте операции строго по выпадающим спискам. Для Z-отчёта используйте «ПК_Z_Отчет».',
-          'Никогда не редактируйте и не удаляйте старые строки в «База_Касса» вручную.'
+          'В ПК-кабинете откройте «💰 Касса и банки (ДДС)»: все приходы, расходы, переводы, заявки на задаток и Z-отчёт проводятся прямо там.',
+          'Не исправляйте старые проводки в Google Таблицах вручную — используйте правку или отмену в журнале Кассы.'
         ],
-        warn: 'Запрещено менять или удалять проведённые строки в «База_Касса» — антифрод-триггер сразу пишет запись в «Журнал_Аудит» и шлёт алерт собственнику.'
+        warn: 'Запрещено менять или удалять проведённые строки вручную в таблице — антифрод-триггер сразу пишет запись в «Журнал_Аудит» и шлёт алерт собственнику.'
       },
       {
         role: 'logistics',
@@ -6607,8 +6615,7 @@
           'Когда водитель/курьер сдал наличные или перевёл выкуп — выберите «Деньги в кассе», укажите сумму и кошелёк прямо в карточке.'
         ],
         pcSteps: [
-          'Работайте через лист «ПК_Логистика» или доску «Диспетчерская Элтой».',
-          'Следите за сроком сдачи выкупа, чтобы заказ не попадал в просрочку.'
+          'В ПК-кабинете откройте «🚚 Доставка и выкупы» — отгрузки, возвраты и сдача выкупов кассиру работают в одном окне.'
         ],
         warn: 'Если заказ висит в статусе «Новый» больше 2 часов в рабочее время, срабатывает почасовой контроль аномалий.'
       },
@@ -6623,10 +6630,9 @@
           'При перемещении между точками выберите «Откуда» и «Куда» — система проверит остаток и оформит документ ПМ-26-XXXXX.'
         ],
         pcSteps: [
-          'Используйте лист «ПК_Склад» для проведения приходов, перемещений и списаний.',
-          'Проверяйте критические остатки на листе «Остатки_Склада» и «Показатели_МС».'
+          'В ПК-кабинете откройте «📦 Склад и остатки» и «📋 Ревизия (Инвентаризация)» — приёмки, перемещения, списания и карточки товаров управляются без Google Таблиц.'
         ],
-        warn: 'При приходе от поставщика нельзя ставить цену 0 — иначе долг в «Аласа_бересе» и себестоимость будут неверными. В минус уйти нельзя.'
+        warn: 'При приходе от поставщика нельзя ставить цену 0 — иначе долг в «Аласа бересе» и себестоимость будут неверными. В минус уйти нельзя.'
       },
       {
         role: 'service',
@@ -6639,7 +6645,7 @@
           'При выдаче переведите статус в «Готов» / «Выдан».'
         ],
         pcSteps: [
-          'Актуальные заявки и суммы контролируйте в «База_Сервис» — столбцы L и P (ARRAYFORMULA) не редактируйте.'
+          'В ПК-кабинете откройте «🔧 Сервис (ремонт)» — нажмите на любую заявку, чтобы вписать мастера, запчасти, сумму ремонта, оплату и сменить статус.'
         ],
         warn: 'При гарантийном ремонте стоимость работы для клиента равна 0, но себестоимость запчастей фиксируется обязательно.'
       },
@@ -6647,17 +6653,16 @@
         role: 'admin',
         roleLabel: 'Собственник',
         title: '👑 Контроль бизнеса, алерты и дашборды',
-        videoNote: '🎥 Панель контроля 24/7 (Telegram + Показатели_МС + Дашборд)',
+        videoNote: '🎥 Панель контроля 24/7 (Telegram + ПК-кабинет Web ERP)',
         phoneSteps: [
           'Реагируйте на финансовые алерты в Telegram (продажа ниже Мин. цены, переплата, расхождение Z-отчёта) кнопками «✅ Подтверждаю» / «❓ Пояснение» / «🚨 Стоп».',
           'Утром в 09:00 смотрите дайджест критических остатков и просроченных перезвонов CRM.',
           'Днём 10:00–19:00 контролируйте зависшие заказы (>2 ч) и просроченные выкупы; в 20:00 — итоги дня vs точку безубыточности и список «Жазган жок».'
         ],
         pcSteps: [
-          'В «Операционке Элтой» смотрите лист «Показатели_МС» (ячейка J1 = статус работы контролёра аномалий) и скрытый красный лист «Журнал_Аудит».',
-          'В «Мастер-таблице Элтой Строй» контролируйте «Дашборд» (Баланс, Чистый капитал, Пульс дня) и «Расчет_ЗП_Текущий».'
+          'В ПК-кабинете смотрите «📊 Отчёты и аналитика» (Пульс дня, ОПиУ, Аномалии, Сверка МС), «💵 Зарплата (Ведомость)» и «⚙️ Настройки и проверки» (Штат и роли, Справочники, Закрытие месяца).'
         ],
-        warn: 'При проверке аномалий не меняйте вручную жёлтые/формульные колонки в «База_*» — правьте ошибки корректирующими документами.'
+        warn: 'Все правки выполняйте через ПК-кабинет или Mini App — так сохраняются все формулы и ведётся полный журнал событий.'
       }
     ];
 
@@ -6773,6 +6778,8 @@
       if (pillsWrap) pillsWrap.classList.toggle('hidden', !canAllTabelRegions);
       const hireBtn = document.getElementById('btn-toggle-hire');
       if (hireBtn) hireBtn.classList.toggle('hidden', !isAdmin);
+      const v67AdmPanel = document.getElementById('v67-admin-panel');
+      if (v67AdmPanel) v67AdmPanel.classList.toggle('hidden', !(isAdmin || (APP.permissions && APP.permissions.isAccountant)));
       const hireDate = document.getElementById('hire-date');
       if (hireDate && !hireDate.value) hireDate.value = APP.todayIso || new Date().toISOString().slice(0, 10);
       if (canAllTabelRegions && !TABEL_STATE.regionFilter) TABEL_STATE.regionFilter = 'ALL';
@@ -14149,6 +14156,221 @@
         await refreshMiniChatWsMessages(true);
       } catch (e) { showToast('Ошибка: ' + e.message, 'err'); }
       finally { if (btn) { btn.disabled = false; btn.textContent = 'Отправить'; } }
+    };
+
+    // --- v6.7.0: 100% УПРАВЛЕНИЕ БЕЗ GOOGLE ТАБЛИЦ В MINI APP ---
+    function openMiniV67Modal(title, bodyHtml) {
+      let ov = document.getElementById('v67-mini-modal');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'v67-mini-modal';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center';
+        ov.onclick = function(ev) { if (ev.target === ov) closeMiniV67Modal(); };
+        ov.innerHTML = '<div style="background:#fff;width:100%;max-width:560px;max-height:90vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #E2E8F0"><b id="v67-mm-title" style="font-size:15px;color:#0F172A"></b><button type="button" onclick="closeMiniV67Modal()" style="border:none;background:#F1F5F9;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer">✖</button></div><div id="v67-mm-body" style="padding:12px 14px;overflow-y:auto;flex:1"></div></div>';
+        document.body.appendChild(ov);
+      }
+      document.getElementById('v67-mm-title').textContent = title || '';
+      document.getElementById('v67-mm-body').innerHTML = bodyHtml || '';
+      ov.style.display = 'flex';
+    }
+    window.closeMiniV67Modal = function() {
+      const ov = document.getElementById('v67-mini-modal');
+      if (ov) ov.style.display = 'none';
+    };
+
+    const MINI_ROLE_CHIPS_V67 = ['Менеджер','РОП','Касса','Склад','Логист','Сервис','Управляющий','Бухгалтер','Снабженец','Собственник','Админ','Сотрудник (только Табель)'];
+    window.openMiniRolesModalV67 = async function() {
+      openMiniV67Modal('👥 Штат и роли', '<div style="padding:20px;text-align:center;color:#64748B">⏳ Загрузка списка сотрудников...</div>');
+      const r = await runGas('getRolesRosterV53', APP.uid);
+      if (!r || !r.ok) { openMiniV67Modal('👥 Штат и роли', '<div class="banner banner-err">' + escapeClientHtml((r && r.message) || 'Нет доступа') + '</div>'); return; }
+      window._miniRolesV67 = r.employees || [];
+      const isSupAdm = !!(APP.permissions && APP.permissions.isSuperAdmin);
+      const html = (r.employees || []).map(function(e, i) {
+        const fired = !/^актив/i.test(String(e.status || ''));
+        return '<div onclick="' + (isSupAdm ? ('openMiniEditEmpV67(' + i + ')') : '') + '" style="padding:10px;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:8px;background:' + (fired ? '#F8FAFC;opacity:.65' : (!e.hasTgId ? '#FEF2F2' : '#fff')) + ';cursor:' + (isSupAdm ? 'pointer' : 'default') + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>' + escapeClientHtml(e.fio) + '</b><span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:' + (fired ? '#FEE2E2;color:#991B1B' : '#DCFCE7;color:#166534') + '">' + escapeClientHtml(e.status) + '</span></div>' +
+          '<div style="font-size:12px;color:#475569;margin-top:3px">🔑 ' + escapeClientHtml(e.role) + ' • 📍 ' + escapeClientHtml(e.branch || '—') + '</div>' +
+          '<div style="font-size:11px;color:#64748B;margin-top:2px">TG: ' + (e.hasTgId ? escapeClientHtml(e.telegramId) : '<b style="color:#DC2626">Не указан</b>') + (e.phone ? (' • ' + escapeClientHtml(e.phone)) : '') + '</div>' +
+        '</div>';
+      }).join('');
+      openMiniV67Modal('👥 Штат и роли (' + (r.employees || []).length + ')', (isSupAdm ? '<div style="font-size:12px;color:#475569;margin-bottom:8px">Нажмите на сотрудника, чтобы выдать/убрать роль или отключить доступ.</div>' : '') + html);
+    };
+
+    window.openMiniEditEmpV67 = function(idx) {
+      const e = (window._miniRolesV67 || [])[idx];
+      if (!e) return;
+      const curRoles = String(e.role || '').split(/[,;/+]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+      const hasR = (lbl) => curRoles.some(r => r === lbl.toLowerCase() || (lbl === 'Менеджер' && (r === 'продажи' || r === 'продавец')));
+      const rateDisp = e.ratePct > 0 && e.ratePct <= 1 ? Math.round(e.ratePct * 1000) / 10 : (Number(e.ratePct) || 0);
+      const fired = !/^актив/i.test(String(e.status || ''));
+      const branches = ['Все', 'Бишкек — Магазин №1', 'Бишкек — Склад №1', 'Ош — Склад №2'];
+      openMiniV67Modal('✏️ ' + e.fio,
+        '<div class="field"><label>Статус доступа</label><select id="m67-st"><option value="Активен"' + (!fired ? ' selected' : '') + '>✅ Активен (доступ есть)</option><option value="Уволен"' + (fired ? ' selected' : '') + '>🚫 Уволен (доступ закрыт)</option></select></div>' +
+        '<div class="field"><label>Роли (можно несколько)</label><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">' +
+          MINI_ROLE_CHIPS_V67.map(rl => '<label style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;background:#F8FAFC"><input type="checkbox" class="m67-rcb" value="' + escapeClientHtml(rl) + '"' + (hasR(rl) ? ' checked' : '') + ' onchange="syncMiniRolesTxtV67()">' + escapeClientHtml(rl) + '</label>').join('') +
+        '</div><input id="m67-role" type="text" value="' + escapeClientHtml(e.role || '') + '"></div>' +
+        '<div class="grid-2"><div class="field"><label>Точка</label><select id="m67-br">' + branches.map(b => '<option' + (e.branch === b ? ' selected' : '') + '>' + escapeClientHtml(b) + '</option>').join('') + (e.branch && !branches.includes(e.branch) ? '<option selected>' + escapeClientHtml(e.branch) + '</option>' : '') + '</select></div>' +
+        '<div class="field"><label>Telegram ID</label><input id="m67-tid" type="text" inputmode="numeric" value="' + escapeClientHtml(e.telegramId || '') + '"></div></div>' +
+        '<div class="grid-2"><div class="field"><label>Оклад (сом)</label><input id="m67-sal" type="number" value="' + Math.round(Number(e.salary) || 0) + '"></div><div class="field"><label>Ставка %</label><input id="m67-rate" type="number" step="0.5" value="' + rateDisp + '"></div></div>' +
+        '<div class="grid-2"><div class="field"><label>Телефон</label><input id="m67-ph" type="text" value="' + escapeClientHtml(e.phone || '') + '"></div><div class="field"><label>Выходные</label><input id="m67-off" type="text" value="' + escapeClientHtml(e.daysOff || '') + '"></div></div>' +
+        '<div style="display:grid;gap:6px;margin-bottom:10px;font-size:12.5px">' +
+          '<label><input type="checkbox" id="m67-nf"' + (e.noFine ? ' checked' : '') + '> Без штрафов табеля</label>' +
+          '<label><input type="checkbox" id="m67-ta"' + (e.tabelAllRegions ? ' checked' : '') + '> Табель: все регионы</label>' +
+          '<label><input type="checkbox" id="m67-sp"' + (e.isSupplier ? ' checked' : '') + '> Право снабженца (Закуп)</label>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" style="width:auto" onclick="openMiniRolesModalV67()">← Назад</button><button type="button" class="btn btn-success" style="flex:1" onclick="saveMiniEmpRoleV67(' + Number(e.row) + ')">💾 Сохранить</button></div>'
+      );
+    };
+    window.syncMiniRolesTxtV67 = function() {
+      const vals = Array.from(document.querySelectorAll('.m67-rcb:checked')).map(x => x.value);
+      const inp = document.getElementById('m67-role');
+      if (inp) inp.value = vals.join(', ');
+    };
+    window.saveMiniEmpRoleV67 = async function(row) {
+      const r = await runGas('updateEmployeeRoleV67', APP.uid, {
+        row: row,
+        status: document.getElementById('m67-st').value,
+        role: document.getElementById('m67-role').value.trim(),
+        branch: document.getElementById('m67-br').value,
+        telegramId: document.getElementById('m67-tid').value.trim(),
+        salary: Number(document.getElementById('m67-sal').value) || 0,
+        ratePct: Number(document.getElementById('m67-rate').value) || 0,
+        phone: document.getElementById('m67-ph').value.trim(),
+        daysOff: document.getElementById('m67-off').value.trim(),
+        noFine: document.getElementById('m67-nf').checked,
+        tabelAllRegions: document.getElementById('m67-ta').checked,
+        isSupplier: document.getElementById('m67-sp').checked
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) openMiniRolesModalV67();
+    };
+
+    window.openMiniDictModalV67 = async function(keyOpt) {
+      openMiniV67Modal('📚 Справочники', '<div style="padding:20px;text-align:center;color:#64748B">⏳ Загрузка справочников...</div>');
+      const r = await runGas('getDictionaryManagerV67', APP.uid);
+      if (!r || !r.ok) { openMiniV67Modal('📚 Справочники', '<div class="banner banner-err">' + escapeClientHtml((r && r.message) || 'Нет доступа') + '</div>'); return; }
+      window._miniDictV67 = r;
+      const curKey = keyOpt || window._miniDictKeyV67 || ((r.lists && r.lists[0] && r.lists[0].key) || 'expenseArts');
+      window._miniDictKeyV67 = curKey;
+      const list = (r.lists || []).find(l => l.key === curKey) || (r.lists || [])[0];
+      const opts = (r.lists || []).map(l => '<option value="' + escapeClientHtml(l.key) + '"' + (l.key === curKey ? ' selected' : '') + '>' + escapeClientHtml(l.title) + ' (' + l.count + ')</option>').join('');
+      const rowsHtml = ((list && list.items) || []).map(it =>
+        '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #F1F5F9;gap:6px"><span style="font-size:13px"><b>' + escapeClientHtml(it.value) + '</b>' + (it.isProtected ? ' 🔒' : '') + '</span>' +
+        (r.canEdit && !it.isProtected ? '<div style="display:flex;gap:4px"><button type="button" class="btn btn-outline" style="width:auto;min-height:28px;padding:2px 8px;font-size:11px" onclick="miniDictActV67(\'rename\',\'' + escapeClientHtml(it.value).replace(/'/g,"\\'") + '\')">✏️</button><button type="button" class="btn btn-outline" style="width:auto;min-height:28px;padding:2px 8px;font-size:11px;color:#DC2626" onclick="miniDictActV67(\'delete\',\'' + escapeClientHtml(it.value).replace(/'/g,"\\'") + '\')">🗑</button></div>' : '') +
+        '</div>'
+      ).join('') || '<div style="color:#64748B;font-size:12px">Пусто</div>';
+      openMiniV67Modal('📚 Справочники',
+        '<div class="field"><label>Выберите справочник</label><select onchange="openMiniDictModalV67(this.value)">' + opts + '</select></div>' +
+        (r.canEdit ? '<div style="display:flex;gap:6px;margin-bottom:10px"><input id="m67-dnew" type="text" placeholder="Новое значение..." style="flex:1"><button type="button" class="btn btn-primary" style="width:auto;min-height:38px" onclick="miniDictActV67(\'add\')">➕</button></div>' : '') +
+        rowsHtml
+      );
+    };
+    window.miniDictActV67 = async function(action, oldVal) {
+      const payload = { listKey: window._miniDictKeyV67, action: action };
+      if (action === 'add') {
+        payload.value = (document.getElementById('m67-dnew') && document.getElementById('m67-dnew').value || '').trim();
+        if (!payload.value) { showToast('Введите название', 'err'); return; }
+      } else if (action === 'rename') {
+        const nv = prompt('Новое название для «' + oldVal + '»:', oldVal);
+        if (!nv || nv.trim() === oldVal) return;
+        payload.oldValue = oldVal; payload.newValue = nv.trim();
+      } else if (action === 'delete') {
+        if (!confirm('Удалить «' + oldVal + '»?')) return;
+        payload.oldValue = oldVal;
+      }
+      const r = await runGas('manageDictionaryItemV67', APP.uid, payload);
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) openMiniDictModalV67(window._miniDictKeyV67);
+    };
+
+    window.openMiniBonusFineModalV67 = function() {
+      const emps = (APP.employees || []).map(e => e.fio || e).filter(Boolean);
+      openMiniV67Modal('➕ Бонус / Штраф в ЗП',
+        '<div class="field"><label>Сотрудник *</label><select id="m67-bf-emp">' + emps.map(f => '<option>' + escapeClientHtml(f) + '</option>').join('') + '</select></div>' +
+        '<div class="field"><label>Тип *</label><select id="m67-bf-art"><option value="Бонус / Мотивация">🏆 Бонус / Премия (+ к ЗП)</option><option value="Штраф / Недостача">⚠️ Штраф / Удержание (− из ЗП)</option></select></div>' +
+        '<div class="grid-2"><div class="field"><label>Сумма (сом) *</label><input id="m67-bf-amt" type="number" min="1"></div><div class="field"><label>Кошелёк</label><select id="m67-bf-wal"><option>Наличка Бишкек</option><option>МБанк Эрбол</option><option>МБанк Нур</option><option>Наличка Ош</option></select></div></div>' +
+        '<div class="field"><label>Причина *</label><input id="m67-bf-cmt" type="text" placeholder="За план / недостача..."></div>' +
+        '<button type="button" class="btn btn-success" onclick="submitMiniBonusFineV67()">✅ Провести</button>'
+      );
+    };
+    window.submitMiniBonusFineV67 = async function() {
+      const amt = Math.round(Number(document.getElementById('m67-bf-amt').value) || 0);
+      const cmt = document.getElementById('m67-bf-cmt').value.trim();
+      if (!(amt > 0) || !cmt) { showToast('Укажите сумму и причину', 'err'); return; }
+      const r = await runGas('saveCashOperation', APP.uid, {
+        type: 'Расход',
+        wallet: document.getElementById('m67-bf-wal').value,
+        article: document.getElementById('m67-bf-art').value,
+        counterparty: document.getElementById('m67-bf-emp').value,
+        amount: amt,
+        comment: cmt,
+        branch: (APP.user && APP.user.branch) || 'Бишкек — Магазин №1'
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) closeMiniV67Modal();
+    };
+
+    window.openMiniDebtModalV67 = function() {
+      openMiniV67Modal('➕ Новый долг / кредиторка',
+        '<div class="field"><label>Тип *</label><select id="m67-dk"><option value="Дебиторка">📜 Долг клиента нам (КРЗ)</option><option value="Кредиторка">💳 Наша кредиторка (КРД: инвестор/налог)</option></select></div>' +
+        '<div class="field"><label>Контрагент *</label><input id="m67-dn" type="text" placeholder="ФИО или название"></div>' +
+        '<div class="grid-2"><div class="field"><label>Сумма (сом) *</label><input id="m67-ds" type="number" min="1"></div><div class="field"><label>Срок</label><input id="m67-dd" type="text" placeholder="до 15.01"></div></div>' +
+        '<div class="field"><label>Комментарий</label><input id="m67-dc" type="text" placeholder="Основание"></div>' +
+        '<button type="button" class="btn btn-success" onclick="submitMiniDebtV67()">✅ Добавить в реестр</button>'
+      );
+    };
+    window.submitMiniDebtV67 = async function() {
+      const r = await runGas('createRegistryDebtV67', APP.uid, {
+        kind: document.getElementById('m67-dk').value,
+        name: document.getElementById('m67-dn').value.trim(),
+        amount: Number(document.getElementById('m67-ds').value) || 0,
+        dueDate: document.getElementById('m67-dd').value.trim(),
+        comment: document.getElementById('m67-dc').value.trim(),
+        branch: (APP.user && APP.user.branch) || 'Бишкек — Магазин №1'
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) closeMiniV67Modal();
+    };
+
+    window.openMiniOurEntitiesModalV67 = async function() {
+      openMiniV67Modal('🏢 Наши реквизиты', '<div style="padding:20px;text-align:center;color:#64748B">⏳ Загрузка...</div>');
+      const r = await runGas('getOurB2BEntitiesV67', APP.uid);
+      if (!r || !r.ok) { openMiniV67Modal('🏢 Наши реквизиты', '<div class="banner banner-err">' + escapeClientHtml((r && r.message) || 'Ошибка') + '</div>'); return; }
+      window._miniOurEntV67 = r.entities || [];
+      const cards = (r.entities || []).map((e, i) =>
+        '<div style="padding:10px;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:8px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center"><b>' + escapeClientHtml(e.name) + '</b>' + (r.canEdit ? '<button type="button" class="btn btn-outline" style="width:auto;min-height:28px;padding:2px 8px;font-size:11px" onclick="openMiniEditOurEntV67(' + i + ')">✏️</button>' : '') + '</div>' +
+          '<div style="font-size:11.5px;color:#475569;margin-top:3px">ИНН: ' + escapeClientHtml(e.inn || '—') + ' • р/с: ' + escapeClientHtml(e.account || '—') + '<br>Банк: ' + escapeClientHtml(e.bank || '—') + '</div>' +
+        '</div>'
+      ).join('') || '<div style="color:#64748B;font-size:12px">Реквизиты не заполнены</div>';
+      openMiniV67Modal('🏢 Наши реквизиты', (r.canEdit ? '<button type="button" class="btn btn-primary" style="margin-bottom:10px;min-height:38px" onclick="openMiniEditOurEntV67(-1)">➕ Добавить ОсОО / ИП</button>' : '') + cards);
+    };
+    window.openMiniEditOurEntV67 = function(idx) {
+      const e = idx >= 0 ? ((window._miniOurEntV67 || [])[idx] || {}) : {};
+      openMiniV67Modal(idx < 0 ? '➕ Новые реквизиты' : ('✏️ ' + (e.code || '')),
+        '<div class="grid-2"><div class="field"><label>Код *</label><input id="m67-oc" type="text" value="' + escapeClientHtml(e.code || '') + '"' + (idx >= 0 ? ' readonly' : '') + ' placeholder="OSOO / IP"></div><div class="field"><label>Форма</label><select id="m67-of"><option' + (e.form === 'ОсОО' ? ' selected' : '') + '>ОсОО</option><option' + (e.form !== 'ОсОО' ? ' selected' : '') + '>ИП</option></select></div></div>' +
+        '<div class="field"><label>Название *</label><input id="m67-on" type="text" value="' + escapeClientHtml(e.name || '') + '"></div>' +
+        '<div class="grid-2"><div class="field"><label>ИНН</label><input id="m67-oi" type="text" value="' + escapeClientHtml(e.inn || '') + '"></div><div class="field"><label>БИК</label><input id="m67-obk" type="text" value="' + escapeClientHtml(e.bik || '') + '"></div></div>' +
+        '<div class="field"><label>Банк</label><input id="m67-ob" type="text" value="' + escapeClientHtml(e.bank || '') + '"></div>' +
+        '<div class="field"><label>Расчётный счёт</label><input id="m67-oa" type="text" value="' + escapeClientHtml(e.account || '') + '"></div>' +
+        '<div class="field"><label>Руководитель</label><input id="m67-od" type="text" value="' + escapeClientHtml(e.director || '') + '"></div>' +
+        '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" style="width:auto" onclick="openMiniOurEntitiesModalV67()">← Назад</button><button type="button" class="btn btn-success" style="flex:1" onclick="saveMiniOurEntV67(' + (Number(e.row) || 0) + ')">💾 Сохранить</button></div>'
+      );
+    };
+    window.saveMiniOurEntV67 = async function(row) {
+      const r = await runGas('saveOurB2BEntityV67', APP.uid, {
+        row: row,
+        code: document.getElementById('m67-oc').value.trim(),
+        form: document.getElementById('m67-of').value,
+        name: document.getElementById('m67-on').value.trim(),
+        inn: document.getElementById('m67-oi').value.trim(),
+        bik: document.getElementById('m67-obk').value.trim(),
+        bank: document.getElementById('m67-ob').value.trim(),
+        account: document.getElementById('m67-oa').value.trim(),
+        director: document.getElementById('m67-od').value.trim()
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) openMiniOurEntitiesModalV67();
     };
   </script>
 </body>
