@@ -1560,7 +1560,7 @@ function applyCrmViewLocal() {
 
   kpiEl.innerHTML = `
     <div class="stat-pill"><span class="lbl">Сделок:</span><span class="val">${total}</span></div>
-    <div class="stat-pill"><span class="lbl">В воронке:</span><span class="val" style="color:var(--blue)">${fmtNum(activeBudget)} сом</span></div>
+    <div class="stat-pill"><span class="lbl">В воронке:</span><span class="val" style="color:var(--blue)">${fmt(activeBudget)} сом</span></div>
     <div class="stat-pill"><span class="lbl">Конверсия:</span><span class="val" style="color:var(--green)">${convPct}% (${converted})</span></div>
     <div class="stat-pill clickable ${f.overdueOnly?'active':''}" onclick="STATE.crmFilter.overdueOnly=!STATE.crmFilter.overdueOnly;applyCrmViewLocal()"><span class="lbl">🔴 Просроч.:</span><span class="val" style="color:var(--red)">${overdue}</span></div>
     <div class="stat-pill clickable ${f.noTaskOnly?'active':''}" onclick="STATE.crmFilter.noTaskOnly=!STATE.crmFilter.noTaskOnly;applyCrmViewLocal()"><span class="lbl">🟠 Без задач:</span><span class="val" style="color:var(--orange)">${noTask}</span></div>`;
@@ -1604,7 +1604,7 @@ function applyCrmViewLocal() {
             <span>${esc(st)}</span>
             <span class="badge" style="background:#fff">${cards.length}</span>
           </div>
-          <div style="font-size:10.5px;color:var(--ms-topbar-dark);font-weight:700">${sumB > 0 ? fmtNum(sumB) + ' сом' : '—'}</div>
+          <div style="font-size:10.5px;color:var(--ms-topbar-dark);font-weight:700">${sumB > 0 ? fmt(sumB) + ' сом' : '—'}</div>
         </div>
         ${cards.map(l => {
           const light = l.taskLight || 'orange';
@@ -1617,7 +1617,7 @@ function applyCrmViewLocal() {
               <div style="font-weight:700;line-height:1.25">${esc(l.name || 'Без имени')}</div>
               <span class="amo-dot ${light}" title="${esc(crmTaskLightLabel_(light))}"></span>
             </div>
-            ${l.budget > 0 ? `<div class="kb-sum" style="margin-top:2px">${fmtNum(l.budget)} сом</div>` : ''}
+            ${l.budget > 0 ? `<div class="kb-sum" style="margin-top:2px">${fmt(l.budget)} сом</div>` : ''}
             <div style="font-size:11px;color:var(--muted);margin:2px 0">${esc(l.product || '—')}</div>
             ${(l.tags && l.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:3px 0">${l.tags.map(t => `<span class="amo-tag">${esc(t)}</span>`).join('')}</div>` : ''}
             ${l.stage === '❌ Отказ' && l.lostReason ? `<div style="font-size:10.5px;color:#991B1B;background:#FEF2F2;padding:2px 5px;border-radius:4px;margin:2px 0">❌ ${esc(l.lostReason)}</div>` : ''}
@@ -1660,7 +1660,7 @@ function applyCrmViewLocal() {
         <td><span class="amo-dot ${l.taskLight || 'orange'}" title="${esc(crmTaskLightLabel_(l.taskLight))}"></span></td>
         <td>${esc(l.date)}</td>
         <td><b>${esc(l.name||'—')}</b><div style="font-size:10.5px;color:var(--muted)">${esc(l.region)} • ${esc(l.source)}</div></td>
-        <td style="font-weight:800;white-space:nowrap">${l.budget > 0 ? fmtNum(l.budget) + ' сом' : '—'}</td>
+        <td style="font-weight:800;white-space:nowrap">${l.budget > 0 ? fmt(l.budget) + ' сом' : '—'}</td>
         <td>${contactHtml(l.phone)}</td>
         <td>${esc(l.manager)}</td>
         <td>${esc(l.product)}${(l.tags && l.tags.length) ? '<div>' + l.tags.map(t => `<span class="amo-tag">${esc(t)}</span>`).join(' ') + '</div>' : ''}</td>
@@ -1740,8 +1740,8 @@ function renderCrmDashTab_(bodyEl, filtered, r) {
   bodyEl.innerHTML = `
     <div class="kpi-grid">
       <div class="kpi"><div class="lbl">Активных сделок</div><div class="val">${active.length}</div></div>
-      <div class="kpi"><div class="lbl">Сумма на кону (воронка)</div><div class="val" style="color:var(--blue)">${fmtNum(activeSum)} сом</div></div>
-      <div class="kpi"><div class="lbl">Выиграно (Заказ)</div><div class="val" style="color:var(--green)">${won.length} (${fmtNum(wonSum)} сом)</div></div>
+      <div class="kpi"><div class="lbl">Сумма на кону (воронка)</div><div class="val" style="color:var(--blue)">${fmt(activeSum)} сом</div></div>
+      <div class="kpi"><div class="lbl">Выиграно (Заказ)</div><div class="val" style="color:var(--green)">${won.length} (${fmt(wonSum)} сом)</div></div>
       <div class="kpi"><div class="lbl">🟠 Сделок БЕЗ задач</div><div class="val" style="color:var(--orange)">${noTaskCnt}</div></div>
       <div class="kpi"><div class="lbl">🔴 Просроченных задач</div><div class="val" style="color:var(--red)">${overdueCnt}</div></div>
     </div>
@@ -1753,7 +1753,7 @@ function renderCrmDashTab_(bodyEl, filtered, r) {
           const sum = list.reduce((s, x) => s + (Number(x.budget) || 0), 0);
           const pct = filtered.length ? Math.round((list.length / filtered.length) * 100) : 0;
           return `<div style="margin-bottom:6px">
-            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>${esc(st)}</span><span>${list.length} шт. • ${fmtNum(sum)} сом</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>${esc(st)}</span><span>${list.length} шт. • ${fmt(sum)} сом</span></div>
             <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${st==='❌ Отказ'?'#EF4444':(st==='✅ Заказ жасалды'?'#10B981':'var(--blue)')}"></div></div>
           </div>`;
         }).join('')}
@@ -1775,7 +1775,7 @@ function renderCrmDashTab_(bodyEl, filtered, r) {
         ${mgrRows.map(([m, d]) => `<tr>
           <td><b>${esc(m)}</b></td><td>${d.total}</td><td style="color:var(--green);font-weight:700">${d.won}</td>
           <td><b>${d.total ? Math.round((d.won / d.total) * 100) : 0}%</b></td>
-          <td>${fmtNum(d.budget)} сом</td>
+          <td>${fmt(d.budget)} сом</td>
           <td style="color:${d.noTask?'#D97706':'var(--muted)'};font-weight:700">${d.noTask}</td>
           <td style="color:var(--red)">${d.lost}</td>
         </tr>`).join('')}
@@ -2072,7 +2072,7 @@ async function openLeadDrawer(row) {
           <div class="doc-card-title">📦 История заказов клиента (${(card.orders||[]).length})</div>
           ${(card.orders && card.orders.length) ? card.orders.map(o => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #F1F5F9;font-size:11.5px;cursor:pointer" onclick="openOrderDrawer('${esc(o.orderId)}')">
             <div><b>${esc(o.orderId)}</b> <span style="color:var(--muted)">${esc(o.date)}</span><div style="font-size:10.5px;color:var(--muted)">${esc(o.product)}</div></div>
-            <div style="text-align:right;white-space:nowrap"><b>${fmtNum(o.sum)} сом</b><div style="font-size:10px;color:${o.debt>0?'#DC2626':'#0D8A56'}">${esc(o.status)}</div></div>
+            <div style="text-align:right;white-space:nowrap"><b>${fmt(o.sum)} сом</b><div style="font-size:10px;color:${o.debt>0?'#DC2626':'#0D8A56'}">${esc(o.status)}</div></div>
           </div>`).join('') : '<div style="font-size:11.5px;color:var(--muted)">Заказов по этому номеру пока нет</div>'}
         </div>
       </div>
@@ -2178,7 +2178,7 @@ async function sendCrmWaTemplateErp(tplId) {
     .replace(/\{name\}/g, l.name || 'клиент')
     .replace(/\{manager\}/g, l.manager || STATE.user?.fio || 'менеджер')
     .replace(/\{product\}/g, l.product || 'оборудование')
-    .replace(/\{budget\}/g, l.budget > 0 ? fmtNum(l.budget) : 'уточняется');
+    .replace(/\{budget\}/g, l.budget > 0 ? fmt(l.budget) : 'уточняется');
   const digits = String(l.phone || '').replace(/\D/g, '');
   const waNum = digits.length === 9 ? ('996' + digits) : (digits.startsWith('0') ? ('996' + digits.slice(1)) : digits);
   window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(text)}`, '_blank');
@@ -2191,7 +2191,7 @@ async function printCrmProposalErp() {
   if (!card || !card.lead) return;
   const l = card.lead;
   const today = new Date().toLocaleDateString('ru-RU');
-  const sumStr = l.budget > 0 ? (fmtNum(l.budget) + ' сом') : 'по согласованию';
+  const sumStr = l.budget > 0 ? (fmt(l.budget) + ' сом') : 'по согласованию';
   const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>КП / Договор — ${esc(l.name)}</title>
   <style>body{font-family:Arial,sans-serif;padding:28px;color:#111;max-width:780px;margin:0 auto;font-size:13.5px;line-height:1.45}
   .hdr{display:flex;justify-content:space-between;border-bottom:2px solid #1F75A8;padding-bottom:10px;margin-bottom:16px}
