@@ -878,12 +878,38 @@
             <div class="grid-2">
               <div class="field">
                 <label>Статус лида <span class="req">*</span></label>
-                <select id="crm-status" required></select>
+                <select id="crm-status" required onchange="var lw=document.getElementById('crm-lost-reason-wrap');if(lw)lw.classList.toggle('hidden',this.value!=='❌ Отказ')"></select>
               </div>
               <div class="field">
                 <label>Дата перезвона</label>
                 <input id="crm-callback" type="date">
               </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label>Бюджет сделки (сом)</label>
+                <input id="crm-budget" type="number" inputmode="numeric" placeholder="Например: 25000">
+              </div>
+              <div class="field">
+                <label>Теги</label>
+                <input id="crm-tags" type="text" placeholder="Опт, Рассрочка, Срочно">
+              </div>
+            </div>
+
+            <div id="crm-lost-reason-wrap" class="field hidden" style="background:#FEF2F2;padding:8px;border-radius:8px;border:1px solid #FCA5A5">
+              <label style="color:#991B1B">Причина отказа <span class="req">*</span></label>
+              <select id="crm-lost-reason">
+                <option value="">— Выберите причину отказа —</option>
+                <option>Дорого / не устроила цена</option>
+                <option>Нет в наличии нужного товара</option>
+                <option>Купил у конкурентов</option>
+                <option>Недозвон / не отвечает</option>
+                <option>Отложил покупку на потом</option>
+                <option>Не устроили условия доставки / рассрочки</option>
+                <option>Нецелевой / ошибка номера</option>
+                <option>Другое</option>
+              </select>
             </div>
 
             <div class="field">
@@ -3009,6 +3035,13 @@
     async function handleCrmSubmit(ev) {
       ev.preventDefault();
       const btn = document.getElementById('crm-submit-btn');
+      const stVal = document.getElementById('crm-status').value;
+      const lostEl = document.getElementById('crm-lost-reason');
+      const lostReason = lostEl ? lostEl.value.trim() : '';
+      if (stVal === '❌ Отказ' && !lostReason) {
+        showToast('Выберите причину отказа!', 'err');
+        return;
+      }
       const payload = {
         phone: document.getElementById('crm-phone').value,
         name: document.getElementById('crm-name').value,
@@ -3016,15 +3049,18 @@
         region: document.getElementById('crm-region').value,
         leadSource: document.getElementById('crm-source').value,
         product: document.getElementById('crm-product').value,
-        leadStatus: document.getElementById('crm-status').value,
+        leadStatus: stVal,
         callbackDate: document.getElementById('crm-callback').value,
         comment: document.getElementById('crm-comment').value,
+        budget: document.getElementById('crm-budget') ? document.getElementById('crm-budget').value : '',
+        tags: document.getElementById('crm-tags') ? document.getElementById('crm-tags').value : '',
+        lostReason: lostReason,
         allowUpdate: CRM_STATE.allowUpdate
       };
 
       await withSubmitLock(btn, '⏳ Сохранение лида...', async () => {
         try {
-          const res = await runGas('saveOrUpdateLead', APP.uid, payload);
+          const res = await runGas('updateCrmLeadAmoV65', APP.uid, payload);
           if (!res || !res.ok) {
             if (res && res.duplicate) {
               await checkCrmPhone();
@@ -3036,6 +3072,10 @@
           }
           showToast('✅ ' + res.message, 'ok');
           resetCrmForm();
+          if (document.getElementById('crm-budget')) document.getElementById('crm-budget').value = '';
+          if (document.getElementById('crm-tags')) document.getElementById('crm-tags').value = '';
+          if (lostEl) lostEl.value = '';
+          if (typeof window.v51LoadCrm === 'function') window.v51LoadCrm(window._miniCrmMode || 'funnel');
         } catch (err) {
           showToast(err.message, 'err');
         }
@@ -11945,34 +11985,216 @@
       try{ await runGas('updatePurchaseRequestStatus', APP.uid, { reqId:id, status:st }); v51LoadPurchases(); }catch(e){ alert(e.message); }
     };
 
-    // --- 5. Улучшение вкладки CRM: Сводка по лидам (Сегодня/Неделя/Месяц) ---
+    // --- 5. amoCRM в Mini App (v6.5.0: Воронка 6 стадий + Задачи + Светофор + 100% паритет с Web ERP) ---
     function injectCrmSummary(){
       const pane=document.getElementById('pane-crm');
       if(!pane || document.getElementById('v51-crm-sum')) return;
       const box=document.createElement('div');
       box.id='v51-crm-sum';
       box.style.cssText='background:#fff;border:1px solid #CBD5E1;border-radius:12px;padding:10px;margin-bottom:10px';
-      box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:13px">📊 Сводка моих лидов</b>' +
-        '<div style="display:flex;gap:4px"><button type="button" class="v51-chip active" onclick="v51LoadCrm(\'today\',this)">Сегодня</button><button type="button" class="v51-chip" onclick="v51LoadCrm(\'week\',this)">Неделя</button><button type="button" class="v51-chip" onclick="v51LoadCrm(\'month\',this)">Месяц</button></div></div>' +
-        '<div id="v51-crm-body" style="font-size:12px;color:#64748B">Нажмите период для загрузки сводки</div>';
+      box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px"><b style="font-size:13px">🧩 CRM Воронка и задачи</b>' +
+        '<div style="display:flex;gap:4px"><button type="button" class="v51-chip active" data-mcrm="funnel" onclick="v51LoadCrm(\'funnel\',this)">Воронка</button><button type="button" class="v51-chip" data-mcrm="tasks" onclick="v51LoadCrm(\'tasks\',this)">☑️ Задачи</button><button type="button" class="v51-chip" data-mcrm="stats" onclick="v51LoadCrm(\'stats\',this)">📈 Итоги</button></div></div>' +
+        '<div id="v51-crm-body" style="font-size:12px;color:#64748B">Нажмите «Воронка» или «Задачи» для загрузки</div>';
       pane.insertBefore(box, pane.firstChild);
     }
-    window.v51LoadCrm = async function(period, btn){
+    window._miniCrmMode = 'funnel';
+    window._miniCrmStage = 'ALL';
+    window._miniCrmNoTask = false;
+    window._miniCrmData = null;
+
+    window.v51LoadCrm = async function(mode, btn){
+      if (mode === 'today' || mode === 'week' || mode === 'month') mode = 'funnel';
+      window._miniCrmMode = mode || window._miniCrmMode || 'funnel';
       if(btn){ btn.parentElement.querySelectorAll('.v51-chip').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
       const body=document.getElementById('v51-crm-body'); if(!body) return;
-      body.textContent='⏳ Загрузка...';
+      body.textContent='⏳ Загрузка CRM...';
       try{
-        const r=await runGas('getCrmDashboard', APP.uid, period||'today', '');
-        if(!r||!r.ok){ body.textContent='Нет данных'; return; }
-        const sm=r.summary||{};
-        const stTxt=Object.entries(sm.byStatus||{}).map(([k,v])=>k+': <b>'+v+'</b>').join(' • ');
-        const leadsHtml=(r.leads||[]).slice(0,25).map(l=>'<div style="border-top:1px solid #F1F5F9;padding:5px 0"><div style="display:flex;justify-content:space-between"><b>'+escapeClientHtml(l.name||'Без имени')+'</b><span style="font-size:10.5px;color:'+(l.isStale?'#DC2626':'#475569')+'">'+escapeClientHtml(l.status)+(l.isStale?' ⚠️>3д':'')+'</span></div>' +
-          v51RenderContactBar(l.phone) + '<div style="font-size:10.5px;color:#64748B">'+escapeClientHtml(l.createdAt)+' • '+escapeClientHtml(l.source)+' • '+escapeClientHtml(l.product)+'</div></div>').join('');
-        body.innerHTML='<div class="v51-kpi-grid">' +
-          '<div class="v51-kpi"><div class="lbl">Всего лидов</div><div class="val">'+sm.total+'</div></div>' +
-          '<div class="v51-kpi"><div class="lbl">Конверсия / Зависло</div><div class="val">'+(sm.conversionPct||0)+'% / <span style="color:#DC2626">'+(sm.staleOver3Days||0)+'</span></div></div>' +
-          '</div>' + (stTxt?'<div style="font-size:11px;margin-bottom:6px">'+stTxt+'</div>':'') + leadsHtml;
+        const r = await runGas('getCrmBoardV53', APP.uid, { period:'all', manager:'ALL', source:'ALL', region:'ALL', status:'ALL', overdueOnly:false, search:'' });
+        if(!r||!r.ok){ body.textContent=(r&&r.message)||'Нет данных'; return; }
+        window._miniCrmData = r;
+        window.v65RenderMiniCrmBody();
       }catch(e){ body.textContent='Ошибка: '+e.message; }
+    };
+
+    window.v65RenderMiniCrmBody = function(){
+      const body=document.getElementById('v51-crm-body');
+      const r=window._miniCrmData;
+      if(!body||!r) return;
+      const mode = window._miniCrmMode || 'funnel';
+      const st = r.stats || {};
+      const fmtS = n => Number(n||0).toLocaleString('ru-RU');
+
+      if (mode === 'tasks') {
+        const tasks = (r.tasks || []).filter(t => t.isOpen);
+        body.innerHTML = '<div style="font-size:11.5px;margin-bottom:6px">Открытых задач: <b>'+tasks.length+'</b></div>' +
+          (tasks.slice(0,30).map(t =>
+            '<div style="border-top:1px solid #F1F5F9;padding:6px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:6px">' +
+            '<div style="flex:1;cursor:pointer" onclick="'+(t.leadRow?('v65OpenMiniLeadCard('+t.leadRow+')'):'')+'">' +
+            '<div style="font-weight:700;color:'+(t.isOverdue?'#DC2626':'#0F172A')+'">'+escapeClientHtml(t.type)+' • '+escapeClientHtml(t.dueAt)+(t.isOverdue?' 🔴':'')+'</div>' +
+            '<div style="font-size:12px">'+escapeClientHtml(t.text)+'</div>' +
+            '<div style="font-size:10.5px;color:#64748B">'+escapeClientHtml(t.clientName)+' • '+escapeClientHtml(t.phone)+'</div></div>' +
+            '<button type="button" class="v51-chip" style="background:#0D8A56;color:#fff;border-color:#0D8A56" onclick="v65MiniCompleteTask(\''+escapeClientHtml(t.id)+'\')">✅</button></div>'
+          ).join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Открытых задач нет 🎉</div>');
+        return;
+      }
+
+      if (mode === 'stats') {
+        const lost = r.lostStats || [];
+        body.innerHTML = '<div class="v51-kpi-grid">' +
+          '<div class="v51-kpi"><div class="lbl">В воронке</div><div class="val" style="color:#036CE5">'+fmtS(st.activeBudget)+' с</div></div>' +
+          '<div class="v51-kpi"><div class="lbl">Конверсия</div><div class="val" style="color:#0D8A56">'+(st.convPct||0)+'%</div></div>' +
+          '<div class="v51-kpi"><div class="lbl">🟠 Без задач</div><div class="val" style="color:#D97706">'+(st.noTask||0)+'</div></div>' +
+          '<div class="v51-kpi"><div class="lbl">🔴 Просроч.</div><div class="val" style="color:#DC2626">'+(st.overdue||0)+'</div></div>' +
+          '</div>' +
+          '<div style="font-weight:700;font-size:11.5px;margin:6px 0 4px">❌ Причины отказов:</div>' +
+          (lost.length ? lost.map(x => '<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0;border-bottom:1px solid #F1F5F9"><span>'+escapeClientHtml(x.reason)+'</span><b>'+x.count+'</b></div>').join('') : '<div style="font-size:11px;color:#94A3B8">Отказов нет</div>');
+        return;
+      }
+
+      // Режим Воронка
+      const stages = r.stages || [];
+      const totals = r.stageTotals || {};
+      const selSt = window._miniCrmStage || 'ALL';
+      const onlyNoTask = Boolean(window._miniCrmNoTask);
+      const list = (r.items || []).filter(l => {
+        if (selSt !== 'ALL' && l.stage !== selSt) return false;
+        if (onlyNoTask && l.taskLight !== 'orange') return false;
+        return true;
+      }).slice(0, 35);
+
+      const stageChips = '<div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px">' +
+        '<button type="button" class="v51-chip '+(selSt==='ALL'?'active':'')+'" onclick="window._miniCrmStage=\'ALL\';v65RenderMiniCrmBody()">Все ('+(st.total||0)+')</button>' +
+        '<button type="button" class="v51-chip '+(onlyNoTask?'active':'')+'" style="border-color:#F59E0B;color:'+(onlyNoTask?'#fff':'#B45309')+'" onclick="window._miniCrmNoTask=!window._miniCrmNoTask;v65RenderMiniCrmBody()">🟠 Без задач ('+(st.noTask||0)+')</button>' +
+        stages.map(s => {
+          const t = totals[s] || { count:0, budget:0 };
+          return '<button type="button" class="v51-chip '+(selSt===s?'active':'')+'" style="white-space:nowrap" onclick="window._miniCrmStage=\''+escapeClientHtml(s).replace(/'/g,"\\'")+'\';v65RenderMiniCrmBody()">'+escapeClientHtml(s)+' ('+t.count+(t.budget>0?' • '+fmtS(t.budget)+'с':'')+')</button>';
+        }).join('') + '</div>';
+
+      const cardsHtml = list.map(l => {
+        const dotCol = l.taskLight==='red'?'#EF4444':(l.taskLight==='orange'?'#F59E0B':(l.taskLight==='green'?'#10B981':'#94A3B8'));
+        return '<div style="border-top:1px solid #F1F5F9;padding:7px 0" onclick="v65OpenMiniLeadCard('+l.row+')">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">' +
+            '<div style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:'+dotCol+';display:inline-block"></span><b>'+escapeClientHtml(l.name||'Без имени')+'</b></div>' +
+            '<span style="font-size:11px;font-weight:800;color:#036CE5">'+(l.budget>0?(fmtS(l.budget)+' с'):'')+'</span>' +
+          '</div>' +
+          '<div style="font-size:11px;color:#475569;margin:2px 0">'+escapeClientHtml(l.stage)+' • '+escapeClientHtml(l.product||'—')+'</div>' +
+          (l.nextTask ? '<div style="font-size:10.5px;color:'+(l.nextTask.isOverdue?'#DC2626':'#0D8A56')+'">'+escapeClientHtml(l.nextTask.type)+' до '+escapeClientHtml(l.nextTask.dueAt)+'</div>' : (l.taskLight==='orange'?'<div style="font-size:10.5px;color:#B45309">⚠️ Нет задачи</div>':'')) +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px" onclick="event.stopPropagation()">' +
+            v51RenderContactBar(l.phone) +
+            (l.taskLight!=='done' ? '<button type="button" class="v51-chip" style="font-size:10.5px" onclick="v65MiniQuickTask('+l.row+',\''+escapeClientHtml(l.phone)+'\',\''+escapeClientHtml(l.name||'')+'\')">+ Задача</button>' : '') +
+          '</div></div>';
+      }).join('') || '<div style="padding:10px;text-align:center;color:#94A3B8">Сделок по фильтру нет</div>';
+
+      body.innerHTML = '<div style="font-size:11px;color:#64748B;margin-bottom:5px">В воронке: <b style="color:#036CE5">'+fmtS(st.activeBudget)+' сом</b> • Конверсия: <b style="color:#0D8A56">'+(st.convPct||0)+'%</b></div>' + stageChips + cardsHtml;
+    };
+
+    window.v65MiniQuickTask = async function(leadRow, phone, clientName){
+      const text = prompt('Новая задача для «'+clientName+'» (что сделать?):');
+      if (!text || !text.trim()) return;
+      const d = new Date();
+      const pad = n => String(n).padStart(2,'0');
+      const defDue = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+      const dueAt = prompt('Срок (ГГГГ-ММ-ДД):', defDue);
+      if (!dueAt) return;
+      const r = await runGas('createCrmTaskV65', APP.uid, { leadRow, phone, clientName, type:'📞 Позвонить', dueAt:dueAt.trim(), text:text.trim() });
+      showToast((r&&r.message)||'Готово', r&&r.ok?'ok':'err');
+      if (r&&r.ok) window.v51LoadCrm();
+    };
+
+    window.v65MiniCompleteTask = async function(taskId, reopenRow){
+      const resText = prompt('Результат выполнения задачи:', 'Связались, договорились');
+      if (resText === null) return;
+      const r = await runGas('completeCrmTaskV65', APP.uid, { id:taskId, status:'Выполнена', result:resText });
+      showToast((r&&r.message)||'Готово', r&&r.ok?'ok':'err');
+      if (r&&r.ok) {
+        if (reopenRow) window.v65OpenMiniLeadCard(reopenRow);
+        window.v51LoadCrm();
+      }
+    };
+
+    window.v65OpenMiniLeadCard = async function(row){
+      let ov = document.getElementById('v65-mini-lead-modal');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'v65-mini-lead-modal';
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px"><div style="text-align:center;padding:24px;color:#64748B">⏳ Загрузка сделки...</div></div>';
+      try {
+        const card = await runGas('getCrmLeadCardV65', APP.uid, { row: Number(row) });
+        if (!card || !card.ok) { ov.remove(); showToast((card&&card.message)||'Ошибка', 'err'); return; }
+        window._miniAmoCard = card;
+        const l = card.lead;
+        const openTasks = (card.tasks||[]).filter(t=>t.isOpen);
+        const fmtS = n => Number(n||0).toLocaleString('ru-RU');
+        ov.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:15px">👤 '+escapeClientHtml(l.name||'Сделка')+'</b><button type="button" class="v51-chip" onclick="document.getElementById(\'v65-mini-lead-modal\').remove()">✕</button></div>' +
+          '<div style="margin-bottom:8px">'+v51RenderContactBar(l.phone)+'</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' +
+            (card.waTemplates||[]).map(t => '<button type="button" class="v51-chip" style="background:#F0FDF4;border-color:#86EFAC;color:#166534;font-size:11px" onclick="v65MiniSendWa(\''+escapeClientHtml(t.id)+'\')">'+escapeClientHtml(t.title)+'</button>').join('') +
+          '</div>' +
+          '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;margin-bottom:8px;font-size:12px">' +
+            '<div><b>Этап:</b> '+escapeClientHtml(l.stage)+' • <b>Бюджет:</b> '+(l.budget>0?(fmtS(l.budget)+' сом'):'—')+'</div>' +
+            '<div><b>Товар:</b> '+escapeClientHtml(l.product||'—')+'</div>' +
+            (l.lostReason?'<div style="color:#DC2626"><b>Причина отказа:</b> '+escapeClientHtml(l.lostReason)+'</div>':'') +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">' +
+              (card.stages||[]).map(s => '<button type="button" class="v51-chip '+(l.stage===s?'active':'')+'" style="font-size:10.5px" onclick="v65MiniMoveStage('+l.row+',\''+escapeClientHtml(s).replace(/'/g,"\\'")+'\')">'+escapeClientHtml(s)+'</button>').join('') +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+            '<button type="button" class="btn btn-primary" style="flex:1;min-height:38px;font-size:12px" onclick="v65MiniQuickTask('+l.row+',\''+escapeClientHtml(l.phone)+'\',\''+escapeClientHtml(l.name||'')+'\')">☑️ + Задача</button>' +
+            '<button type="button" class="btn btn-outline" style="flex:1;min-height:38px;font-size:12px" onclick="v65MiniAddNote('+l.row+')">📝 Примечание</button>' +
+          '</div>' +
+          (openTasks.length ? '<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:8px;margin-bottom:8px"><b style="font-size:12px">☑️ Активные задачи ('+openTasks.length+')</b>' +
+            openTasks.map(t => '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-top:1px solid rgba(0,0,0,.06);font-size:11.5px"><div><b>'+escapeClientHtml(t.type)+'</b> ('+escapeClientHtml(t.dueAt)+')<br>'+escapeClientHtml(t.text)+'</div><button type="button" class="v51-chip" style="background:#0D8A56;color:#fff" onclick="v65MiniCompleteTask(\''+escapeClientHtml(t.id)+'\','+l.row+')">✅</button></div>').join('') + '</div>' : '') +
+          ((card.orders&&card.orders.length) ? '<div style="background:#F0FDF4;border:1px solid #86EFAC;border-radius:10px;padding:8px;margin-bottom:8px"><b style="font-size:12px">📦 Заказы клиента ('+card.orders.length+')</b>' +
+            card.orders.slice(0,5).map(o => '<div style="font-size:11.5px;padding:3px 0;border-top:1px solid rgba(0,0,0,.06)"><b>'+escapeClientHtml(o.orderId)+'</b> ('+escapeClientHtml(o.date)+') — '+fmtS(o.sum)+' сом • '+escapeClientHtml(o.status)+'</div>').join('') + '</div>' : '') +
+          '<div style="font-size:12px;font-weight:700;margin-bottom:4px">📜 Лента событий</div>' +
+          ((card.timeline||[]).slice(0,15).map(ev => '<div style="font-size:11px;padding:5px;border-left:3px solid #3B82F6;background:#F8FAFC;margin-bottom:4px;border-radius:4px"><div style="color:#64748B">'+escapeClientHtml(ev.date)+' • '+escapeClientHtml(ev.actor)+'</div><div>'+escapeClientHtml((ev.oldVal?ev.oldVal+' → ':'')+(ev.newVal||''))+'</div>'+(ev.comment?'<div>'+escapeClientHtml(ev.comment)+'</div>':'')+'</div>').join('') || '<div style="font-size:11px;color:#94A3B8">История пока пуста</div>') +
+        '</div>';
+      } catch(e) { ov.remove(); showToast(e.message, 'err'); }
+    };
+
+    window.v65MiniMoveStage = async function(row, toStage){
+      const card = window._miniAmoCard; if (!card||!card.lead) return;
+      let lostReason = '';
+      if (toStage === '❌ Отказ') {
+        const list = (card.lostReasons||['Дорого','Нет в наличии','Купил у конкурентов','Недозвон','Отложил','Другое']);
+        lostReason = prompt('Укажите причину отказа:\n' + list.map((x,i)=>(i+1)+') '+x).join('\n') + '\n\nВведите номер или текст причины:', '1');
+        if (!lostReason) return;
+        const idx = Number(lostReason) - 1;
+        if (idx >= 0 && idx < list.length) lostReason = list[idx];
+      }
+      const r = await runGas('moveCrmLeadStageV53', APP.uid, { row, phone:card.lead.phone, toStage, lostReason });
+      showToast((r&&r.message)||'Стадия обновлена', r&&r.ok?'ok':'err');
+      if (r&&r.ok) { window.v65OpenMiniLeadCard(row); window.v51LoadCrm(); }
+    };
+
+    window.v65MiniAddNote = async function(row){
+      const text = prompt('Примечание в ленту сделки:');
+      if (!text || !text.trim()) return;
+      const r = await runGas('addCrmTimelineNoteV65', APP.uid, { leadRow:row, phone:window._miniAmoCard?.lead?.phone, event:'CRM_NOTE', text:text.trim() });
+      showToast((r&&r.message)||'Записано', r&&r.ok?'ok':'err');
+      if (r&&r.ok) window.v65OpenMiniLeadCard(row);
+    };
+
+    window.v65MiniSendWa = async function(tplId){
+      const card = window._miniAmoCard; if (!card||!card.lead) return;
+      const l = card.lead;
+      const tpl = (card.waTemplates||[]).find(t=>t.id===tplId); if (!tpl) return;
+      const text = tpl.text
+        .replace(/\{name\}/g, l.name||'клиент')
+        .replace(/\{manager\}/g, l.manager||'менеджер')
+        .replace(/\{product\}/g, l.product||'оборудование')
+        .replace(/\{budget\}/g, l.budget>0?Number(l.budget).toLocaleString('ru-RU'):'уточняется');
+      const d = String(l.phone||'').replace(/\D/g,'');
+      const num = d.length===9?('996'+d):(d.startsWith('0')?('996'+d.slice(1)):d);
+      const url = 'https://wa.me/'+num+'?text='+encodeURIComponent(text);
+      if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink) Telegram.WebApp.openLink(url);
+      else window.open(url, '_blank');
+      await runGas('addCrmTimelineNoteV65', APP.uid, { leadRow:l.row, phone:l.phone, event:'CRM_WA', label:tpl.title, text });
+      window.v65OpenMiniLeadCard(l.row);
     };
 
     // --- 6. Улучшение вкладки Остатки: выбор точки + Карточка нового товара (1-в-1 МойСклад) + EAN-13 ---
