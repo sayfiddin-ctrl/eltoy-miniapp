@@ -962,7 +962,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
           ${canCash ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.max(0,Math.round(o.debt||0))},returnOrderId:'${esc(o.orderId)}'})">💵 Входящий платёж (Касса)</button>` : ''}
           <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">🚚 Отгрузка со склада</button>
           ${canReturn ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
-          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openB2BDocDrawer({orderId:'${esc(o.orderId)}',desc:'${esc(b2bPrefillDesc).replace(/'/g,"")}',qty:${Number(firstItem.qty)||1},price:${Math.round(Number(o.sum)||0)/(Number(firstItem.qty)||1)}})">📄 Счёт / Накладная B2B</button>
+          <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openB2BDocDrawer({orderId:'${esc(o.orderId)}',desc:'${esc(b2bPrefillDesc).replace(/'/g,"")}',qty:${Number(firstItem.qty)||1},price:${Math.round(Number(o.sum)||0)/(Number(firstItem.qty)||1)}})">📄 Счёт / Накладная юрлицу</button>
           ${!isAdm ? `<div class="ms-dd-sep"></div><button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
         </div>
       </div>
@@ -1146,10 +1146,10 @@ function buildOrderLinkedTreeHtmlErp(o, canCash, canReturn) {
     </div></div>`);
   }
   if (docs.length) {
-    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Документы B2B (${docs.length})</div><div class="ms-tree-nodes">
+    groups.push(`<div class="ms-tree-group"><div class="ms-tree-group-title">Документы юрлицам (${docs.length})</div><div class="ms-tree-nodes">
       ${docs.map(d => nodeCard({
         icon: '📄',
-        type: d.docType || 'Документ B2B',
+        type: d.docType || 'Документ юрлицу',
         title: d.docId,
         meta: `${esc(d.date || '')} • ${esc(d.counterparty || '')}`,
         sum: `${fmt(d.sum)} сом`,
