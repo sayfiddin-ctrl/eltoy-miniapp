@@ -1014,9 +1014,11 @@ async function renderOldDebts(main, forceReload=false) {
   main = resolveSecPane(main, 'old_debts');
   if (forceReload) invalidateErpCaches(['debts']);
   if (!document.getElementById('debts-wrap')) {
+    const canAddDebt = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
     main.innerHTML = `<div class="toolbar"><h2>📜 Долги клиентов (Дебиторка)</h2>
       <button class="chip ${STATE.debtsTab==='old'?'active':''}" data-dtab="old" onclick="STATE.debtsTab='old';renderOldDebts(document.getElementById('main-content'),false)">📜 Старые долги (КРЗ-*)</button>
       <button class="chip ${STATE.debtsTab==='orders'?'active':''}" data-dtab="orders" onclick="STATE.debtsTab='orders';renderOldDebts(document.getElementById('main-content'),false)">📋 Текущие долги заказов</button>
+      ${canAddDebt ? `<button class="btn btn-primary" onclick="openNewRegistryDebtDrawer('Дебиторка')">➕ Новый долг (КРЗ)</button>` : ''}
       <input id="debt-q" class="inp" value="${esc(STATE.debtsSearch || '')}" placeholder="Быстрый поиск клиента, заказа..." style="width:195px" oninput="STATE.debtsSearch=this.value;applyDebtsFilterLocal()">
       <button class="btn" onclick="renderOldDebts(document.getElementById('main-content'),true)">↻</button>
       <span id="debts-sum-badge" style="margin-left:auto;font-size:11.5px;color:var(--muted)"></span>
@@ -1080,7 +1082,9 @@ async function renderSuppliers(main, forceReload=false) {
   window._lastAlasaRows = window._suppliersCache.map(x => [x.supplier,x.initUsd,x.initKgs,x.inUsd,x.inKgs,x.accrued,x.paid,x.debtKgs,x.status]);
   STATE.suppliersFilter = STATE.suppliersFilter || 'all';
   if (!document.getElementById('sup-wrap')) {
+    const canAddKrd = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
     main.innerHTML = `<div class="toolbar"><h2>📒 Аласа бересе (Кредиторка)</h2>
+      ${canAddKrd ? `<button class="btn btn-primary" onclick="openNewRegistryDebtDrawer('Кредиторка')">➕ Новая кредиторка (КРД)</button>` : ''}
       <input id="sup-q" class="inp" value="${esc(STATE.suppliersSearch || '')}" placeholder="Поиск поставщика или КРД..." style="width:190px" oninput="STATE.suppliersSearch=this.value;applySuppliersFilterLocal()">
       <select id="sup-mode" class="inp" onchange="STATE.suppliersFilter=this.value;applySuppliersFilterLocal()">
         <option value="all"${STATE.suppliersFilter==='all'?' selected':''}>Все (КРД + Поставщики)</option>
@@ -1215,4 +1219,48 @@ function printSupplierReconciliationErp() {
     <div class="signs"><div class="sign">От Элтой Строй: ___________________</div><div class="sign">От ${esc(c.supName)}: ___________________</div></div>
   `;
   printHtmlDocumentErp(`Акт сверки — ${c.supName}`, html);
+}
+
+// --- v6.7.0: ДОБАВЛЕНИЕ ДОЛГА КЛИЕНТА (КРЗ-*) И ПРОЧЕЙ КРЕДИТОРКИ (КРД-*) ---
+function openNewRegistryDebtDrawer(kind) {
+  const isKrd = kind === 'Кредиторка';
+  const cats = isKrd
+    ? ['Инвесторы / Займы', 'Возврат Зеро / Рассрочка', 'Налоги / ГНС', 'Аренда', 'Прочая кредиторка']
+    : ['Долг клиента', 'Рассрочка (старая)', 'Подотчёт / Сотрудник', 'Прочая дебиторка'];
+  openDrawer(`
+    <h2 style="margin-bottom:6px">${isKrd ? '➕ Новая кредиторка (КРД)' : '➕ Новый долг клиента (КРЗ)'}</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">${isKrd ? 'Запишется в Мастер-таблицу → Реестр_Долгов (код КРД-XXXX присвоится автоматически).' : 'Запишется в Мастер-таблицу → Реестр_Долгов (код КРЗ-XXXX присвоится автоматически).'}</div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">${isKrd ? 'Кому должны (инвестор / налог / клиент) *' : 'Кто должен (ФИО / компания) *'}<input id="rd-name" class="inp" style="width:100%;margin-top:2px" placeholder="${isKrd ? 'Например: Инвестор Азамат или Налог ЕНД' : 'Например: Асанов Нурлан (0555...)'}"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:12px;font-weight:700">Категория<select id="rd-cat" class="inp" style="width:100%;margin-top:2px">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+      <label style="font-size:12px;font-weight:700">Точка / Филиал<select id="rd-br" class="inp" style="width:100%;margin-top:2px"><option>Бишкек — Магазин №1</option><option>Бишкек — Склад №1</option><option>Ош — Склад №2</option><option>Общий (Компания)</option></select></label>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:12px;font-weight:700">Сумма долга (сом) *<input id="rd-sum" class="inp" type="number" min="1" style="width:100%;margin-top:2px" placeholder="0"></label>
+      <label style="font-size:12px;font-weight:700">Срок / График<input id="rd-due" class="inp" style="width:100%;margin-top:2px" placeholder="Например: до 15.01.2027"></label>
+    </div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Ответственный<input id="rd-resp" class="inp" style="width:100%;margin-top:2px" value="${esc((STATE.user && STATE.user.fio) || '')}"></label>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:10px">Комментарий<input id="rd-cmt" class="inp" style="width:100%;margin-top:2px" placeholder="Основание / детали"></label>
+    <button class="btn btn-green" style="width:100%" onclick="submitNewRegistryDebtUi('${isKrd ? 'Кредиторка' : 'Дебиторка'}')">✅ Добавить в реестр</button>
+  `);
+}
+async function submitNewRegistryDebtUi(kind) {
+  const r = await rpc('createRegistryDebtV67', STATE.uid, {
+    kind: kind,
+    name: document.getElementById('rd-name').value.trim(),
+    category: document.getElementById('rd-cat').value,
+    branch: document.getElementById('rd-br').value,
+    amount: Number(document.getElementById('rd-sum').value) || 0,
+    dueDate: document.getElementById('rd-due').value.trim(),
+    responsible: document.getElementById('rd-resp').value.trim(),
+    comment: document.getElementById('rd-cmt').value.trim()
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    closeDrawer();
+    window._oldDebtsCache = null;
+    window._suppliersCache = null;
+    window._otherCreditorsCache = null;
+    refreshCurrentPage();
+  }
 }
