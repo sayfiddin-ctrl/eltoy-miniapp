@@ -3978,10 +3978,48 @@
       return '';
     }
 
+    function formatMiniWalletLabel_(w) {
+      const s = String(w || '').trim();
+      const low = s.toLowerCase();
+      if (low === 'ab business') return 'AB Business (рассрочка)';
+      if (low === 'ab business (ип жоодар)') return 'AB Business (ИП Жоодар, рассрочка)';
+      return s;
+    }
+
+    function cleanMiniFormWallets_(list, keepValOpt) {
+      const arr = Array.isArray(list) ? list.filter(Boolean) : [];
+      const keepLow = String(keepValOpt || '').trim().toLowerCase();
+      const out = [];
+      const seen = {};
+      arr.forEach(w => {
+        const clean = String(w || '').trim();
+        const low = clean.toLowerCase();
+        if (low === 'абанк (рассрочка)' && low !== keepLow) return;
+        if (!seen[low]) { seen[low] = true; out.push(clean); }
+      });
+      return out;
+    }
+
+    function fillWalletSelectMini_(sel, list, placeholder, defVal, keepValOpt) {
+      if (!sel) return;
+      sel.innerHTML = '';
+      if (placeholder) {
+        const o0 = document.createElement('option');
+        o0.value = ''; o0.textContent = placeholder;
+        sel.appendChild(o0);
+      }
+      cleanMiniFormWallets_(list, keepValOpt).forEach(w => {
+        const o = document.createElement('option');
+        o.value = w; o.textContent = formatMiniWalletLabel_(w);
+        sel.appendChild(o);
+      });
+      if (defVal) sel.value = defVal;
+    }
+
     function initCashTab() {
       if (APP.permissions.tabs.indexOf('cash') === -1) return;
       const ownW = getOwnCashWallets();
-      fillSelect(document.getElementById('cash-wallet'), APP.dicts.wallets, '— Выберите кошелёк —', '');
+      fillWalletSelectMini_(document.getElementById('cash-wallet'), APP.dicts.wallets, '— Выберите кошелёк —', '');
       fillSelect(document.getElementById('cash-wallet-from'), ownW, '— Откуда —', ownW.length === 1 ? ownW[0] : '');
       syncTransferTargetWallets();
 
@@ -10602,7 +10640,7 @@
           '<div class="field" style="margin-bottom:6px"><label style="font-size:10.5px">👤 Менеджер заказа</label><select id="oca-adm-mgr" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(admEmps, o.manager || '', '—') + '</select></div>' +
           '<div class="grid-2" style="gap:6px;margin-bottom:6px">' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Сумма (сом)</label><input id="oca-adm-sum" type="number" min="0" step="any" value="' + Math.round(o.sum || 0) + '" style="min-height:34px;font-size:12.5px;font-weight:700"></div>' +
-            '<div class="field" style="margin:0"><label style="font-size:10.5px">Комиссия банка</label><input id="oca-adm-fee" type="number" min="0" step="any" value="' + Math.round(o.bankFee || 0) + '" style="min-height:34px;font-size:12.5px"></div>' +
+            '<div class="field" style="margin:0"><label style="font-size:10.5px">Комиссия банка (из Кассы)</label><input id="oca-adm-fee" type="number" min="0" step="any" value="' + Math.round(o.bankFee || 0) + '" readonly style="min-height:34px;font-size:12.5px;background:#F1F5F9;color:#64748B"></div>' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Статус</label><select id="oca-adm-status" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(allOrderStatuses, o.status || '', '') + '</select></div>' +
             '<div class="field" style="margin:0"><label style="font-size:10.5px">Тип оплаты</label><select id="oca-adm-paytype" onchange="if(!/зеро|мадал|рассроч/i.test(this.value)){const f=document.getElementById(\'oca-adm-fee\');if(f)f.value=\'0\';}" style="min-height:34px;font-size:12px">' + buildOrderCardActionOptionsHtml_(payTypes, o.payType || '', '—') + '</select></div>' +
           '</div>' +
@@ -12479,15 +12517,37 @@
         if(more) more.classList.toggle('hidden', !V52_CJ.hasMore);
       }catch(e){ listEl.textContent='Ошибка: '+e.message; }
     };
+    window.v52SetEditCashFeePct = function(pct){
+      const aEl = document.getElementById('v52ce-amt');
+      const fEl = document.getElementById('v52ce-fee');
+      if (!fEl) return;
+      const amt = Math.max(0, Number(aEl ? aEl.value : 0) || 0);
+      fEl.value = pct > 0 ? Math.round(amt * pct / 100) : 0;
+    };
+    window.v52OnEditCashWalChange = function(){
+      const wEl = document.getElementById('v52ce-wal');
+      const fEl = document.getElementById('v52ce-fee');
+      if (!wEl || !fEl) return;
+      const wVal = String(wEl.value || '');
+      if (/мадал/i.test(wVal)) v52SetEditCashFeePct(5);
+      else if (!/зеро|мадал|рассроч|ab\s*business|абанк/i.test(wVal)) fEl.value = '0';
+    };
     window.v52OpenEditCash = function(row){
       const it = V52_CJ.items.find(x=>x.row===row); if(!it) return;
-      const wOpts = ((APP.dicts&&APP.dicts.allWallets)||(APP.dicts&&APP.dicts.wallets)||[]).map(w=>'<option value="'+escapeClientHtml(w)+'"'+(w===it.wallet?' selected':'')+'>'+escapeClientHtml(w)+'</option>').join('');
+      const wList = cleanMiniFormWallets_((APP.dicts&&APP.dicts.allWallets)||(APP.dicts&&APP.dicts.wallets)||[], it.wallet);
+      const wOpts = wList.map(w=>'<option value="'+escapeClientHtml(w)+'"'+(w===it.wallet?' selected':'')+'>'+escapeClientHtml(formatMiniWalletLabel_(w))+'</option>').join('');
       openV51Modal('v52-cj-edit','✏️ Правка Кассы (стр. '+row+')',
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px">' +
           '<input id="v52ce-amt" type="number" step="any" value="'+it.amount+'" placeholder="Сумма" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
           '<input id="v52ce-fee" type="number" step="any" value="'+it.bankFee+'" placeholder="Комиссия" style="padding:7px;border:1px solid #CBD5E1;border-radius:8px">' +
         '</div>' +
-        '<select id="v52ce-wal" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+wOpts+'</select>' +
+        '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' +
+          '<button type="button" class="v51-chip" onclick="v52SetEditCashFeePct(0)">0%</button>' +
+          '<button type="button" class="v51-chip" onclick="v52SetEditCashFeePct(5)">5% (3м/Мадал)</button>' +
+          '<button type="button" class="v51-chip" onclick="v52SetEditCashFeePct(10)">10% (6м)</button>' +
+          '<button type="button" class="v51-chip" onclick="v52SetEditCashFeePct(15)">15% (12м)</button>' +
+        '</div>' +
+        '<select id="v52ce-wal" onchange="v52OnEditCashWalChange()" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">'+wOpts+'</select>' +
         '<input id="v52ce-art" value="'+escapeClientHtml(it.article)+'" placeholder="Статья" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
         '<input id="v52ce-cp" value="'+escapeClientHtml(it.target)+'" placeholder="Контрагент / Заказ" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px">' +
         '<input id="v52ce-reason" placeholder="Причина правки (в аудит)" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px">' +
