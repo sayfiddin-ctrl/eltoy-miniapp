@@ -318,12 +318,57 @@ async function renderService(main) {
   const r = await rpc('getServiceTickets', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   const items = r.tickets || r.items || [];
+  window._serviceTicketsV67 = items;
   patchHtmlIfChanged(main, `
     <div class="toolbar"><h2 style="font-size:18px">🔧 Сервис (ремонт)</h2><button class="btn btn-primary" onclick="openNewServiceDrawer()">➕ Новая заявка</button></div>
-    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Клиент / Тел</th><th>Инструмент и проблема</th><th>Мастер</th><th>Итого</th><th>Оплачено</th><th>Статус</th><th>Обновить</th></tr></thead><tbody>
-      ${items.map(t => `<tr><td><b>${esc(t.serviceId || t.id)}</b></td><td><b>${esc(t.client)}</b><br>${contactHtml(t.phone)}</td><td>${esc(t.issue)}</td><td>${esc(t.master)}</td><td>${fmt(t.total || ((t.partsCost||0)+(t.workCost||0)))}</td><td>${fmt(t.paid||0)}</td><td>${statusPill(t.status)}</td>
-        <td><select class="inp" style="padding:2px 5px;font-size:10.5px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select></td></tr>`).join('') || '<tr><td colspan="8">Заявок нет</td></tr>'}
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Клиент / Тел</th><th>Инструмент и проблема</th><th>Мастер</th><th>Запчасти / Работа</th><th>Итого</th><th>Оплачено</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+      ${items.map((t, idx) => `<tr class="clickable-row" onclick="openEditServiceDrawer(${idx})"><td><b>${esc(t.serviceId || t.id)}</b></td><td><b>${esc(t.client)}</b><br>${contactHtml(t.phone)}</td><td>${esc(t.issue)}${t.parts ? `<div style="font-size:11px;color:var(--muted)">🔩 ${esc(t.parts)}</div>` : ''}</td><td>${esc(t.master || '—')}</td><td style="font-size:11.5px">${fmt(t.partsCost||0)} / ${fmt(t.workCost||0)}</td><td><b>${fmt(t.total || ((t.partsCost||0)+(t.workCost||0)))}</b></td><td>${fmt(t.paid||0)}</td><td>${statusPill(t.status)}</td>
+        <td style="white-space:nowrap" onclick="event.stopPropagation()">
+          <button class="cbtn" onclick="openEditServiceDrawer(${idx})">✏️ Карточка</button>
+          <select class="inp" style="padding:2px 5px;font-size:10.5px" onchange="updateServiceStUi(${t.row},'${esc(t.serviceId||t.id)}',this.value)"><option value="">Статус...</option><option>Принят</option><option>В ремонте</option><option>Ждёт запчасть</option><option>Готов</option><option>Выдан</option></select>
+        </td></tr>`).join('') || '<tr><td colspan="9">Заявок нет</td></tr>'}
     </tbody></table></div>`);
+}
+function openEditServiceDrawer(idx) {
+  const t = (window._serviceTicketsV67 || [])[idx];
+  if (!t) return;
+  const sid = t.serviceId || t.id || '';
+  const stOpts = ['Принят', 'Диагностика', 'В ремонте', 'Ждёт запчасть', 'Готов', 'Выдан', 'Отказ / Без ремонта'];
+  openDrawer(`<h2 style="margin-bottom:6px">🔧 Заявка сервиса ${esc(sid)}</h2>
+    <div class="card" style="font-size:12px;margin-bottom:8px;background:#F8FAFC">
+      <b>${esc(t.client)}</b> ${t.phone ? '• ' + esc(t.phone) : ''}<br>
+      <span style="color:var(--muted)">${esc(t.issue)}</span>
+    </div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Мастер / Ответственный<input id="sve-master" class="inp" style="width:100%;margin-top:2px" value="${esc(t.master || '')}" placeholder="Имя мастера"></label>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Статус ремонта
+      <select id="sve-status" class="inp" style="width:100%;margin-top:2px">
+        ${stOpts.map(s => `<option value="${esc(s)}"${String(t.status||'')===s?' selected':''}>${esc(s)}</option>`).join('')}
+        ${!stOpts.includes(String(t.status||'')) && t.status ? `<option value="${esc(t.status)}" selected>${esc(t.status)}</option>` : ''}
+      </select>
+    </label>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">Использованные запчасти<input id="sve-parts" class="inp" style="width:100%;margin-top:2px" value="${esc(t.parts || '')}" placeholder="Например: Щётки 2 шт, подшипник 6202"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Запчасти (сом)<input id="sve-pcost" class="inp" type="number" min="0" style="width:100%;margin-top:2px" value="${Math.round(Number(t.partsCost)||0)}"></label>
+      <label style="font-size:11.5px;font-weight:700">Работа (сом)<input id="sve-wcost" class="inp" type="number" min="0" style="width:100%;margin-top:2px" value="${Math.round(Number(t.workCost)||0)}"></label>
+      <label style="font-size:11.5px;font-weight:700">Оплачено (сом)<input id="sve-paid" class="inp" type="number" min="0" style="width:100%;margin-top:2px" value="${Math.round(Number(t.paid)||0)}"></label>
+    </div>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:10px">Добавить комментарий / диагноз<input id="sve-cmt" class="inp" style="width:100%;margin-top:2px" placeholder="Необязательно"></label>
+    <button class="btn btn-green" style="width:100%" onclick="saveEditServiceUi(${Number(t.row)},'${esc(sid).replace(/'/g,"\\'")}')">💾 Сохранить изменения</button>`);
+}
+async function saveEditServiceUi(row, sid) {
+  const r = await rpc('updateServiceTicket', STATE.uid, {
+    row: row,
+    serviceId: sid,
+    master: document.getElementById('sve-master').value.trim(),
+    status: document.getElementById('sve-status').value,
+    parts: document.getElementById('sve-parts').value.trim(),
+    partsCost: Number(document.getElementById('sve-pcost').value) || 0,
+    workCost: Number(document.getElementById('sve-wcost').value) || 0,
+    paid: Number(document.getElementById('sve-paid').value) || 0,
+    comment: document.getElementById('sve-cmt').value.trim()
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 function openNewServiceDrawer() {
   openDrawer(`<h2 style="margin-bottom:8px">➕ Новая заявка сервиса</h2>
@@ -350,15 +395,17 @@ async function updateServiceStUi(row, sid, st) {
   alert(r.message || 'Готово'); if (r.ok) refreshCurrentPage();
 }
 
-// 4. ДОКУМЕНТЫ B2B (СЧЁТ, НАКЛАДНАЯ, ДОГОВОР)
+// 4. СЧЕТА И ДОКУМЕНТЫ ЮРЛИЦАМ (СЧЁТ, НАКЛАДНАЯ, ДОГОВОР)
 async function renderB2B(main) {
   main = resolveSecPane(main, 'b2b');
   const r = await rpc('getB2BDocsInitData', STATE.uid);
   if (!r || !r.ok) { main.innerHTML = `<div class="card">${esc((r&&r.message)||'Нет доступа')}</div>`; return; }
   window._b2bInit = r;
   const docs = r.recentDocs || r.docs || [];
+  const canEditOur = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant));
   patchHtmlIfChanged(main, `
-    <div class="toolbar"><h2 style="font-size:18px">📄 Счета юрлицам (B2B)</h2>
+    <div class="toolbar"><h2 style="font-size:18px">📄 Счета юрлицам</h2>
+      ${canEditOur ? `<button class="btn" onclick="openOurEntitiesDrawer()">🏢 Наши реквизиты</button>` : ''}
       <button class="btn" onclick="openB2BCounterpartyDrawer()">➕ Юрлицо</button>
       <button class="btn btn-primary" onclick="openB2BDocDrawer()">➕ Новый документ</button>
     </div>
@@ -366,8 +413,85 @@ async function renderB2B(main) {
       ${docs.map(d => `<tr><td><b>${esc(d.docId || d.id)}</b></td><td>${esc(d.date)}</td><td>${esc(d.docType || d.type)}</td><td>${esc(d.counterparty)}</td><td><b>${fmt(d.amount || d.sum)}</b></td><td>${fmt(d.tax || 0)}</td><td>${statusPill(d.status || 'Готов')}</td></tr>`).join('') || '<tr><td colspan="7">Документов пока нет</td></tr>'}
     </tbody></table></div>`);
 }
+async function openOurEntitiesDrawer() {
+  openDrawer('<div style="padding:18px">⏳ Загружаем реквизиты нашей компании...</div>');
+  const r = await rpc('getOurB2BEntitiesV67', STATE.uid);
+  if (!r || !r.ok) { openDrawer(`<div class="card">${esc((r && r.message) || 'Ошибка')}</div>`); return; }
+  window._ourEntitiesV67 = r.entities || [];
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">🏢 Наши реквизиты (ОсОО / ИП)</h2>
+      ${r.canEdit ? `<button class="btn btn-primary" onclick="openEditOurEntityDrawer(-1)">➕ Добавить юрлицо / ИП</button>` : ''}
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Используются при формировании счетов на оплату, накладных и договоров юрлицам.</div>
+    ${(r.entities || []).map((e, i) => `<div class="card" style="margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div><b>${esc(e.name)}</b> <span class="badge">${esc(e.code)}</span> ${e.active === 'Нет' ? '<span class="badge" style="background:#FEE2E2;color:#991B1B">Неактивно</span>' : '<span class="badge" style="background:#DCFCE7;color:#166534">Активно</span>'}</div>
+        ${r.canEdit ? `<button class="cbtn" onclick="openEditOurEntityDrawer(${i})">✏️ Изменить</button>` : ''}
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5">
+        ИНН: <b>${esc(e.inn || '—')}</b> • Банк: ${esc(e.bank || '—')} (БИК ${esc(e.bik || '—')}) • р/с: <b>${esc(e.account || '—')}</b><br>
+        Руководитель: ${esc(e.director || '—')} • Режим: ${esc(e.taxMode || '—')} (безнал ${e.rateCashless}% / нал ${e.rateCash}%)
+      </div>
+    </div>`).join('') || '<div class="card">Реквизиты ещё не заполнены.</div>'}
+  `);
+}
+function openEditOurEntityDrawer(idx) {
+  const e = idx >= 0 ? ((window._ourEntitiesV67 || [])[idx] || {}) : {};
+  const isNew = idx < 0;
+  openDrawer(`<h2 style="margin-bottom:8px">${isNew ? '➕ Новые реквизиты компании' : ('✏️ Реквизиты: ' + esc(e.code || ''))}</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Код (латиницей) *<input id="oe-code" class="inp" style="width:100%" value="${esc(e.code || '')}" ${isNew ? '' : 'readonly'} placeholder="OSOO или IP_1"></label>
+      <label style="font-size:11.5px;font-weight:700">Форма<select id="oe-form" class="inp" style="width:100%"><option${e.form==='ОсОО'?' selected':''}>ОсОО</option><option${e.form==='ИП'||!e.form?' selected':''}>ИП</option></select></label>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Полное наименование *<input id="oe-name" class="inp" style="width:100%" value="${esc(e.name || '')}" placeholder="ОсОО «ЭЛТОЙ СТРОЙ» или ИП ..."></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">ИНН<input id="oe-inn" class="inp" style="width:100%" value="${esc(e.inn || '')}"></label>
+      <label style="font-size:11.5px;font-weight:700">ОКПО<input id="oe-okpo" class="inp" style="width:100%" value="${esc(e.okpo || '')}"></label>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Юридический адрес<input id="oe-addr" class="inp" style="width:100%" value="${esc(e.address || '')}"></label>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Банк<input id="oe-bank" class="inp" style="width:100%" value="${esc(e.bank || '')}"></label>
+      <label style="font-size:11.5px;font-weight:700">БИК<input id="oe-bik" class="inp" style="width:100%" value="${esc(e.bik || '')}"></label>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Расчётный счёт<input id="oe-acc" class="inp" style="width:100%" value="${esc(e.account || '')}"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label style="font-size:11.5px;font-weight:700">Руководитель<input id="oe-dir" class="inp" style="width:100%" value="${esc(e.director || '')}"></label>
+      <label style="font-size:11.5px;font-weight:700">Налоговый режим<input id="oe-tax" class="inp" style="width:100%" value="${esc(e.taxMode || 'ЕНД (Без НДС)')}"></label>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">
+      <label style="font-size:11.5px;font-weight:700">Безнал %<input id="oe-r1" class="inp" type="number" step="0.5" style="width:100%" value="${e.rateCashless || 2}"></label>
+      <label style="font-size:11.5px;font-weight:700">Нал %<input id="oe-r2" class="inp" type="number" step="0.5" style="width:100%" value="${e.rateCash || 4}"></label>
+      <label style="font-size:11.5px;font-weight:700">Активно<select id="oe-act" class="inp" style="width:100%"><option${e.active!=='Нет'?' selected':''}>Да</option><option${e.active==='Нет'?' selected':''}>Нет</option></select></label>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="openOurEntitiesDrawer()">← Назад</button>
+      <button class="btn btn-green" style="flex:1" onclick="saveOurEntityUi(${Number(e.row) || 0})">💾 Сохранить реквизиты</button>
+    </div>`);
+}
+async function saveOurEntityUi(row) {
+  const r = await rpc('saveOurB2BEntityV67', STATE.uid, {
+    row: row,
+    code: document.getElementById('oe-code').value.trim(),
+    form: document.getElementById('oe-form').value,
+    name: document.getElementById('oe-name').value.trim(),
+    inn: document.getElementById('oe-inn').value.trim(),
+    okpo: document.getElementById('oe-okpo').value.trim(),
+    address: document.getElementById('oe-addr').value.trim(),
+    bank: document.getElementById('oe-bank').value.trim(),
+    bik: document.getElementById('oe-bik').value.trim(),
+    account: document.getElementById('oe-acc').value.trim(),
+    director: document.getElementById('oe-dir').value.trim(),
+    taxMode: document.getElementById('oe-tax').value.trim(),
+    rateCashless: Number(document.getElementById('oe-r1').value) || 2,
+    rateCash: Number(document.getElementById('oe-r2').value) || 4,
+    active: document.getElementById('oe-act').value
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) { window._b2bInit = null; openOurEntitiesDrawer(); }
+}
 function openB2BCounterpartyDrawer() {
-  openDrawer(`<h2 style="margin-bottom:8px">➕ Новое юрлицо (B2B)</h2>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новое юрлицо (контрагент)</h2>
     <input id="bc-name" class="inp" style="width:100%;margin-bottom:6px" placeholder="* Наименование (ОсОО / ИП)">
     <input id="bc-inn" class="inp" style="width:100%;margin-bottom:6px" placeholder="* ИНН (14 цифр)">
     <input id="bc-addr" class="inp" style="width:100%;margin-bottom:6px" placeholder="Юридический адрес">
@@ -377,7 +501,7 @@ function openB2BCounterpartyDrawer() {
 async function openB2BDocDrawer(prefillOpt) {
   const pf = prefillOpt || {};
   if (!window._b2bInit || !window._b2bInit.ok) {
-    openDrawer('<div style="padding:18px">⏳ Загружаем справочники B2B...</div>');
+    openDrawer('<div style="padding:18px">⏳ Загружаем реквизиты и юрлица...</div>');
     try {
       const rInit = await rpc('getB2BDocsInitData', STATE.uid);
       if (rInit && rInit.ok) window._b2bInit = rInit;
@@ -386,7 +510,7 @@ async function openB2BDocDrawer(prefillOpt) {
   const init = window._b2bInit || {};
   const cps = init.counterparties || [];
   const our = (init.ourEntities && init.ourEntities.length) ? init.ourEntities : [{ code: 'OSOO', name: 'ОсОО Элтой Строй' }, { code: 'IP', name: 'ИП' }];
-  openDrawer(`<h2 style="margin-bottom:8px">➕ Новый B2B-документ</h2>
+  openDrawer(`<h2 style="margin-bottom:8px">➕ Новый документ юрлицу</h2>
     <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Тип документа
       <select id="bd-type" class="inp" style="width:100%"><option>Счёт на оплату</option><option>Расходная накладная</option><option>Договор поставки</option></select>
     </label>
