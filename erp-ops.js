@@ -433,35 +433,59 @@ async function submitB2BDocUi() {
   if (r && r.ok) { closeDrawer(); refreshCurrentPage(); }
 }
 
-// 5. ОТЧЁТЫ ОТДЕЛА ПРОДАЖ (ОП)
+// 5. ОТЧЁТЫ ОТДЕЛА ПРОДАЖ (ОП) + ЖИВАЯ АВТОПОДТЯЖКА ИЗ CRM (v6.6.1)
 async function renderOpReport(main) {
   main = resolveSecPane(main, 'opreport');
   const r = await rpc('getOpReportsControlV53', STATE.uid, '');
   if (!r || !r.ok) { if (!document.getElementById('op-submitted-wrap')) main.innerHTML = `<div class="card">${esc((r&&r.message)||'Ошибка')}</div>`; return; }
   const ms = r.myStats || {};
+  const mc = r.myCrmAuto || {};
+  const tc = r.teamCrmSummary || null;
+
+  const teamCrmHtml = tc ? `
+    <div class="card" style="background:#F8FAFC;border-color:#CBD5E1">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <h3 style="margin:0">🧩 Живая сводка CRM для РОПа (авто из воронки)</h3>
+        <button type="button" class="btn" style="font-size:11px" onclick="goSec('crm')">Открыть воронку →</button>
+      </div>
+      <div class="stat-strip">
+        <div class="stat-pill"><span class="lbl">В воронке:</span><span class="val" style="color:var(--blue)">${fmt(tc.activeBudget)} сом (${tc.activeCount})</span></div>
+        <div class="stat-pill"><span class="lbl">Новых лидов сегодня:</span><span class="val">${tc.newLeadsToday}</span></div>
+        <div class="stat-pill"><span class="lbl">📥 Неразобрано:</span><span class="val">${tc.unprocessedInbox}</span></div>
+        <div class="stat-pill"><span class="lbl">🟠 Без задач:</span><span class="val" style="color:var(--orange)">${tc.noTaskActive}</span></div>
+        <div class="stat-pill"><span class="lbl">🔴 Просроч.:</span><span class="val" style="color:var(--red)">${tc.overdueTasks}</span></div>
+        <div class="stat-pill"><span class="lbl">✅ Задач за день:</span><span class="val" style="color:var(--green)">${tc.doneTasksToday}</span></div>
+      </div>
+      ${(tc.topLostReasons && tc.topLostReasons.length) ? `<div style="font-size:11.5px;color:#991B1B;margin-bottom:6px"><b>❌ Главные причины отказов:</b> ${tc.topLostReasons.map(x=>`${esc(x.reason)} (${x.count})`).join(' • ')}</div>` : ''}
+      ${(tc.byManager && tc.byManager.length) ? `<div class="table-wrap"><table><thead><tr><th>Менеджер (CRM)</th><th>Лидов сегодня</th><th>📥 Неразобр.</th><th>Активных</th><th>В воронке (сом)</th><th>🟠 Без задач</th><th>🔴 Просроч.</th><th>✅ Задач за день</th></tr></thead><tbody>
+        ${tc.byManager.map(m=>`<tr><td><b>${esc(m.fio)}</b></td><td>${m.newToday}</td><td>${m.inbox}</td><td>${m.active}</td><td><b>${fmt(m.budget)}</b></td><td style="color:${m.noTask?'#D97706':'var(--muted)'};font-weight:700">${m.noTask}</td><td style="color:${m.overdue?'#DC2626':'var(--muted)'};font-weight:700">${m.overdue}</td><td style="color:var(--green);font-weight:700">${m.doneToday}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+    </div>` : '';
+
   const listHtml =
     (r.canSeeAll && (r.missing||[]).length ? `<div class="alert-bar" style="background:#FEF2F2;border-color:#FCA5A5"><b>⚠️ Не сдали отчёт (Жазган жок):</b> ${r.missing.map(m=>esc(m.fio)).join(', ')}</div>` : '') +
-    `<div class="card"><h3 style="margin-bottom:6px">Сданные отчёты (${(r.submitted||[]).length})</h3>
+    teamCrmHtml +
+    `<div class="card"><h3 style="margin-bottom:6px">Сданные отчёты ОП (${(r.submitted||[]).length})</h3>
       <div class="table-wrap"><table><thead><tr><th>Менеджер</th><th>Лиды</th><th>Звонки</th><th>През.</th><th>Перезв.</th><th>Продажи</th><th>Комментарий</th></tr></thead><tbody>
         ${(r.submitted||[]).map(x=>`<tr><td><b>${esc(x.fio)}</b></td><td>${x.newLeads}</td><td>${x.calls}</td><td>${x.presentations}</td><td>${x.callbacks}</td><td><b>${fmt(x.salesSum)}</b></td><td>${esc(x.comment)}</td></tr>`).join('') || '<tr><td colspan="7">Пока нет отчётов за этот день</td></tr>'}
       </tbody></table></div>
     </div>`;
   if (document.getElementById('op-submitted-wrap')) {
     const stEl = document.getElementById('op-my-stats-txt');
-    if (stEl) stEl.innerHTML = `<b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b>`;
+    if (stEl) stEl.innerHTML = `<b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b> • CRM: лидов <b>${mc.newLeadsToday||0}</b>, 🟠 без задач <b>${mc.noTaskActive||0}</b>, 🔴 просроч. <b>${mc.overdueTasks||0}</b>`;
     patchHtmlIfChanged(document.getElementById('op-submitted-wrap'), listHtml);
     return;
   }
   main.innerHTML = `
     <div class="toolbar"><h2 style="font-size:18px">📝 Вечерние отчёты ОП (${esc(r.dateIso)})</h2></div>
     <div class="card">
-      <b>Сдать мой отчёт за сегодня</b> (продажи подтянутся сами: <span id="op-my-stats-txt"><b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b></span>)
+      <b>Сдать мой отчёт за сегодня</b> (продажи и лиды CRM подтянулись сами: <span id="op-my-stats-txt"><b>${fmt(ms.sum||0)} сом / ${ms.qty||0} шт.</b> • CRM: лидов <b>${mc.newLeadsToday||0}</b>, 🟠 без задач <b>${mc.noTaskActive||0}</b>, 🔴 просроч. <b>${mc.overdueTasks||0}</b></span>)
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:5px;margin:5px 0">
-        <label style="font-size:10.5px">Новые лиды<input id="op-l" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Новые лиды (авто)<input id="op-l" class="inp" type="number" value="${mc.newLeadsToday||0}" style="width:100%"></label>
         <label style="font-size:10.5px">Звонки<input id="op-c" class="inp" type="number" value="0" style="width:100%"></label>
         <label style="font-size:10.5px">Презентации<input id="op-p" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:10.5px">Перезвоны<input id="op-cb" class="inp" type="number" value="0" style="width:100%"></label>
-        <label style="font-size:10.5px">Неразобрано<input id="op-un" class="inp" type="number" value="0" style="width:100%"></label>
+        <label style="font-size:10.5px">Перезвоны (авто)<input id="op-cb" class="inp" type="number" value="${mc.doneTasksToday||0}" style="width:100%"></label>
+        <label style="font-size:10.5px">Неразобрано (авто)<input id="op-un" class="inp" type="number" value="${mc.unprocessedInbox||0}" style="width:100%"></label>
         <label style="font-size:10.5px">Статус-видео<input id="op-v" class="inp" type="number" value="0" style="width:100%"></label>
       </div>
       <div style="display:flex;gap:6px">
