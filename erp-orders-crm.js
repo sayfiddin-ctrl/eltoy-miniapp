@@ -1473,6 +1473,7 @@ async function renderCrm(main, forceReload = false) {
         <button class="chip ${STATE.crmView==='tasks'?'active':''}" data-cview="tasks" onclick="switchCrmView('tasks')">☑️ Задачи <span id="crm-tasks-tab-cnt">${openTasksCnt ? '(' + openTasksCnt + ')' : ''}</span></button>
         <button class="chip ${STATE.crmView==='dash'?'active':''}" data-cview="dash" onclick="switchCrmView('dash')">📈 Дашборд CRM</button>
         <button class="btn" onclick="renderCrm(document.getElementById('main-content'), true)">↻ Обновить</button>
+        <button class="btn" onclick="openCrmImportDrawer()">📥 Импорт</button>
         <button class="btn btn-primary" onclick="openLeadDrawer(null)">➕ Новая сделка</button>
       </div>
       <div class="toolbar">
@@ -1591,21 +1592,25 @@ function applyCrmViewLocal() {
         <button type="button" class="btn" style="padding:2px 7px;font-size:11px" onclick="scrollKanbanBy(340)">▶</button>
       </span>
     </div>
-    <div class="kanban-board">${(r.stages || []).map(st => {
+    <div id="crm-kb-heads-row" class="kb-heads-row">${(r.stages || []).map(st => {
       const cards = columns[st] || [];
       const sumB = colSums[st] || 0;
+      const isInbox = st === '📥 Неразобранное';
+      return `<div class="kb-col-head-fixed ${isInbox?'kb-gate':''}" data-crm-head="${esc(st)}" style="flex-direction:column;align-items:stretch;gap:2px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(st)}</span>
+          <span class="badge" style="background:#fff">${cards.length}</span>
+        </div>
+        <div style="font-size:11px;color:var(--ms-topbar-dark);font-weight:800">${fmt(sumB)} сом</div>
+      </div>`;
+    }).join('')}</div>
+    <div class="kanban-board" style="align-items:stretch" onscroll="const h=document.getElementById('crm-kb-heads-row');if(h)h.scrollLeft=this.scrollLeft;">${(r.stages || []).map(st => {
+      const cards = columns[st] || [];
       const isInbox = st === '📥 Неразобранное';
       return `<div class="kb-col ${isInbox?'kb-gate':''}" data-stage="${esc(st)}"
           ondragover="event.preventDefault();this.classList.add('drag-over')"
           ondragleave="this.classList.remove('drag-over')"
           ondrop="handleLeadDrop(event,'${esc(st).replace(/'/g, "\\'")}',this)">
-        <div class="kb-col-head" style="flex-direction:column;align-items:stretch;gap:2px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
-            <span>${esc(st)}</span>
-            <span class="badge" style="background:#fff">${cards.length}</span>
-          </div>
-          <div style="font-size:10.5px;color:var(--ms-topbar-dark);font-weight:700">${sumB > 0 ? fmt(sumB) + ' сом' : '—'}</div>
-        </div>
         ${cards.map(l => {
           const light = l.taskLight || 'orange';
           const nt = l.nextTask;
@@ -1617,7 +1622,7 @@ function applyCrmViewLocal() {
               <div style="font-weight:700;line-height:1.25">${esc(l.name || 'Без имени')}</div>
               <span class="amo-dot ${light}" title="${esc(crmTaskLightLabel_(light))}"></span>
             </div>
-            ${l.budget > 0 ? `<div class="kb-sum" style="margin-top:2px">${fmt(l.budget)} сом</div>` : ''}
+            ${l.budget > 0 ? `<div class="kb-sum" style="margin-top:2px" title="${l.isEstimatedBudget?'Оценка по цене товара из каталога':'Указанный бюджет'}">${l.isEstimatedBudget?'≈ ':''}${fmt(l.budget)} сом</div>` : ''}
             <div style="font-size:11px;color:var(--muted);margin:2px 0">${esc(l.product || '—')}</div>
             ${(l.tags && l.tags.length) ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:3px 0">${l.tags.map(t => `<span class="amo-tag">${esc(t)}</span>`).join('')}</div>` : ''}
             ${l.stage === '❌ Отказ' && l.lostReason ? `<div style="font-size:10.5px;color:#991B1B;background:#FEF2F2;padding:2px 5px;border-radius:4px;margin:2px 0">❌ ${esc(l.lostReason)}</div>` : ''}
@@ -1630,7 +1635,7 @@ function applyCrmViewLocal() {
               ${light !== 'done' ? `<button type="button" class="cbtn" style="color:var(--blue);border-color:#93C5FD" onclick="event.stopPropagation();openQuickCrmTaskModal(${l.row})" title="Поставить задачу без открытия сделки">+ Задача</button>` : ''}
             </div>
           </div>`;
-        }).join('')}
+        }).join('') || '<div style="font-size:11px;color:#94A3B8;text-align:center;padding:18px 6px">Перетащите сделку сюда</div>'}
       </div>`;
     }).join('')}</div>`;
   } else {
@@ -1994,12 +1999,14 @@ async function openLeadDrawer(row) {
     const items = [];
     (card.timeline || []).forEach(ev => {
       const cls = ev.event === 'CRM_MOVE' ? 'tl-move'
-        : ev.event === 'CRM_WA' ? 'tl-wa'
+        : (ev.event === 'CRM_WA' || ev.event === 'CRM_TG_IN' || ev.event === 'CRM_TG_OUT') ? 'tl-wa'
         : ev.event === 'CRM_DOC' ? 'tl-doc'
         : ev.event === 'CRM_TASK_DONE' ? 'tl-task-done'
         : ev.event === 'CRM_TASK_NEW' ? 'tl-task' : '';
       const icon = ev.event === 'CRM_MOVE' ? '🔀 Смена этапа'
         : ev.event === 'CRM_WA' ? '💬 WhatsApp'
+        : ev.event === 'CRM_TG_IN' ? '✈️ Telegram (входящее)'
+        : ev.event === 'CRM_TG_OUT' ? '✈️ Telegram (ответ)'
         : ev.event === 'CRM_DOC' ? '📄 КП / Договор'
         : ev.event === 'CRM_TASK_NEW' ? '☑️ Новая задача'
         : ev.event === 'CRM_TASK_DONE' ? '✅ Задача выполнена'
@@ -2093,9 +2100,18 @@ async function openLeadDrawer(row) {
         </div>
 
         <div class="doc-card" style="background:#F8FAFC">
-          <div style="display:flex;gap:6px;margin-bottom:6px">
-            <button type="button" class="chip active" id="amo-add-tab-note" onclick="switchAmoInputMode_('note')">📝 Примечание</button>
-            <button type="button" class="chip" id="amo-add-tab-task" onclick="switchAmoInputMode_('task')">☑️ Поставить задачу</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+            <div style="display:flex;gap:4px">
+              <button type="button" class="chip active" id="amo-add-tab-note" onclick="switchAmoInputMode_('note')">📝 Примечание</button>
+              <button type="button" class="chip" id="amo-add-tab-task" onclick="switchAmoInputMode_('task')">☑️ Задача</button>
+              <button type="button" class="chip" id="amo-add-tab-tg" onclick="switchAmoInputMode_('tg')">✈️ Telegram ${card.tgMessages && card.tgMessages.length ? '(' + card.tgMessages.length + ')' : ''}</button>
+            </div>
+            <div style="display:flex;gap:3px;align-items:center;font-size:10.5px">
+              <span style="color:var(--muted)">🔁 Повтор:</span>
+              <button type="button" class="cbtn" onclick="scheduleRepeatSaleErp(${l.row}, 30)">+30д</button>
+              <button type="button" class="cbtn" onclick="scheduleRepeatSaleErp(${l.row}, 90)">+90д</button>
+              <button type="button" class="cbtn" onclick="scheduleRepeatSaleErp(${l.row}, 180)">+180д</button>
+            </div>
           </div>
           <div id="amo-add-note-box">
             <textarea id="amo-note-txt" class="inp" style="width:100%;height:54px;margin-bottom:5px" placeholder="Напишите итог звонка или заметку по клиенту..."></textarea>
@@ -2109,6 +2125,26 @@ async function openLeadDrawer(row) {
             <input id="amo-t-txt" class="inp" style="width:100%;margin-bottom:5px" placeholder="Что нужно сделать по этой сделке?">
             <button type="button" class="btn btn-primary" onclick="submitAmoTaskFromCardErp(${l.row})">☑️ Поставить задачу</button>
           </div>
+          <div id="amo-add-tg-box" class="hidden">
+            ${card.tgChatId ? `
+              <div style="max-height:170px;overflow-y:auto;background:#fff;border:1px solid #E2E8F0;border-radius:6px;padding:6px;margin-bottom:6px;display:flex;flex-direction:column;gap:4px">
+                ${(card.tgMessages || []).map(m => `<div style="align-self:${m.dir==='OUT'?'flex-end':'flex-start'};max-width:85%;background:${m.dir==='OUT'?'#DBEAFE':'#F1F5F9'};padding:5px 8px;border-radius:7px;font-size:11.5px">
+                  <div style="font-size:9.5px;color:var(--muted)">${esc(m.author)} • ${esc(m.date)}</div>
+                  <div>${esc(m.text)}</div>
+                </div>`).join('') || '<div style="font-size:11px;color:var(--muted);text-align:center">Сообщений пока нет</div>'}
+              </div>
+              <div style="display:flex;gap:5px">
+                <input id="amo-tg-txt" class="inp" style="flex:1" placeholder="Написать клиенту в Telegram..." onkeydown="if(event.key==='Enter')sendAmoTgMsgErp(${l.row})">
+                <button type="button" class="btn btn-primary" onclick="sendAmoTgMsgErp(${l.row})">✈️ Отправить</button>
+              </div>
+            ` : `
+              <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">Клиент ещё не писал в бот <b>@eltoy_uchet_bot</b>. Отправьте ему эту ссылку (в WhatsApp или SMS) — как только он нажмёт «Старт», переписка откроется прямо здесь:</div>
+              <div style="display:flex;gap:5px;align-items:center">
+                <input class="inp" style="flex:1;font-size:11px;background:#fff" value="${esc(card.tgDeepLink || '')}" readonly onclick="this.select()">
+                <button type="button" class="btn btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(card.tgDeepLink || '')}');alert('Ссылка скопирована! Отправьте клиенту.')">📋 Копировать</button>
+              </div>
+            `}
+          </div>
         </div>
       </div>
     </div>
@@ -2118,8 +2154,115 @@ async function openLeadDrawer(row) {
 function switchAmoInputMode_(mode) {
   document.getElementById('amo-add-tab-note')?.classList.toggle('active', mode === 'note');
   document.getElementById('amo-add-tab-task')?.classList.toggle('active', mode === 'task');
+  document.getElementById('amo-add-tab-tg')?.classList.toggle('active', mode === 'tg');
   document.getElementById('amo-add-note-box')?.classList.toggle('hidden', mode !== 'note');
   document.getElementById('amo-add-task-box')?.classList.toggle('hidden', mode !== 'task');
+  document.getElementById('amo-add-tg-box')?.classList.toggle('hidden', mode !== 'tg');
+}
+
+async function scheduleRepeatSaleErp(leadRow, days) {
+  const l = window._amoActiveCard?.lead;
+  if (!l) return;
+  if (!confirm(`Поставить напоминание на повторную продажу для «${l.name}» через +${days} дней?`)) return;
+  const r = await rpc('scheduleRepeatSaleV66', STATE.uid, { leadRow, phone: l.phone, clientName: l.name, product: l.product, days });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    invalidateErpCaches(['crm']);
+    openLeadDrawer(leadRow);
+    renderCrm(document.getElementById('main-content'), true);
+  }
+}
+
+async function sendAmoTgMsgErp(leadRow) {
+  const inp = document.getElementById('amo-tg-txt');
+  const text = (inp ? inp.value : '').trim();
+  if (!text) return;
+  const card = window._amoActiveCard;
+  const r = await rpc('sendCrmTelegramMessageV66', STATE.uid, {
+    leadRow, phone: card?.lead?.phone, tgChatId: card?.tgChatId, text
+  });
+  if (r && r.ok) {
+    openLeadDrawer(leadRow).then(() => switchAmoInputMode_('tg'));
+  } else alert((r && r.message) || 'Ошибка отправки в Telegram');
+}
+
+function parseCrmImportText_(rawText) {
+  const lines = String(rawText || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const sep = lines[0].includes('\t') ? '\t' : (lines[0].includes(';') ? ';' : ',');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+    if (i === 0 && /имя|клиент|name|телефон|phone/i.test(cols.join(' '))) continue;
+    if (cols.length < 2) continue;
+    // Автоопределение: где телефон (9+ цифр)
+    let phoneIdx = cols.findIndex(c => c.replace(/\D/g, '').length >= 9);
+    if (phoneIdx === -1) phoneIdx = 1;
+    const nameIdx = phoneIdx === 0 ? 1 : 0;
+    out.push({
+      name: cols[nameIdx] || '',
+      phone: cols[phoneIdx] || '',
+      product: cols[2] || '',
+      budget: cols[3] || '',
+      region: cols[4] || '',
+      comment: cols.slice(5).join(' ')
+    });
+  }
+  return out;
+}
+
+function openCrmImportDrawer() {
+  const stages = (window._crmCache && window._crmCache.stages) || ['📥 Неразобранное', '🆕 Жаңы кардар'];
+  openDrawer(`
+    <h2 style="margin-bottom:6px">📥 Массовый импорт лидов (Excel / CSV / Google Таблицы)</h2>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
+      Вставьте строки из Excel/Таблиц или выберите CSV-файл. Формат колонок: <b>Имя | Телефон | Товар | Бюджет | Регион | Комментарий</b>. Дубли по номеру телефона пропускаются автоматически.
+    </p>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-size:11.5px;font-weight:700">Стадия воронки
+        <select id="imp-stage" class="inp" style="width:100%">${stages.map(s => `<option${s==='📥 Неразобранное'?' selected':''}>${esc(s)}</option>`).join('')}</select>
+      </label>
+      <label style="font-size:11.5px;font-weight:700">Источник по умолчанию
+        <input id="imp-src" class="inp" style="width:100%" value="Импорт таблицы">
+      </label>
+      <label style="font-size:11.5px;font-weight:700">Загрузить CSV-файл
+        <input type="file" accept=".csv,.tsv,.txt" class="inp" style="width:100%" onchange="const f=this.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{document.getElementById('imp-raw').value=fr.result;previewCrmImportErp();};fr.readAsText(f);">
+      </label>
+    </div>
+    <textarea id="imp-raw" class="inp" style="width:100%;height:140px;font-family:monospace;font-size:11.5px;margin-bottom:8px" placeholder="Азамат; 0555123456; Бетономешалка 220л; 28000; Бишкек; Срочно&#10;Бекзат; 0700987654; Дробилка СМЕРЧ; 35000; Ош" oninput="previewCrmImportErp()"></textarea>
+    <div id="imp-preview" style="margin-bottom:10px;font-size:11.5px;color:var(--muted)">Вставьте данные выше для предпросмотра...</div>
+    <button type="button" id="imp-run-btn" class="btn btn-primary" onclick="runCrmImportErp()">📥 Загрузить лиды в CRM</button>
+  `);
+}
+
+function previewCrmImportErp() {
+  const rows = parseCrmImportText_(document.getElementById('imp-raw')?.value || '');
+  const el = document.getElementById('imp-preview');
+  if (!el) return;
+  if (!rows.length) { el.innerHTML = 'Строк для импорта пока не распознано.'; return; }
+  el.innerHTML = `<div style="margin-bottom:4px;font-weight:700;color:var(--green)">Распознано строк: ${rows.length} (показаны первые 8):</div>
+    <div class="table-wrap"><table><thead><tr><th>Имя</th><th>Телефон</th><th>Товар</th><th>Бюджет</th><th>Регион</th></tr></thead><tbody>
+      ${rows.slice(0, 8).map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.phone)}</td><td>${esc(r.product)}</td><td>${esc(r.budget)}</td><td>${esc(r.region)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+async function runCrmImportErp() {
+  const rows = parseCrmImportText_(document.getElementById('imp-raw')?.value || '');
+  if (!rows.length) { alert('Нет строк для импорта.'); return; }
+  const btn = document.getElementById('imp-run-btn');
+  btn.disabled = true; btn.textContent = '⏳ Импорт...';
+  const r = await rpc('importCrmLeadsBatchV66', STATE.uid, {
+    rows,
+    stage: document.getElementById('imp-stage')?.value || '📥 Неразобранное',
+    source: document.getElementById('imp-src')?.value || 'Импорт таблицы'
+  });
+  alert((r && r.message) || 'Ошибка импорта');
+  btn.disabled = false; btn.textContent = '📥 Загрузить лиды в CRM';
+  if (r && r.ok) {
+    invalidateErpCaches(['crm']);
+    closeDrawer();
+    renderCrm(document.getElementById('main-content'), true);
+  }
 }
 
 async function submitAmoNoteErp(leadRow) {
