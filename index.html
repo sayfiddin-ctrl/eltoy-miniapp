@@ -5484,11 +5484,19 @@
     // --- Приёмка / Движение по складу (для Склада/Логиста/Кассы/Админа) ---
     const STK_MOVE_STATE = { photoBase64: '', inited: false };
 
+    function preferMainWarehouseFirst_(list) {
+      const arr = Array.isArray(list) ? list.slice() : [];
+      const idx = arr.indexOf('Бишкек — Склад №1');
+      if (idx > 0) { arr.splice(idx, 1); arr.unshift('Бишкек — Склад №1'); }
+      return arr;
+    }
+
     function initStockManageUi() {
       if (!APP.permissions || !APP.permissions.canManageStock || STK_MOVE_STATE.inited) return;
       STK_MOVE_STATE.inited = true;
       document.getElementById('stock-mode-seg').classList.remove('hidden');
-      const myWhs = (APP.dicts.userBranches && APP.dicts.userBranches.length) ? APP.dicts.userBranches : (APP.dicts.branches || []);
+      const rawWhs = (APP.dicts.userBranches && APP.dicts.userBranches.length) ? APP.dicts.userBranches : (APP.dicts.branches || []);
+      const myWhs = preferMainWarehouseFirst_(rawWhs);
       fillSelect(document.getElementById('stk-branch'), myWhs, '— Выберите склад —', myWhs.length === 1 ? myWhs[0] : '');
       syncStockTargetBranches();
       fillSelect(document.getElementById('stk-op'), APP.dicts.stockOps && APP.dicts.stockOps.length ? APP.dicts.stockOps : ['Приход от поставщика', 'Перемещение между точками', 'Возврат от клиента', 'Выдача по заказу', 'Списание / Брак'], '', 'Приход от поставщика');
@@ -5568,7 +5576,7 @@
       const toEl = document.getElementById('stk-to-branch');
       if (!fromEl || !toEl) return;
       const whs = (APP.dicts.branches || []).filter(b => b.toLowerCase().indexOf('общ') === -1);
-      const list = whs.length ? whs : (APP.dicts.branches || []);
+      const list = preferMainWarehouseFirst_(whs.length ? whs : (APP.dicts.branches || []));
       const picked = fromEl.value || '';
       const prev = toEl.value || '';
       fillSelect(toEl, list.filter(b => b !== picked), '— Куда —', prev !== picked ? prev : '');
@@ -11843,7 +11851,7 @@
 
     // --- 4. Модалка «🛒 Заявки на закуп (Снабженец)» ---
     window.openV51PurchaseModal = async function(){
-      const brOpts = ((APP.dicts&&APP.dicts.branches)||['Бишкек — Склад №1','Бишкек — Магазин №1','Ош — Склад №2']).map(b=>'<option>'+escapeClientHtml(b)+'</option>').join('');
+      const brOpts = preferMainWarehouseFirst_((APP.dicts&&APP.dicts.branches)||['Бишкек — Склад №1','Бишкек — Магазин №1','Ош — Склад №2']).map(b=>'<option>'+escapeClientHtml(b)+'</option>').join('');
       const formHtml =
         '<div style="display:flex;gap:6px;margin-bottom:8px">' +
           '<button type="button" class="v51-chip active" id="v51p-t1" onclick="document.getElementById(\'v51p-type\').value=\'Товар\';this.classList.add(\'active\');document.getElementById(\'v51p-t2\').classList.remove(\'active\')">📦 Товар</button>' +
