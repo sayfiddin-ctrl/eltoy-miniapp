@@ -483,6 +483,7 @@ function applyAnomaliesFilterLocal() {
             ${it.orderId ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="openOrderDrawer('${esc(it.orderId)}')">📦 Заказ</button>` : ''}
             ${it.canReopenDeposit ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="reopenDepFromAnoUi('${esc(it.docId)}')">♻️ Вернуть ПД</button>` : ''}
             ${(it.code === 'LOGIST_COD_UNSETTLED' || it.code === 'DELIVERED_UNPAID') ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="goSec('logistics')">🚚 Логистика</button>` : ''}
+            ${it.canGoCash ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="goSec('cash')">💵 Касса / Z</button>` : ''}
             ${it.canGoStock ? `<button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="goSec('stock')">📦 Склад</button>` : ''}
             ${!it.resolved
               ? `<button class="btn" style="padding:2px 6px;font-size:10.5px;border-color:#16A34A;color:#15803D;background:#F0FDF4" onclick="resolveAnomalyUi('${esc(it.id)}','resolve')">✅ Разобрано</button>`
