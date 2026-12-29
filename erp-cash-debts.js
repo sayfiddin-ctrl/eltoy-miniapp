@@ -339,7 +339,7 @@ async function openCashInputDrawer(mode, prefill) {
       <label style="display:block;margin-bottom:8px;font-weight:700">Куда<select id="ci-wto" class="inp" style="width:100%">${allWallets.map(w => `<option${(pf.walletTo ? w===pf.walletTo : w===defaultToWallet)?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
     ` : `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ci-wal','ci-fee')">${activeWallets.map(w => `<option${w===pf.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+        <label style="font-size:11.5px;font-weight:700">Кошелёк *<select id="ci-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ci-wal','ci-fee')">${activeWallets.map(w => `<option value="${esc(w)}"${w===pf.wallet?' selected':''}>${esc(typeof formatWalletOptionLabel==='function'?formatWalletOptionLabel(w):w)}</option>`).join('')}</select></label>
         <label style="font-size:11.5px;font-weight:700">Статья *<select id="ci-art" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ci-cp','ci-cp-menu', window._cashCpMode, this.value)">${(mode==='Приход'?incArts:expArts).map(a => `<option${a===pf.article?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
       </div>
       <div style="margin-bottom:8px">
@@ -853,9 +853,16 @@ async function openCashDocCardErp(row, rowDataOpt) {
   const mainHtml = canEdit ? `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
       <label style="font-size:12px">Тип<select id="ce-type" class="inp" style="width:100%" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', this.value, document.getElementById('ce-art').value)"><option value="Приход"${it.type==='Приход'?' selected':''}>Приход</option><option value="Расход"${it.type==='Расход'?' selected':''}>Расход</option></select></label>
-      <label style="font-size:12px">Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashWalletFeeCheck('ce-wal','ce-fee')">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(w)}</option>`).join('')}</select></label>
+      <label style="font-size:12px">Кошелёк<select id="ce-wal" class="inp" style="width:100%" onchange="onCashEditWalletChangeErp()">${wallets.map(w=>`<option value="${esc(w)}"${w===it.wallet?' selected':''}>${esc(typeof formatWalletOptionLabel==='function'?formatWalletOptionLabel(w):w)}</option>`).join('')}</select></label>
       <label style="font-size:12px">Сумма (сом)<input id="ce-amt" class="inp" type="number" step="any" style="width:100%" value="${it.amount}"></label>
-      <label style="font-size:12px">Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}"></label>
+      <label style="font-size:12px">Комиссия банка<input id="ce-fee" class="inp" type="number" step="any" style="width:100%" value="${it.bankFee}">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+          <button type="button" class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setCashEditFeePctErp(0)">0%</button>
+          <button type="button" class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setCashEditFeePctErp(5)">5% (3м/Мадал)</button>
+          <button type="button" class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setCashEditFeePctErp(10)">10% (6м)</button>
+          <button type="button" class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setCashEditFeePctErp(15)">15% (12м)</button>
+        </div>
+      </label>
     </div>
     <label style="display:block;margin-bottom:8px;font-size:12px">Статья<input id="ce-art" class="inp" style="width:100%" value="${esc(it.article)}" onchange="refreshCashCpComboErp('ce-cp','ce-cp-menu', document.getElementById('ce-type').value, this.value)"></label>
     <div style="margin-bottom:8px">
@@ -938,6 +945,26 @@ function printCashDocErp(row) {
   `;
   printHtmlDocumentErp(title, html);
 }
+function setCashEditFeePctErp(pct) {
+  const aEl = document.getElementById('ce-amt');
+  const fEl = document.getElementById('ce-fee');
+  if (!fEl) return;
+  const amt = Math.max(0, Number(aEl ? aEl.value : 0) || 0);
+  fEl.value = pct > 0 ? Math.round(amt * pct / 100) : 0;
+}
+
+function onCashEditWalletChangeErp() {
+  const wEl = document.getElementById('ce-wal');
+  const fEl = document.getElementById('ce-fee');
+  if (!wEl || !fEl) return;
+  const wVal = String(wEl.value || '');
+  if (/мадал/i.test(wVal)) {
+    setCashEditFeePctErp(5);
+  } else if (typeof isInstallmentPayOrWallet === 'function' && !isInstallmentPayOrWallet(wVal)) {
+    fEl.value = '0';
+  }
+}
+
 async function saveCashEditErp(row, closeAfter = true) {
   const receiptBase64 = await fileToBase64('ce-file');
   const upd = {
