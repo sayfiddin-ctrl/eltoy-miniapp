@@ -229,6 +229,31 @@
     .ms-bar-red { background: #DC2626; }
     .ms-tree-group::before { content: ''; position: absolute; left: -2px; top: 10px; width: 12px; border-top: 2px solid #CBD5E1; }
     .drawer-bg.drawer-mode-float .doc-grid { grid-template-columns: 1fr; }
+    /* amoCRM styles v6.5.0 */
+    .amo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .amo-dot.red { background: #EF4444; box-shadow: 0 0 0 2px rgba(239,68,68,0.22); }
+    .amo-dot.orange { background: #F59E0B; box-shadow: 0 0 0 2px rgba(245,158,11,0.22); }
+    .amo-dot.green { background: #10B981; box-shadow: 0 0 0 2px rgba(16,185,129,0.22); }
+    .amo-dot.done { background: #94A3B8; }
+    .amo-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .amo-avatar { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #1F75A8; color: #fff; font-size: 9.5px; font-weight: 800; flex-shrink: 0; }
+    .amo-stage-bar { display: flex; gap: 3px; flex-wrap: wrap; margin-bottom: 8px; }
+    .amo-stage-step { flex: 1; min-width: 96px; padding: 5px 7px; border-radius: 5px; border: 1px solid var(--border); background: #F8FAFC; font-size: 11px; font-weight: 700; cursor: pointer; text-align: center; transition: all .12s; }
+    .amo-stage-step:hover { border-color: var(--blue); background: #EFF6FF; }
+    .amo-stage-step.active { background: var(--ms-topbar); color: #fff; border-color: var(--ms-topbar); }
+    .amo-stage-step.won.active { background: #0D8A56; border-color: #0D8A56; }
+    .amo-stage-step.lost.active { background: #DC2626; border-color: #DC2626; }
+    .amo-card-grid { display: grid; grid-template-columns: minmax(290px, 380px) minmax(0, 1fr); gap: 10px; align-items: start; }
+    @media (max-width: 920px) { .amo-card-grid { grid-template-columns: 1fr; } }
+    .amo-timeline { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+    .amo-tl-item { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid #94A3B8; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; }
+    .amo-tl-item.tl-task { border-left-color: #F59E0B; background: #FFFBEB; }
+    .amo-tl-item.tl-task-done { border-left-color: #10B981; background: #ECFDF5; }
+    .amo-tl-item.tl-wa { border-left-color: #22C55E; background: #F0FDF4; }
+    .amo-tl-item.tl-move { border-left-color: #3B82F6; background: #EFF6FF; }
+    .amo-tl-item.tl-doc { border-left-color: #8B5CF6; background: #F5F3FF; }
+    .amo-modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.5); z-index: 600; display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .amo-modal { background: #fff; border-radius: 10px; max-width: 440px; width: 100%; padding: 14px 16px; box-shadow: 0 20px 50px rgba(15,23,42,0.3); }
     @media (max-width: 960px) { .doc-grid { grid-template-columns: 1fr; } }
     @media (max-width: 900px) { .drawer-bg.drawer-mode-full { left: 0; padding: 6px; } }
     .hidden { display: none !important; }
@@ -316,7 +341,7 @@
 <script src="erp-core.js?v=646"></script>
 <script src="erp-dash.js?v=630"></script>
 <script src="erp-reports.js?v=630"></script>
-<script src="erp-orders-crm.js?v=646"></script>
+<script src="erp-orders-crm.js?v=650"></script>
 <script src="erp-cash-debts.js?v=646"></script>
 <script src="erp-stock.js?v=644"></script>
 <script src="erp-ops.js?v=640"></script>
