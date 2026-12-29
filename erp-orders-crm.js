@@ -830,7 +830,19 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
     <div><span class="badge" style="background:#E4F1FB;color:#036CE5;margin-right:6px">${esc(p.role)}</span><b>${esc(p.fio)}</b></div>
     ${contactHtml(p.phone)}</div>`).join('');
   const partsCardHtml = `<div class="doc-card"><div class="doc-card-title">👥 Участники заказа</div>${parts || '<div style="color:#94A3B8;font-size:12px">—</div>'}</div>`;
-  const pays = (o.payments || []).map(p => `<div style="font-size:12px;padding:2px 0">• ${esc(p.date || '')} <b>${fmt(p.amount)} сом</b> (${esc(p.wallet)}, ${esc(p.author)}) ${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Фото чека</a>` : ''} ${p.isStop?'<span style="color:#DC2626">[СТОП]</span>':''}</div>`).join('') || '<div style="color:#94A3B8;font-size:12px">Оплат в кассе нет</div>';
+  const pays = (o.payments || []).map(p => {
+    const isOut = p.type === 'Расход' || /возврат/i.test(p.article || '');
+    const isStop = Boolean(p.isStop);
+    const sign = isOut ? '−' : '+';
+    const amtCol = isStop ? '#94A3B8' : (isOut ? '#DC2626' : '#0D8A56');
+    const tagBg = isStop ? '#F1F5F9' : (isOut ? '#FEE2E2' : '#DCFCE7');
+    const tagFg = isStop ? '#64748B' : (isOut ? '#B91C1C' : '#166534');
+    const tagTxt = isStop ? '🚫 СТОП' : (isOut ? (/возврат/i.test(p.article || '') ? '↩️ Возврат' : '💸 Расход') : '✅ Приход');
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed #F1F5F9">
+      <span><span style="display:inline-block;padding:1px 6px;border-radius:4px;background:${tagBg};color:${tagFg};font-weight:700;font-size:10.5px;margin-right:5px">${tagTxt}</span><span style="color:#64748B">${esc(p.date || '')}</span> • ${esc(p.wallet)}, ${esc(p.author)}${p.receiptUrl ? ` <a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;margin-left:4px">🧾 Фото чека</a>` : ''}</span>
+      <b style="color:${amtCol};white-space:nowrap;font-size:12.5px">${sign}${fmt(p.amount)} сом</b>
+    </div>`;
+  }).join('') || '<div style="color:#94A3B8;font-size:12px">Оплат в кассе нет</div>';
   const paysCardHtml = `<div class="doc-card"><div class="doc-card-title">💰 Оплаты в кассе</div>${pays}</div>`;
   const depReqs = o.depositRequests || [];
   const depReqHtml = depReqs.length ? `<div class="doc-card" style="background:#FFFBEB;border-color:#F59E0B"><div class="doc-card-title">💳 Заявки на задаток / оплату (ПД-*)</div>${depReqs.map(d => {
