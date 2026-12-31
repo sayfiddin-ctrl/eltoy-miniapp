@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Элтой Строй — Mini App v6.7.2</title>
+  <title>Элтой Строй — Mini App v6.8.0</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -292,7 +292,7 @@
   <!-- Экран загрузки -->
   <div id="screen-loading" class="center-screen">
     <div class="spinner"></div>
-    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v6.7.2…</div>
+    <div style="font-weight:700;color:var(--navy)">Загрузка Элтой Строй v6.8.0…</div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">Проверка доступа и загрузка справочников</div>
   </div>
 
@@ -313,7 +313,7 @@
     <header class="topbar" style="flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;width:100%">
         <div style="min-width:0;flex:1">
-          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v6.7.2</div>
+          <div class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px">ЭЛТОЙ • v6.8.0</div>
           <div id="user-subtitle" class="topbar-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -1833,6 +1833,7 @@
           <div class="card-title" style="flex-wrap:wrap;gap:6px">
             <span>🚚 Логистика и Выкуп</span>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" style="width:auto;min-height:34px;padding:0 10px;font-size:12px;font-weight:700" onclick="openMiniDeliveriesRegistryV68()">📋 Реестр ДС-*</button>
               <button type="button" class="btn btn-outline" style="width:auto;min-height:34px;padding:0 10px;font-size:12px;font-weight:700" onclick="openUniversalSearchModal('logistics')">
                 🔍 Все рейсы
               </button>
@@ -14376,6 +14377,73 @@
       });
       showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
       if (r && r.ok) openMiniOurEntitiesModalV67();
+    };
+
+    // === v6.8.0: Реестр доставок ДС-* и карточка документа доставки (100% паритет с ПК ERP) ===
+    window.openMiniDeliveriesRegistryV68 = async function(qOpt, stOpt) {
+      openMiniV67Modal('📋 Реестр доставок (ДС-*)', '<div style="padding:18px;text-align:center;color:#64748B">⏳ Загрузка рейсов...</div>');
+      const r = await runGas('getDeliveriesRegistryV68', APP.uid, { query: qOpt || '', status: stOpt || '', limit: 100 });
+      if (!r || !r.ok) { openMiniV67Modal('📋 Реестр доставок', '<div class="banner banner-err">' + escapeClientHtml((r && r.message) || 'Нет доступа') + '</div>'); return; }
+      const k = r.kpi || {};
+      const items = r.items || [];
+      const body =
+        '<div style="display:flex;gap:5px;margin-bottom:8px">' +
+          '<input id="m68-ds-q" type="text" placeholder="Поиск ДС-..., заказ, клиент, водитель" value="' + escapeClientHtml(qOpt || '') + '" style="flex:1;min-height:36px;font-size:12px" onkeydown="if(event.key===\'Enter\')openMiniDeliveriesRegistryV68(this.value,document.getElementById(\'m68-ds-st\').value)">' +
+          '<select id="m68-ds-st" style="width:110px;min-height:36px;font-size:11.5px" onchange="openMiniDeliveriesRegistryV68(document.getElementById(\'m68-ds-q\').value,this.value)">' +
+            '<option value="">Все</option><option value="В пути"' + (stOpt === 'В пути' ? ' selected' : '') + '>В пути</option><option value="Доставлен"' + (stOpt === 'Доставлен' ? ' selected' : '') + '>Доставлен</option>' +
+          '</select>' +
+          '<button type="button" class="btn btn-primary" style="width:auto;min-height:36px;padding:0 10px" onclick="openMiniDeliveriesRegistryV68(document.getElementById(\'m68-ds-q\').value,document.getElementById(\'m68-ds-st\').value)">🔍</button>' +
+        '</div>' +
+        '<div style="font-size:11px;color:#475569;margin-bottom:8px">Всего: <b>' + (k.total || 0) + '</b> • В пути: <b style="color:#D97706">' + (k.inTransit || 0) + '</b> • Доставлено: <b style="color:#0D8A56">' + (k.delivered || 0) + '</b> • Дорога: <b>' + Number(k.totalCost || 0).toLocaleString('ru-RU') + ' с</b></div>' +
+        (items.map(x =>
+          '<div onclick="openMiniDeliveryCardV68(\'' + escapeClientHtml(x.deliveryId) + '\')" style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:9px;margin-bottom:6px;background:#fff;cursor:pointer">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;font-size:12px"><b style="color:#1D4ED8">' + escapeClientHtml(x.deliveryId) + '</b><span style="font-size:11px;font-weight:700">' + escapeClientHtml(x.status) + '</span></div>' +
+            '<div style="font-size:11.5px;margin-top:2px"><b>' + escapeClientHtml(x.orderId) + '</b> • ' + escapeClientHtml(x.client || '—') + ' (' + escapeClientHtml(x.region) + ')</div>' +
+            '<div style="font-size:11px;color:#64748B;margin-top:2px">' + escapeClientHtml(x.carrier) + ' • Дорога: ' + Number(x.deliveryCost || 0).toLocaleString('ru-RU') + ' с • Долг: ' + Number(x.orderDebt || 0).toLocaleString('ru-RU') + ' с</div>' +
+          '</div>'
+        ).join('') || '<div style="text-align:center;color:#64748B;padding:16px">Рейсов не найдено</div>');
+      openMiniV67Modal('📋 Реестр доставок (ДС-*)', body);
+    };
+
+    window.openMiniDeliveryCardV68 = async function(idOrRow) {
+      openMiniV67Modal('🚚 Доставка ' + idOrRow, '<div style="padding:18px;text-align:center;color:#64748B">⏳ Загрузка...</div>');
+      const r = await runGas('getDeliveryCardV68', APP.uid, idOrRow);
+      if (!r || !r.ok || !r.doc) { openMiniV67Modal('🚚 Доставка', '<div class="banner banner-err">' + escapeClientHtml((r && r.message) || 'Не найдено') + '</div>'); return; }
+      const d = r.doc;
+      const o = r.order || {};
+      const sts = Array.from(new Set([d.status, 'В пути', 'Передано курьеру / такси', 'Доставлен', 'Доставлен и оплачен', 'Возврат / Отказ'].filter(Boolean)));
+      openMiniV67Modal('🚚 ' + d.deliveryId,
+        '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px;margin-bottom:8px;font-size:12px">' +
+          '<div><b>Заказ:</b> ' + escapeClientHtml(d.orderId) + ' • ' + escapeClientHtml(o.client || '—') + '</div>' +
+          '<div style="color:#475569;margin-top:2px">' + escapeClientHtml(d.date) + ' • ' + escapeClientHtml(d.branch) + ' • Долг: <b>' + Number(o.debt || 0).toLocaleString('ru-RU') + ' с</b></div>' +
+          '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">' +
+            (d.orderId ? '<button type="button" class="v51-cbtn" onclick="openOrderSearchModal(\'' + escapeClientHtml(d.orderId) + '\',{direct:true})">📦 Заказ</button>' : '') +
+            '<button type="button" class="v51-cbtn" onclick="openMiniDocChatModal(\'delivery\',\'' + escapeClientHtml(d.deliveryId) + '\',\'Доставка ' + escapeClientHtml(d.deliveryId) + '\')">💬 Обсуждение</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="field"><label>Статус доставки</label><select id="m68-st">' + sts.map(s => '<option' + (s === d.status ? ' selected' : '') + '>' + escapeClientHtml(s) + '</option>').join('') + '</select></div>' +
+        '<div class="field"><label>Перевозчик / Водитель</label><input id="m68-car" type="text" value="' + escapeClientHtml(d.carrier) + '"></div>' +
+        '<div class="grid-2"><div class="field"><label>Телефон водителя</label><input id="m68-ph" type="text" value="' + escapeClientHtml(d.driverPhone) + '"></div>' +
+        '<div class="field"><label>Дорога (сом)</label><input id="m68-cost" type="number" value="' + (d.deliveryCost || 0) + '"></div></div>' +
+        '<div class="field"><label>Адрес / Куда</label><input id="m68-dst" type="text" value="' + escapeClientHtml(d.destination) + '"></div>' +
+        '<div class="field"><label>Комментарий</label><input id="m68-cmt" type="text" value="' + escapeClientHtml(d.comment) + '"></div>' +
+        '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" style="width:auto" onclick="openMiniDeliveriesRegistryV68()">← Реестр</button>' +
+        (r.canEdit ? '<button type="button" class="btn btn-success" style="flex:1" onclick="saveMiniDeliveryCardV68(' + d.row + ')">💾 Сохранить</button>' : '') + '</div>'
+      );
+    };
+
+    window.saveMiniDeliveryCardV68 = async function(row) {
+      const r = await runGas('updateDeliveryDocV68', APP.uid, {
+        row: row,
+        status: document.getElementById('m68-st').value,
+        carrier: document.getElementById('m68-car').value,
+        driverPhone: document.getElementById('m68-ph').value,
+        deliveryCost: Number(document.getElementById('m68-cost').value) || 0,
+        destination: document.getElementById('m68-dst').value,
+        comment: document.getElementById('m68-cmt').value
+      });
+      showToast((r && r.message) || 'Готово', r && r.ok ? 'ok' : 'err');
+      if (r && r.ok) openMiniDeliveryCardV68(row);
     };
   </script>
 </body>
