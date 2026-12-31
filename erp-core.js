@@ -828,7 +828,7 @@ async function openGlobalSearch(q, opts) {
         openDrawer(`
           <div class="toolbar" style="margin-bottom:8px">
             <h2>🔎 ${isKrd ? 'Кредиторка (КРД)' : 'Дебиторка (КРЗ)'}: «${esc(trimmed)}»</h2>
-            <button class="btn" style="margin-left:auto" onclick="closeDrawer();navigate('${isKrd ? 'suppliers' : 'debts'}')">Открыть раздел →</button>
+            <button class="btn" style="margin-left:auto" onclick="closeDrawer();goSec('${isKrd ? 'suppliers' : 'debts'}')">Открыть раздел →</button>
           </div>
           <div class="table-wrap"><table><thead><tr><th>Код / Контрагент</th><th>Категория</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th><th>Срок</th><th>Действие</th></tr></thead><tbody>
           ${hits.map(x => {
