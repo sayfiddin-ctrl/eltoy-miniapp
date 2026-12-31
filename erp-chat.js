@@ -131,7 +131,7 @@ function renderErpNotifPopoverBody() {
         : items.map(it => `
           <div onclick="openErpNotifTarget('${esc(it.notifId)}','${esc(it.refType)}','${esc(it.refId)}','${esc(it.title)}')" style="padding:9px 12px;border-bottom:1px solid #F1F5F9;cursor:pointer;background:${it.isRead ? '#fff' : '#EFF6FF'}">
             <div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px">
-              <b style="color:#0F172A">${it.refType === 'purchase' ? '🛒' : '📦'} ${esc(it.title || it.refId)}</b>
+              <b style="color:#0F172A">${it.refType === 'room' ? '💬' : (it.refType === 'cash' ? '💵' : (it.refType === 'purchase' ? '🛒' : (it.refType === 'stock' ? '🏭' : (it.refType === 'counterparty' ? '🏢' : (it.refType === 'service' ? '🔧' : '📦')))))} ${esc(it.title || it.refId)}</b>
               <span style="color:#64748B;font-size:10.5px;white-space:nowrap">${esc((it.createdAt || '').slice(0, 16))}</span>
             </div>
             <div style="font-size:11.5px;color:#334155;margin-top:2px"><b>${esc(it.authorName)}:</b> ${esc(it.preview)}</div>
@@ -168,13 +168,16 @@ async function openErpNotifTarget(notifId, refType, refId, title) {
     const rowNum = Number(String(refId).replace(/\D+/g, '')) || 0;
     if (rowNum && typeof openCashDocCardErp === 'function') {
       openCashDocCardErp(rowNum).then(() => { setTimeout(() => { if (typeof switchUnifiedDocTabErp === 'function') switchUnifiedDocTabErp('cd', 'chat'); }, 150); });
+    } else {
+      openDrawer(`<h2 style="font-size:15.5px;margin-bottom:10px">💬 ${esc(title || ('Касса ' + refId))}</h2><div id="doc-notif-chat-box"></div>`);
+      mountErpDocChat('doc-notif-chat-box', 'cash', refId, title || ('Касса ' + refId));
     }
-  } else if (refType === 'stock') {
-    openDrawer(`<h2 style="font-size:15.5px;margin-bottom:10px">💬 Обсуждение ${esc(title || refId)}</h2><div id="stock-notif-chat-box"></div>`);
-    mountErpDocChat('stock-notif-chat-box', 'stock', refId, title || ('Склад ' + refId));
-  } else if (typeof openOrderDrawer === 'function') {
+  } else if (refType === 'order' && typeof openOrderDrawer === 'function') {
     window._pendingOrderCardTab = 'chat';
     openOrderDrawer(refId);
+  } else {
+    openDrawer(`<h2 style="font-size:15.5px;margin-bottom:10px">💬 Обсуждение ${esc(title || refId)}</h2><div id="doc-notif-chat-box"></div>`);
+    mountErpDocChat('doc-notif-chat-box', refType || 'doc', refId, title || refId);
   }
 }
 
