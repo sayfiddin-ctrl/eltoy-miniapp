@@ -717,22 +717,36 @@ async function inlineAddSupplier(targetInputId) {
   if (!nm || !nm.trim()) return;
   const cleanName = nm.trim();
   let r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName });
-  if (r && !r.ok && r.isDuplicateWarning) {
-    if (!confirm((r.message || 'Похожий поставщик уже есть.') + '\n\nВсё равно добавить «' + cleanName + '»?')) return;
+  if (r && !r.ok && (r.duplicateCheck || r.isDuplicateWarning)) {
+    const simList = Array.isArray(r.similar) && r.similar.length ? ('\n• ' + r.similar.join('\n• ')) : '';
+    const msg = (r.message || 'Похожий поставщик уже есть.') + simList +
+      '\n\nНажмите OK, чтобы всё равно создать нового «' + cleanName + '»' +
+      (Array.isArray(r.similar) && r.similar[0] ? ('\n(или ОТМЕНА, чтобы выбрать «' + r.similar[0] + '»).') : '.');
+    if (!confirm(msg)) {
+      if (Array.isArray(r.similar) && r.similar[0]) {
+        const elSim = document.getElementById(targetInputId);
+        if (elSim) elSim.value = r.similar[0];
+      }
+      return;
+    }
     r = await rpc('addNewCounterparty', STATE.uid, { type: 'Поставщик', name: cleanName, force: true });
   }
   alert(r.message || (r.ok ? '✅ Поставщик добавлен' : 'Ошибка'));
   if (r.ok) {
+    const finalName = r.name || cleanName;
     STATE.dicts = STATE.dicts || {};
-    if (Array.isArray(r.counterparties) && r.counterparties.length) STATE.dicts.counterparties = r.counterparties;
-    else {
+    if (Array.isArray(r.counterparties) && r.counterparties.length) {
+      STATE.dicts.counterparties = r.counterparties;
+      STATE.dicts.suppliers = r.counterparties.slice();
+    } else {
       const arr = Array.isArray(STATE.dicts.counterparties) ? STATE.dicts.counterparties : [];
-      if (!arr.some(x => String(x || '').toLowerCase() === cleanName.toLowerCase())) arr.push(cleanName);
+      if (!arr.some(x => String(x || '').toLowerCase() === finalName.toLowerCase())) arr.push(finalName);
       STATE.dicts.counterparties = arr;
+      STATE.dicts.suppliers = arr.slice();
     }
     window._stockOvCache = null;
     const el = document.getElementById(targetInputId);
-    if (el) el.value = cleanName;
+    if (el) el.value = finalName;
   }
 }
 
