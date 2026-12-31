@@ -68,8 +68,14 @@ async function renderLogistics(main) {
           </tbody></table></div></details>` : ''}
       </div>`) : '';
 
+  window._logSubTabV68 = window._logSubTabV68 || 'work';
   patchHtmlIfChanged(main, `
-    <div class="toolbar"><h2>🚚 Доставка и выкупы</h2><button class="btn" onclick="renderLogistics(document.getElementById('main-content'))">↻</button>
+    <div class="toolbar">
+      <h2>🚚 Доставки и выкупы (ДС)</h2>
+      <div style="display:flex;gap:4px">
+        <button class="btn ${window._logSubTabV68 === 'work' ? 'btn-primary' : ''}" onclick="switchLogisticsSubTabV68('work')">🛣 Текущая работа</button>
+        <button class="btn ${window._logSubTabV68 === 'registry' ? 'btn-primary' : ''}" onclick="switchLogisticsSubTabV68('registry')">📋 Реестр доставок (ДС-*)</button>
+      </div>
       <div class="stat-strip" style="margin:0 0 0 auto">
         <div class="stat-pill"><span class="lbl">К отгрузке:</span><span class="val" style="color:var(--orange)">${toShip.length}</span></div>
         <div class="stat-pill"><span class="lbl">Активные рейсы:</span><span class="val" style="color:var(--blue)">${active.length}</span></div>
@@ -77,6 +83,7 @@ async function renderLogistics(main) {
         <div class="stat-pill"><span class="lbl">У логистов:</span><span class="val" style="color:${codOnHand>0?'var(--red)':'var(--green)'}">${fmt(codOnHand)} с</span></div>
       </div>
     </div>
+    <div id="log-sub-work" class="${window._logSubTabV68 === 'work' ? '' : 'hidden'}">
     ${codBlockHtml}
     <div class="card"><h3 style="margin-bottom:5px">📦 Очередь заказов к отгрузке (${toShip.length})</h3>
       <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Заказ</th><th>Клиент / Адрес</th><th>Товар</th><th>Сумма</th><th>Долг</th><th>Действия</th></tr></thead><tbody>
@@ -85,11 +92,12 @@ async function renderLogistics(main) {
       </tbody></table></div>
     </div>
     <div class="card"><h3 style="margin-bottom:5px">🛣 Активные рейсы и выкупы (${active.length})</h3>
-      <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
+      <div class="table-wrap" data-fixed-height="1" style="max-height:38vh"><table><thead><tr><th>Доставка / Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Выкуп / Долг</th><th>Действия</th></tr></thead><tbody>
         ${active.map(s => {
           const stLow = String(s.status || '').trim().toLowerCase();
           const isAlreadyDelivered = (stLow === 'доставлен' || stLow === 'доставлен и оплачен' || stLow === 'деньги в кассе');
-          return `<tr class="clickable-row" onclick="openOrderDrawer('${esc(s.orderId)}')"><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||s.codAmount||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||s.codAmount||0)}</td>
+          const dId = s.deliveryId || ('ДС-ROW-' + s.logRow);
+          return `<tr class="clickable-row" onclick="openDeliveryCardErp('${esc(dId)}')"><td><b style="color:var(--blue)">${esc(dId)}</b><br><a href="javascript:void(0)" style="font-size:11px;font-weight:700;color:#475569" onclick="event.stopPropagation();openOrderDrawer('${esc(s.orderId)}')">${esc(s.orderId)}</a></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="font-weight:800;color:${(s.debt||s.codAmount||0)>0?'var(--red)':'var(--green)'}">${fmt(s.debt||s.codAmount||0)}</td>
             <td style="white-space:nowrap" onclick="event.stopPropagation()">
               ${isAlreadyDelivered ? '' : `<button class="cbtn" style="color:#0D8A56" onclick="event.stopPropagation();deliverFromLogUi('${esc(s.orderId)}')">✅ Доставлен</button> `}
               <button class="cbtn" style="color:#DC2626" onclick="event.stopPropagation();returnFromLogUi('${esc(s.orderId)}')">↩️ Возврат</button>
@@ -98,10 +106,224 @@ async function renderLogistics(main) {
       </tbody></table></div>
     </div>
     ${archive.length ? `<details class="card"><summary style="cursor:pointer;font-weight:800;font-size:14px">📦 Архив доставленных рейсов (${archive.length})</summary>
-      <div class="table-wrap" data-fixed-height="1" style="max-height:36vh;margin-top:8px"><table><thead><tr><th>Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Долг</th></tr></thead><tbody>
-        ${archive.map(s => `<tr class="clickable-row" onclick="openOrderDrawer('${esc(s.orderId)}')"><td><b>${esc(s.orderId)}</b></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="color:var(--green);font-weight:700">${fmt(s.debt||s.codAmount||0)}</td></tr>`).join('')}
+      <div class="table-wrap" data-fixed-height="1" style="max-height:36vh;margin-top:8px"><table><thead><tr><th>Доставка / Заказ</th><th>Перевозчик</th><th>Клиент / Адрес</th><th>Статус</th><th>Долг</th></tr></thead><tbody>
+        ${archive.map(s => { const dId = s.deliveryId || ('ДС-ROW-' + s.logRow); return `<tr class="clickable-row" onclick="openDeliveryCardErp('${esc(dId)}')"><td><b style="color:var(--blue)">${esc(dId)}</b><br><span style="font-size:11px;color:#475569">${esc(s.orderId)}</span></td><td>${esc(s.service || s.driver || s.carrier || '')}</td><td><b>${esc(s.client)}</b><br><span style="font-size:11px;color:var(--muted)">${esc(s.address || s.destination || '')}</span></td><td>${statusPill(s.status)}</td><td style="color:var(--green);font-weight:700">${fmt(s.debt||s.codAmount||0)}</td></tr>`; }).join('')}
       </tbody></table></div>
-    </details>` : ''}`);
+    </details>` : ''}
+    </div>
+    <div id="log-sub-registry" class="${window._logSubTabV68 === 'registry' ? '' : 'hidden'}">
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:8px">
+          <input id="ds-reg-q" class="inp" style="flex:1;min-width:200px" placeholder="Поиск: ДС-..., заказ, клиент, водитель, телефон..." onkeydown="if(event.key==='Enter')loadDeliveriesRegistryErp()">
+          <select id="ds-reg-st" class="inp" onchange="loadDeliveriesRegistryErp()"><option value="">Все статусы</option><option value="В пути">В пути</option><option value="Доставлен">Доставлен</option><option value="Возврат">Возврат</option></select>
+          <select id="ds-reg-reg" class="inp" onchange="loadDeliveriesRegistryErp()"><option value="">Все регионы</option></select>
+          <button class="btn btn-primary" onclick="loadDeliveriesRegistryErp()">🔍 Найти</button>
+          <button class="btn" onclick="exportDeliveriesCsvErp()">⬇ CSV</button>
+        </div>
+        <div id="ds-reg-kpi" class="stat-strip" style="margin-bottom:8px"></div>
+        <div id="ds-reg-table" class="table-wrap"><div style="padding:18px;text-align:center;color:var(--muted)">Нажмите «Реестр доставок» для загрузки…</div></div>
+      </div>
+    </div>`);
+  if (window._logSubTabV68 === 'registry') loadDeliveriesRegistryErp();
+}
+
+function switchLogisticsSubTabV68(tab) {
+  window._logSubTabV68 = tab;
+  const w = document.getElementById('log-sub-work');
+  const reg = document.getElementById('log-sub-registry');
+  if (w) w.classList.toggle('hidden', tab !== 'work');
+  if (reg) reg.classList.toggle('hidden', tab !== 'registry');
+  const pane = resolveSecPane(null, 'logistics');
+  if (pane) {
+    pane.querySelectorAll('.toolbar .btn').forEach(b => {
+      if (b.textContent.includes('Текущая работа')) b.classList.toggle('btn-primary', tab === 'work');
+      if (b.textContent.includes('Реестр доставок')) b.classList.toggle('btn-primary', tab === 'registry');
+    });
+  }
+  if (tab === 'registry') loadDeliveriesRegistryErp();
+}
+
+async function loadDeliveriesRegistryErp() {
+  const box = document.getElementById('ds-reg-table');
+  const kpiBox = document.getElementById('ds-reg-kpi');
+  if (!box) return;
+  box.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted)">⏳ Загрузка реестра доставок ДС-*...</div>';
+  const r = await rpc('getDeliveriesRegistryV68', STATE.uid, {
+    query: (document.getElementById('ds-reg-q') || {}).value || '',
+    status: (document.getElementById('ds-reg-st') || {}).value || '',
+    region: (document.getElementById('ds-reg-reg') || {}).value || '',
+    limit: 200
+  });
+  if (!r || !r.ok) { box.innerHTML = `<div style="padding:12px;color:var(--red)">${esc((r && r.message) || 'Ошибка загрузки')}</div>`; return; }
+  window._deliveriesRegCacheV68 = r.items || [];
+  const regSel = document.getElementById('ds-reg-reg');
+  if (regSel && regSel.options.length <= 1 && Array.isArray(r.regions)) {
+    regSel.innerHTML = '<option value="">Все регионы</option>' + r.regions.map(rg => `<option value="${esc(rg)}">${esc(rg)}</option>`).join('');
+  }
+  const k = r.kpi || {};
+  if (kpiBox) {
+    kpiBox.innerHTML = `
+      <div class="stat-pill"><span class="lbl">Всего рейсов:</span><span class="val">${k.total || 0}</span></div>
+      <div class="stat-pill"><span class="lbl">В пути:</span><span class="val" style="color:var(--orange)">${k.inTransit || 0}</span></div>
+      <div class="stat-pill"><span class="lbl">Доставлено:</span><span class="val" style="color:var(--green)">${k.delivered || 0}</span></div>
+      <div class="stat-pill"><span class="lbl">Дорога всего:</span><span class="val">${fmt(k.totalCost || 0)} с</span></div>
+      <div class="stat-pill"><span class="lbl">Выкупов в пути:</span><span class="val" style="color:var(--red)">${fmt(k.codOpenSum || 0)} с</span></div>`;
+  }
+  const rows = r.items || [];
+  box.innerHTML = `<table><thead><tr><th>№ Доставки</th><th>Дата</th><th>Заказ</th><th>Клиент / Регион</th><th>Перевозчик / Водитель</th><th>Дорога</th><th>Долг / Выкуп</th><th>Статус</th></tr></thead><tbody>
+    ${rows.map(x => `<tr class="clickable-row" onclick="openDeliveryCardErp('${esc(x.deliveryId)}')">
+      <td><b style="color:var(--blue)">${esc(x.deliveryId)}</b></td>
+      <td style="white-space:nowrap;font-size:11px">${esc(x.date)}</td>
+      <td><a href="javascript:void(0)" style="font-weight:700;color:#0F172A" onclick="event.stopPropagation();openOrderDrawer('${esc(x.orderId)}')">${esc(x.orderId)}</a></td>
+      <td><b>${esc(x.client || '—')}</b><br><span style="font-size:11px;color:var(--muted)">${esc(x.region)} • ${esc(x.destination)}</span></td>
+      <td>${esc(x.carrier)}${x.driverPhone && x.driverPhone !== '-' ? `<br><span style="font-size:11px;color:#475569">${esc(x.carTrack && x.carTrack !== '-' ? x.carTrack + ' • ' : '')}${esc(x.driverPhone)}</span>` : ''}</td>
+      <td style="white-space:nowrap;font-weight:700">${fmt(x.deliveryCost)} с</td>
+      <td style="white-space:nowrap;font-weight:800;color:${x.orderDebt > 0 ? 'var(--red)' : 'var(--green)'}">${fmt(x.orderDebt)} с</td>
+      <td>${statusPill(x.status)}</td>
+    </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">Доставок по фильтру не найдено</td></tr>'}
+  </tbody></table>`;
+}
+
+function exportDeliveriesCsvErp() {
+  const rows = window._deliveriesRegCacheV68 || [];
+  if (!rows.length) { alert('Сначала загрузите реестр доставок.'); return; }
+  const hdr = ['ID_Доставки', 'Дата', 'Заказ', 'Филиал', 'Клиент', 'Регион', 'Адрес', 'Перевозчик', 'Авто/Трек', 'Тел. водителя', 'Дорога (сом)', 'Долг/Выкуп (сом)', 'Статус', 'Дата доставки', 'Комментарий'];
+  const csv = [hdr.join(';'), ...rows.map(x => [x.deliveryId, x.date, x.orderId, x.branch, x.client, x.region, x.destination, x.carrier, x.carTrack, x.driverPhone, x.deliveryCost, x.orderDebt, x.status, x.deliveredAt, x.comment].map(v => '"' + String(v || '').replace(/"/g, '""') + '"').join(';'))].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Реестр_доставок_ДС.csv';
+  a.click();
+}
+
+async function openDeliveryCardErp(idOrRow) {
+  openDrawer(`<div style="padding:20px">⏳ Загружаю документ доставки ${esc(idOrRow)}...</div>`);
+  const r = await rpc('getDeliveryCardV68', STATE.uid, idOrRow);
+  if (!r || !r.ok || !r.doc) { openDrawer(`<div class="card">${esc((r && r.message) || 'Документ доставки не найден')}</div>`); return; }
+  const d = r.doc;
+  const o = r.order || null;
+  window._lastDeliveryCardV68 = r;
+  const dis = r.canEdit ? '' : 'disabled';
+  const statuses = Array.from(new Set([d.status, 'В пути', 'Передано курьеру / такси', 'Доставлен', 'Доставлен и оплачен', 'Возврат / Отказ'].filter(Boolean)));
+  const mainHtml = `
+    <div class="doc-grid">
+      <div>
+        <div class="doc-card">
+          <div class="doc-card-title">🚚 Реквизиты рейса ${esc(d.deliveryId)}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <label style="font-size:11px">Статус доставки<select id="ds-st" class="inp" style="width:100%" ${dis}>${statuses.map(s => `<option${s === d.status ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+            <label style="font-size:11px">Стоимость дороги (сом)<input id="ds-cost" class="inp" type="number" min="0" style="width:100%" value="${d.deliveryCost || 0}" ${dis}></label>
+            <label style="font-size:11px">Перевозчик / Такси / Служба<input id="ds-car" class="inp" style="width:100%" value="${esc(d.carrier)}" ${dis}></label>
+            <label style="font-size:11px">Авто / Трек-номер<input id="ds-trk" class="inp" style="width:100%" value="${esc(d.carTrack)}" ${dis}></label>
+            <label style="font-size:11px">Телефон водителя<input id="ds-ph" class="inp" style="width:100%" value="${esc(d.driverPhone)}" ${dis}></label>
+            <label style="font-size:11px">Кто забрал деньги (выкуп)<input id="ds-ch" class="inp" style="width:100%" value="${esc(d.cashHolder)}" ${dis}></label>
+            <label style="font-size:11px">Регион<input id="ds-reg" class="inp" style="width:100%" value="${esc(d.region)}" ${dis}></label>
+            <label style="font-size:11px">Адрес / Куда<input id="ds-dst" class="inp" style="width:100%" value="${esc(d.destination)}" ${dis}></label>
+          </div>
+          <label style="display:block;font-size:11px;margin-top:6px">Комментарий<textarea id="ds-cmt" class="inp" rows="2" style="width:100%;font-family:inherit" ${dis}>${esc(d.comment)}</textarea></label>
+          <div style="margin-top:6px;font-size:11.5px;color:#475569">Водитель: ${contactHtml(d.driverPhone)} • Ответственный: <b>${esc(d.responsible || '—')}</b> • Отгрузка: <b>${esc(d.branch)}</b></div>
+        </div>
+      </div>
+      <div>
+        <div class="doc-card" style="background:#F8FAFC">
+          <div class="doc-card-title" style="display:flex;justify-content:space-between;align-items:center">
+            <span>📦 Связанный заказ ${esc(d.orderId)}</span>
+            ${d.orderId ? `<button type="button" class="btn btn-primary" style="padding:2px 8px;font-size:11px" onclick="openOrderDrawer('${esc(d.orderId)}')">Открыть заказ ↗</button>` : ''}
+          </div>
+          ${o ? `<div style="font-size:12px;line-height:1.5">
+            <div><b>Клиент:</b> ${esc(o.client)} ${contactHtml(o.phone)}</div>
+            <div><b>Товар:</b> ${esc(o.product)} (× ${o.qty})</div>
+            <div><b>Сумма:</b> <b>${fmt(o.sum)} с</b> • Оплачено: <b style="color:var(--green)">${fmt(o.paid)} с</b> • Долг: <b style="color:${o.debt > 0 ? 'var(--red)' : 'var(--green)'}">${fmt(o.debt)} с</b></div>
+            <div><b>Менеджер:</b> ${esc(o.manager)} • Оплата: ${esc(o.payType)}</div>
+          </div>` : '<div style="font-size:12px;color:#64748B">Данные заказа недоступны</div>'}
+        </div>
+      </div>
+    </div>`;
+
+  const moves = (o && Array.isArray(o.stockMovements)) ? o.stockMovements : [];
+  const pays = (o && Array.isArray(o.payments)) ? o.payments : [];
+  const linkedHtml = `<div class="ms-tree">
+    ${d.orderId ? `<div class="ms-node ms-root clickable" onclick="openOrderDrawer('${esc(d.orderId)}')"><div class="ms-node-body"><div class="ms-node-type">📦 Заказ покупателя</div><div class="ms-node-id">${esc(d.orderId)}</div><div class="ms-node-meta">${o ? esc(o.client) : ''}</div><div class="ms-node-sum">${o ? fmt(o.sum) + ' с' : ''}</div></div><div class="ms-node-bar ms-bar-blue">${o ? esc(o.status) : 'Заказ'}</div></div>` : ''}
+    <div class="ms-tree-group"><div class="ms-tree-group-title">🚚 Текущая доставка</div><div class="ms-tree-nodes">
+      <div class="ms-node"><div class="ms-node-body"><div class="ms-node-type">🚚 Доставка</div><div class="ms-node-id">${esc(d.deliveryId)}</div><div class="ms-node-meta">${esc(d.date)} • ${esc(d.carrier)}</div><div class="ms-node-sum">Дорога: ${fmt(d.deliveryCost)} с</div></div><div class="ms-node-bar ${/доставлен/i.test(d.status) ? 'ms-bar-green' : 'ms-bar-orange'}">${esc(d.status)}</div></div>
+    </div></div>
+    ${moves.length ? `<div class="ms-tree-group"><div class="ms-tree-group-title">🏭 Складские отгрузки (${moves.length})</div><div class="ms-tree-nodes">${moves.map(m => `<div class="ms-node"><div class="ms-node-body"><div class="ms-node-type">🏭 Отгрузка</div><div class="ms-node-id">${esc(m.id)}</div><div class="ms-node-meta">${esc(m.date)} • ${esc(m.product)} × ${m.qty}</div></div><div class="ms-node-bar ms-bar-blue">${esc(m.branch)}</div></div>`).join('')}</div></div>` : ''}
+    ${pays.length ? `<div class="ms-tree-group"><div class="ms-tree-group-title">💰 Оплаты заказа (${pays.length})</div><div class="ms-tree-nodes">${pays.map(p => `<div class="ms-node"><div class="ms-node-body"><div class="ms-node-type">💵 Касса</div><div class="ms-node-id">${fmt(p.amount)} с</div><div class="ms-node-meta">${esc(p.date)} • ${esc(p.wallet)}</div></div><div class="ms-node-bar ms-bar-green">${esc(p.article || p.type)}</div></div>`).join('')}</div></div>` : ''}
+  </div>`;
+
+  openDrawer(renderUnifiedDocShellErp({
+    prefix: 'ds',
+    title: `Документ доставки ${d.deliveryId}`,
+    subtitleHtml: `от ${esc(d.date)} • Заказ <b>${esc(d.orderId)}</b> • ${esc(d.branch)} • ${statusPill(d.status)}`,
+    saveLabel: r.canEdit ? '💾 Сохранить' : '',
+    saveOnClick: r.canEdit ? `saveDeliveryCardErp(${d.row})` : '',
+    metrics: [
+      { label: 'Дорога', value: fmt(d.deliveryCost) + ' с' },
+      { label: 'Выкуп / Долг', value: fmt(o ? o.debt : 0) + ' с', color: (o && o.debt > 0) ? 'var(--red)' : 'var(--green)' },
+      { label: 'Доставлен', value: d.deliveredAt || 'В пути' }
+    ],
+    createBasedOn: [
+      { label: '💵 Оплатить дорогу из Кассы', onClick: `openCashInputDrawer('Расход',{article:'Логистика и доставка',counterparty:'${esc(d.orderId)}',amount:${Number(d.deliveryCost)||0}})` },
+      { label: '💼 Зафиксировать выкуп на руки (ВЛ-*)', onClick: `openLogistPickupDrawer()` },
+      ...(d.orderId ? [{ label: '📦 Открыть заказ ' + d.orderId, onClick: `openOrderDrawer('${esc(d.orderId)}')` }] : [])
+    ],
+    printLabel: '🖨 Маршрутный лист',
+    printOnClick: `printDeliveryWaybillErp()`,
+    copyOnClick: `copyTextErp('Доставка ${esc(d.deliveryId)} (Заказ ${esc(d.orderId)})\\nКуда: ${esc(d.region)}, ${esc(d.destination)}\\nВодитель: ${esc(d.carrier)} ${esc(d.driverPhone)}\\nДорога: ${fmt(d.deliveryCost)} с\\nСтатус: ${esc(d.status)}','Данные доставки скопированы')`,
+    mainHtml: mainHtml,
+    linkedCount: (d.orderId ? 1 : 0) + moves.length + pays.length,
+    linkedHtml: linkedHtml,
+    chatRefType: 'delivery',
+    chatRefId: d.deliveryId,
+    chatTitle: `Доставка ${d.deliveryId} (${d.orderId})`
+  }));
+}
+
+async function saveDeliveryCardErp(row) {
+  const r = await rpc('updateDeliveryDocV68', STATE.uid, {
+    row: row,
+    status: (document.getElementById('ds-st') || {}).value,
+    deliveryCost: Number((document.getElementById('ds-cost') || {}).value) || 0,
+    carrier: (document.getElementById('ds-car') || {}).value,
+    carTrack: (document.getElementById('ds-trk') || {}).value,
+    driverPhone: (document.getElementById('ds-ph') || {}).value,
+    cashHolder: (document.getElementById('ds-ch') || {}).value,
+    region: (document.getElementById('ds-reg') || {}).value,
+    destination: (document.getElementById('ds-dst') || {}).value,
+    comment: (document.getElementById('ds-cmt') || {}).value
+  });
+  alert((r && r.message) || 'Готово');
+  if (r && r.ok) {
+    invalidateErpCaches(['logistics', 'orders']);
+    openDeliveryCardErp(row);
+    if (window._logSubTabV68 === 'registry') loadDeliveriesRegistryErp();
+    else refreshCurrentPage();
+  }
+}
+
+function printDeliveryWaybillErp() {
+  const c = window._lastDeliveryCardV68;
+  if (!c || !c.doc) return;
+  const d = c.doc;
+  const o = c.order || {};
+  const w = window.open('', '_blank', 'width=800,height=650');
+  if (!w) { alert('Разрешите всплывающие окна для печати.'); return; }
+  w.document.write(`<html><head><title>Маршрутный лист ${esc(d.deliveryId)}</title><style>body{font-family:Arial,sans-serif;padding:24px;font-size:13px}h1{font-size:18px;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border:1px solid #cbd5e1;padding:7px 9px;text-align:left}</style></head><body>
+    <h1>МАРШРУТНЫЙ ЛИСТ ДОСТАВКИ ${esc(d.deliveryId)}</h1>
+    <div>Дата отправки: <b>${esc(d.date)}</b> • Склад отгрузки: <b>${esc(d.branch)}</b> • Ответственный: <b>${esc(d.responsible)}</b></div>
+    <table>
+      <tr><th style="width:220px">Заказ</th><td><b>${esc(d.orderId)}</b></td></tr>
+      <tr><th>Клиент и телефон</th><td><b>${esc(o.client || '—')}</b> • ${esc(o.phone || '—')}</td></tr>
+      <tr><th>Товар</th><td>${esc(o.product || '—')} (× ${o.qty || 1})</td></tr>
+      <tr><th>Регион и адрес доставки</th><td>${esc(d.region)} — ${esc(d.destination)}</td></tr>
+      <tr><th>Перевозчик / Водитель</th><td>${esc(d.carrier)} • ${esc(d.carTrack)} • ${esc(d.driverPhone)}</td></tr>
+      <tr><th>Стоимость дороги</th><td><b>${fmt(d.deliveryCost)} сом</b></td></tr>
+      <tr><th>Выкуп к получению (долг)</th><td><b>${fmt(o.debt || 0)} сом</b></td></tr>
+      <tr><th>Статус / Комментарий</th><td>${esc(d.status)} ${d.comment ? ('— ' + esc(d.comment)) : ''}</td></tr>
+    </table>
+    <div style="margin-top:32px;display:flex;justify-content:space-between"><div>Отгрузил: ____________________</div><div>Принял (водитель/клиент): ____________________</div></div>
+    <script>window.onload=()=>window.print();</script></body></html>`);
+  w.document.close();
 }
 
 function openLogistPickupDrawer() {
