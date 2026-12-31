@@ -459,27 +459,11 @@ function cleanFormWallets(list, keepValOpt) {
   return out;
 }
 
-// --- v5.6.0: Плотность строк таблиц + авто-высота контейнеров ---
-const ERP_DENSITY_KEY = 'ELTOY_TABLE_DENSITY_V1';
+// --- v6.8.0: Единая оптимальная плотность таблиц (без лишней кнопки «Компактно») ---
 const ERP_CARD_MODE_KEY = 'ELTOY_CARD_MODE_V1';
 
 function applyTableDensity() {
-  const mode = localStorage.getItem(ERP_DENSITY_KEY) || 'normal';
-  const isCompact = mode === 'compact';
-  document.body.classList.toggle('density-compact', isCompact);
-  const btn = document.getElementById('density-toggle-btn');
-  if (btn) {
-    btn.textContent = isCompact ? '📏 Обычный' : '📏 Компактно';
-    btn.title = isCompact ? 'Переключить на обычный размер строк' : 'Переключить на компактный режим строк';
-  }
-}
-
-function toggleTableDensity() {
-  const cur = localStorage.getItem(ERP_DENSITY_KEY) || 'normal';
-  const next = cur === 'compact' ? 'normal' : 'compact';
-  try { localStorage.setItem(ERP_DENSITY_KEY, next); } catch (e) {}
-  applyTableDensity();
-  requestAnimationFrame(autoSizeTableWraps);
+  document.body.classList.remove('density-compact');
 }
 
 function autoSizeTableWraps() {
