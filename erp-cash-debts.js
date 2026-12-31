@@ -801,36 +801,116 @@ async function submitSubreportUi() {
 }
 
 async function openZReportDrawer(dateIsoOpt) {
-  const dIso = dateIsoOpt || new Date().toISOString().slice(0, 10);
-  openDrawer('<div style="padding:20px">⏳ Считаем учётный остаток для Z-отчёта...</div>');
+  const nowBish = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);
+  const dIso = String(dateIsoOpt || nowBish).trim();
+  openDrawer('<div style="padding:20px">⏳ Считаем учётные остатки по всем кошелькам для Z-отчёта...</div>');
   const prev = await rpc('getZReportPreview', STATE.uid, dIso);
-  const wallets = (prev && prev.wallets) || [];
-  window._zExpectedMap = {};
-  wallets.forEach(w => { window._zExpectedMap[w.wallet] = Number(w.balance) || 0; });
+  if (!prev || !prev.ok) {
+    openDrawer(`<div class="card">${esc((prev && prev.message) || 'Нет доступа к Z-отчёту')}</div>`);
+    return;
+  }
+  const wallets = Array.isArray(prev.wallets) ? prev.wallets : [];
+  const repDate = prev.reportDateIso || dIso;
+  const missDays = Array.isArray(prev.missingZDays) ? prev.missingZDays : [];
+  window._zReportWalletsErp = wallets;
+  window._zReportDateErp = repDate;
+
+  const missHtml = missDays.length
+    ? `<div class="alert-bar" style="background:#FFFBEB;border-color:#F59E0B;margin-bottom:8px;font-size:12px">
+        <b>⚠️ Незакрытые прошлые дни:</b>
+        ${missDays.map(d => `<button type="button" class="btn" style="padding:2px 8px;font-size:11px;margin:2px;border-color:#F59E0B;color:#92400E" onclick="openZReportDrawer('${esc(d.dateIso)}')">${esc(d.dateIso)} (${(d.wallets || []).length} кош.)</button>`).join('')}
+      </div>`
+    : '';
+
   openDrawer(`
-    <h2 style="margin-bottom:8px">🧾 Z-отчёт (Закрытие смены)</h2>
-    <label style="display:block;margin-bottom:10px;font-weight:700">Дата закрытия<input id="zr-date" class="inp" type="date" style="width:100%" value="${esc(dIso)}" onchange="openZReportDrawer(this.value)"></label>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Кошелёк<select id="zr-wal" class="inp" style="width:100%">${wallets.map(w => `<option value="${esc(w.wallet)}">${esc(w.wallet)} (учёт: ${fmt(w.balance)} с)</option>`).join('')}</select></label>
-    <label style="display:block;margin-bottom:8px;font-weight:700">Факт в кассе (сом)<input id="zr-fact" class="inp" type="number" step="any" style="width:100%"></label>
-    <label style="display:block;margin-bottom:12px">Комментарий (обязателен при расхождении)<input id="zr-cmt" class="inp" style="width:100%"></label>
-    <button class="btn btn-green" style="width:100%;padding:10px" onclick="submitZReportUi()">✅ Сдать Z-отчёт</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <h2>🧾 Z-отчёт (Закрытие смены — ${wallets.length} кош.)</h2>
+      <button type="button" class="btn" onclick="fillAllZReportExpectedErp()">⚡ Заполнить как по учёту</button>
+    </div>
+    ${missHtml}
+    <div style="display:flex;gap:8px;align-items:end;margin-bottom:10px;flex-wrap:wrap">
+      <label style="font-weight:700;font-size:12px;flex:1;min-width:170px">Дата закрытия
+        <input id="zr-date" class="inp" type="date" style="width:100%" value="${esc(repDate)}" onchange="openZReportDrawer(this.value)">
+      </label>
+      <div style="font-size:12px;color:#475569;padding-bottom:5px">Итого по учёту: <b>${fmt(prev.totalBalance || 0)} сом</b></div>
+    </div>
+    <div style="max-height:48vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px 8px;margin-bottom:10px">
+      ${wallets.map((w, idx) => `
+        <div style="display:grid;grid-template-columns:1fr 140px 150px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #F1F5F9">
+          <div>
+            <b style="font-size:12.5px">${esc(w.wallet)}</b>
+            <div style="font-size:11px;color:#2563EB">Учёт: <b>${fmt(w.balance)} с</b></div>
+          </div>
+          <input type="number" step="any" class="inp zr-fact-inp" data-zidx="${idx}" placeholder="Факт (сом)" oninput="updateZDiffErp(${idx})">
+          <div id="zr-diff-${idx}" style="font-size:11px;color:var(--muted)">—</div>
+        </div>
+      `).join('') || '<div style="padding:12px;color:var(--muted)">Нет доступных кошельков</div>'}
+    </div>
+    <label style="display:block;margin-bottom:10px;font-size:12px">Общий комментарий (обязателен при расхождении)
+      <input id="zr-cmt" class="inp" style="width:100%" placeholder="Например: всё сошлось">
+    </label>
+    <button id="zr-submit-btn" class="btn btn-green" style="width:100%;padding:10px;font-size:13px" onclick="submitZReportUi(false)">✅ Сдать Z-отчёт за ${esc(repDate)}</button>
   `);
 }
 
-async function submitZReportUi() {
-  const w = document.getElementById('zr-wal').value;
-  const factRaw = document.getElementById('zr-fact').value;
-  if (factRaw === '' || isNaN(Number(factRaw))) { alert('Укажите фактическую сумму в кассе.'); return; }
-  const cmt = document.getElementById('zr-cmt').value.trim();
-  const r = await rpc('submitZReport', STATE.uid, {
-    clientReqId: reqId('zr'),
-    reportDateIso: document.getElementById('zr-date').value,
-    entries: [{ wallet: w, expected: (window._zExpectedMap && window._zExpectedMap[w]) || 0, actual: Number(factRaw), comment: cmt }],
-    comment: cmt,
-    inputMethod: 'Web ERP'
+function fillAllZReportExpectedErp() {
+  const wallets = window._zReportWalletsErp || [];
+  document.querySelectorAll('.zr-fact-inp').forEach(inp => {
+    const idx = Number(inp.getAttribute('data-zidx'));
+    if (wallets[idx] !== undefined) {
+      inp.value = String(Math.round(Number(wallets[idx].balance) || 0));
+      updateZDiffErp(idx);
+    }
   });
-  alert(r.message || 'Готово');
-  if (r.ok) { closeDrawer(); refreshCurrentPage(); }
+}
+
+function updateZDiffErp(idx) {
+  const wallets = window._zReportWalletsErp || [];
+  const inp = document.querySelector('.zr-fact-inp[data-zidx="' + idx + '"]');
+  const out = document.getElementById('zr-diff-' + idx);
+  if (!inp || !out || !wallets[idx]) return;
+  if (inp.value === '') { out.textContent = '—'; return; }
+  const diff = Math.round(Number(inp.value) - (Number(wallets[idx].balance) || 0));
+  if (Math.abs(diff) < 1) out.innerHTML = '<span style="color:var(--green);font-weight:700">🟢 Совпало</span>';
+  else if (diff > 0) out.innerHTML = `<span style="color:var(--orange);font-weight:700">⚠️ +${fmt(diff)} с</span>`;
+  else out.innerHTML = `<span style="color:var(--red);font-weight:700">🚨 ${fmt(diff)} с</span>`;
+}
+
+async function submitZReportUi(forceSkip) {
+  const wallets = window._zReportWalletsErp || [];
+  const entries = [];
+  document.querySelectorAll('.zr-fact-inp').forEach(inp => {
+    if (inp.value !== '' && !isNaN(Number(inp.value))) {
+      const idx = Number(inp.getAttribute('data-zidx'));
+      const w = wallets[idx];
+      if (w) entries.push({ wallet: w.wallet, expected: Number(w.balance) || 0, actual: Number(inp.value) });
+    }
+  });
+  if (!entries.length) { alert('Заполните фактический остаток хотя бы по одному кошельку (или нажмите «⚡ Заполнить как по учёту»).'); return; }
+  const cmt = (document.getElementById('zr-cmt') || {}).value ? document.getElementById('zr-cmt').value.trim() : '';
+  const repDate = (document.getElementById('zr-date') || {}).value || window._zReportDateErp || '';
+  const btn = document.getElementById('zr-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Закрываем Z-отчёт...'; }
+  try {
+    const r = await rpc('submitZReport', STATE.uid, {
+      clientReqId: reqId('zr'),
+      reportDateIso: repDate,
+      entries: entries,
+      comment: cmt,
+      forceSkipMissing: Boolean(forceSkip),
+      inputMethod: 'Web ERP'
+    });
+    if (r && !r.ok && r.code === 'MISSING_PREV_Z' && r.missingDateIso) {
+      if (confirm(r.message + '\n\nНажмите OK, чтобы переключиться на ' + r.missingDateIso + ' и сначала закрыть его.')) {
+        openZReportDrawer(r.missingDateIso);
+      }
+      return;
+    }
+    alert((r && r.message) || 'Готово');
+    if (r && r.ok) { invalidateErpCaches(['cash', 'anomalies']); closeDrawer(); refreshCurrentPage(); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✅ Сдать Z-отчёт за ' + repDate; }
+  }
 }
 
 async function openCashEditDrawer(row, rowDataOpt) {
