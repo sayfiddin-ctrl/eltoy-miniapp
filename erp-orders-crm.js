@@ -804,6 +804,8 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
   const o = r.order;
   window._curOrderObj = o;
   const isAdm = Boolean(STATE.perms && STATE.perms.isAdmin);
+  const isPreShip = (!o.status || /^(новый|ожидает отправки|предоплата)$/i.test(String(o.status || '').trim()));
+  const canEditItems = Boolean(isPreShip && STATE.perms && !STATE.perms.isAccountantOnly && (STATE.perms.isAdmin || STATE.perms.isOwner || STATE.perms.isShopManager || (STATE.perms.tabs || []).includes('order')));
   const canCash = Boolean(STATE.perms && (STATE.perms.isAdmin || (STATE.perms.tabs || []).includes('cash')));
   const canReturn = Boolean(STATE.perms && (STATE.perms.isAdmin || STATE.perms.isAccountant || STATE.perms.isShopManager || STATE.perms.canManageStock || (STATE.perms.tabs || []).includes('logistics')));
   const orderPhotos = Array.isArray(o.orderPhotos) ? o.orderPhotos : [];
@@ -813,7 +815,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
     ${orderPhotos.length ? `<div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">${orderPhotos.map((u, idx) => `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn" style="padding:3px 8px;font-size:11px;color:var(--blue);text-decoration:none">🧾 Фото чека ${orderPhotos.length > 1 ? (idx + 1) : ''}</a>`).join('')}</div>` : ''}
   </div>` : '';
   const shortBrName = (b) => String(b || '').replace('Бишкек — Склад №1', 'Бишкек').replace('Бишкек — Магазин №1', 'Маг №1').replace('Ош — Склад №2', 'Ош');
-  const itemsCardHtml = `<div class="doc-card"><div class="doc-card-title">📦 Товары</div>${(o.items || []).map(i => {
+  const itemsCardHtml = `<div class="doc-card"><div class="doc-card-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span>📦 Товары</span>${canEditItems ? `<button type="button" class="btn" style="padding:2px 8px;font-size:11px" onclick="openOrderEditItemsDrawerErp()">✏️ Изменить товары</button>` : ''}</div>${(o.items || []).map(i => {
     const ordQ = Number(i.orderedQty !== undefined ? i.orderedQty : i.qty) || 0;
     const shpQ = Number(i.shippedQty) || 0;
     const remQ = Math.max(0, Number(i.remainingQty !== undefined ? i.remainingQty : (ordQ - shpQ)) || 0);
@@ -961,6 +963,7 @@ async function openOrderDrawer(orderId, preloadedResOpt, opts) {
         <div class="ms-dd-menu">
           ${canCash ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openCashInputDrawer('Приход',{article:'Оплата заказа (Розница)',counterparty:'${esc(o.orderId)}',amount:${Math.max(0,Math.round(o.debt||0))},returnOrderId:'${esc(o.orderId)}'})">💵 Входящий платёж (Касса)</button>` : ''}
           <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openOrderShipDrawer({id:'${esc(o.orderId)}',client:'${esc(o.client||'').replace(/'/g,"")}',address:'${esc(o.address||'').replace(/'/g,"")}',debt:${Number(o.debt)||0},items:window._curOrderObj?window._curOrderObj.items:[]})">🚚 Отгрузка со склада</button>
+          ${canEditItems ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openOrderEditItemsDrawerErp()">✏️ Изменить товары / состав заказа</button>` : ''}
           ${canReturn ? `<button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openPartialReturnDrawer()">🔄 Возврат / обмен</button>` : ''}
           <button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();openB2BDocDrawer({orderId:'${esc(o.orderId)}',desc:'${esc(b2bPrefillDesc).replace(/'/g,"")}',qty:${Number(firstItem.qty)||1},price:${Math.round(Number(o.sum)||0)/(Number(firstItem.qty)||1)}})">📄 Счёт / Накладная юрлицу</button>
           ${!isAdm ? `<div class="ms-dd-sep"></div><button type="button" class="ms-dd-item" onclick="closeAllMsDropdowns();requestOrderEditUi('${esc(o.orderId)}')">📝 Запросить правку</button>` : ''}
@@ -1324,7 +1327,8 @@ function openPartialReturnDrawer() {
       </div>`).join('')}
     </div>
     <div class="card"><b>Товар на обмен (если нужен обмен):</b>
-      <input id="pr-ex-prod" class="inp" style="width:100%;margin-bottom:4px" placeholder="Название товара">
+      <datalist id="erp-ret-prods-dl">${((STATE.dicts && Array.isArray(STATE.dicts.products)) ? STATE.dicts.products : []).map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
+      <input id="pr-ex-prod" class="inp" list="erp-ret-prods-dl" style="width:100%;margin-bottom:4px" placeholder="Выберите товар из каталога или начните вводить..." oninput="onPartialReturnExProdInput(this.value)">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
         <input id="pr-ex-qty" class="inp" type="number" min="0" value="0" placeholder="Кол-во">
         <input id="pr-ex-price" class="inp" type="number" min="0" value="0" placeholder="Цена за шт">
@@ -1341,6 +1345,155 @@ function openPartialReturnDrawer() {
     <input id="pr-reason" class="inp" style="width:100%;margin-bottom:10px" placeholder="* Причина возврата / обмена">
     <button class="btn btn-primary" style="width:100%" onclick="submitPartialReturnUi()">✅ Провести возврат / обмен</button>
   `);
+}
+
+function onPartialReturnExProdInput(val) {
+  const hints = (STATE.dicts && STATE.dicts.priceHints) || {};
+  const info = hints[String(val || '').trim()];
+  if (info) {
+    const pEl = document.getElementById('pr-ex-price');
+    const qEl = document.getElementById('pr-ex-qty');
+    const defP = Number(info.max || info.retail || info.min || 0);
+    if (pEl && defP > 0 && !(Number(pEl.value) > 0)) pEl.value = String(Math.round(defP));
+    if (qEl && !(Number(qEl.value) > 0)) qEl.value = '1';
+  }
+}
+
+function openOrderEditItemsDrawerErp() {
+  const o = window._curOrderObj;
+  if (!o || !o.row) { alert('Сначала откройте карточку заказа.'); return; }
+  const prods = (STATE.dicts && Array.isArray(STATE.dicts.products)) ? STATE.dicts.products : [];
+  const payTypes = (STATE.dicts && Array.isArray(STATE.dicts.payTypes)) ? STATE.dicts.payTypes : ['Выкуп (курьер / такси)', 'Наличные', 'Перевод (МБанк / О! / Оптима)', 'Рассрочка (Зеро 3 мес)', 'Рассрочка (Зеро 6 мес)', 'Рассрочка (Зеро 12 мес)', 'Рассрочка (Мадал)', 'Безнал по р/с (ОсОО / ИП)'];
+  const items = (Array.isArray(o.items) && o.items.length) ? o.items : [{ product: o.product || '', qty: Number(o.qty) || 1, price: Math.round((Number(o.sum) || 0) / Math.max(1, Number(o.qty) || 1)) }];
+  window._erpEditOrderSeq = 0;
+  openDrawer(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2>✏️ Изменить товары и состав (${esc(o.orderId)})</h2>
+      <button type="button" class="btn" onclick="openOrderDrawer('${esc(o.orderId)}')">← К заказу</button>
+    </div>
+    <datalist id="erp-edit-ord-prods-dl">${prods.map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
+    <div class="doc-card">
+      <div class="doc-card-title" style="display:flex;justify-content:space-between;align-items:center">
+        <span>📦 Позиции заказа</span>
+        <button type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11.5px" onclick="addOrderEditItemRowErp()">➕ Добавить товар</button>
+      </div>
+      <div id="oei-rows"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+      <label style="font-size:11.5px;font-weight:700">Итого сумма заказа (сом) *
+        <input id="oei-total" class="inp" type="number" min="1" step="any" style="width:100%;font-weight:800" value="${Math.round(o.sum || 0)}">
+      </label>
+      <label style="font-size:11.5px;font-weight:700">Тип оплаты
+        <select id="oei-paytype" class="inp" style="width:100%">
+          ${Array.from(new Set([o.payType, ...payTypes].filter(Boolean))).map(pt => `<option${pt === o.payType ? ' selected' : ''}>${esc(pt)}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:8px">Адрес доставки
+      <input id="oei-addr" class="inp" style="width:100%" value="${esc(o.address || '')}">
+    </label>
+    <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:10px">* Причина изменения заказа
+      <input id="oei-reason" class="inp" style="width:100%" placeholder="Например: клиент выбрал другой товар / изменил количество">
+    </label>
+    <div style="display:flex;gap:8px">
+      <button type="button" id="oei-save-btn" class="btn btn-green" style="flex:1" onclick="submitOrderEditItemsErp()">💾 Сохранить изменения</button>
+      <button type="button" class="btn" onclick="openOrderDrawer('${esc(o.orderId)}')">Отмена</button>
+    </div>
+  `);
+  items.forEach(it => addOrderEditItemRowErp(it));
+}
+
+function addOrderEditItemRowErp(preset) {
+  const wrap = document.getElementById('oei-rows');
+  if (!wrap) return;
+  const seq = ++window._erpEditOrderSeq;
+  const p = (preset && preset.product) || '';
+  const q = (preset && Number(preset.qty) > 0) ? Number(preset.qty) : 1;
+  const pr = (preset && Number(preset.price) > 0) ? Math.round(Number(preset.price)) : '';
+  const div = document.createElement('div');
+  div.className = 'oei-row';
+  div.style.cssText = 'display:grid;grid-template-columns:1fr 72px 100px 32px;gap:6px;align-items:center;margin-bottom:6px';
+  div.innerHTML = `
+    <input id="oei-p-${seq}" class="inp oei-prod" list="erp-edit-ord-prods-dl" value="${esc(p)}" placeholder="Товар из каталога..." oninput="onOrderEditProdInputErp(${seq})">
+    <input id="oei-q-${seq}" class="inp oei-qty" type="number" min="1" step="1" value="${q}" placeholder="Кол-во" oninput="recalcOrderEditTotalErp()">
+    <input id="oei-pr-${seq}" class="inp oei-price" type="number" min="0" step="any" value="${pr}" placeholder="Цена" oninput="recalcOrderEditTotalErp()">
+    <button type="button" class="btn btn-danger" style="padding:4px 6px" title="Удалить позицию" onclick="removeOrderEditItemRowErp(this)">✕</button>
+  `;
+  wrap.appendChild(div);
+}
+
+function removeOrderEditItemRowErp(btn) {
+  const wrap = document.getElementById('oei-rows');
+  if (!wrap || wrap.children.length <= 1) { alert('В заказе должна остаться минимум 1 позиция.'); return; }
+  const r = btn.closest('.oei-row');
+  if (r) r.remove();
+  recalcOrderEditTotalErp();
+}
+
+function onOrderEditProdInputErp(seq) {
+  const pEl = document.getElementById('oei-p-' + seq);
+  const prEl = document.getElementById('oei-pr-' + seq);
+  if (!pEl || !prEl) return;
+  const hints = (STATE.dicts && STATE.dicts.priceHints) || {};
+  const info = hints[String(pEl.value || '').trim()];
+  if (info) {
+    const defP = Number(info.max || info.retail || info.min || 0);
+    if (defP > 0) prEl.value = String(Math.round(defP));
+  }
+  recalcOrderEditTotalErp();
+}
+
+function recalcOrderEditTotalErp() {
+  const rows = document.querySelectorAll('#oei-rows .oei-row');
+  let sum = 0;
+  rows.forEach(r => {
+    const q = Number(r.querySelector('.oei-qty').value) || 0;
+    const pr = Number(r.querySelector('.oei-price').value) || 0;
+    sum += q * pr;
+  });
+  const tot = document.getElementById('oei-total');
+  if (tot && sum > 0) tot.value = String(Math.round(sum));
+}
+
+async function submitOrderEditItemsErp() {
+  const o = window._curOrderObj;
+  if (!o || !o.row) return;
+  const items = [];
+  document.querySelectorAll('#oei-rows .oei-row').forEach(r => {
+    const product = String(r.querySelector('.oei-prod').value || '').trim();
+    const qty = Number(r.querySelector('.oei-qty').value) || 0;
+    const price = Number(r.querySelector('.oei-price').value) || 0;
+    if (product && qty > 0) items.push({ product, qty, price });
+  });
+  if (!items.length) { alert('Добавьте хотя бы один товар!'); return; }
+  const amount = Number((document.getElementById('oei-total') || {}).value) || 0;
+  if (!(amount > 0)) { alert('Сумма заказа должна быть больше 0!'); return; }
+  const reason = String((document.getElementById('oei-reason') || {}).value || '').trim();
+  if (!reason) { alert('Укажите причину изменения заказа!'); document.getElementById('oei-reason').focus(); return; }
+  const btn = document.getElementById('oei-save-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Сохраняем...'; }
+  try {
+    const totalQty = items.reduce((s, it) => s + it.qty, 0);
+    const r = await rpc('updateOrCancelOrder', STATE.uid, {
+      row: o.row,
+      orderId: o.orderId,
+      action: 'edit',
+      items: items,
+      product: items[0].product,
+      qty: totalQty,
+      amount: amount,
+      address: String((document.getElementById('oei-addr') || {}).value || '').trim(),
+      payType: String((document.getElementById('oei-paytype') || {}).value || '').trim(),
+      reason: reason
+    });
+    if (!r || !r.ok) { alert((r && r.message) || 'Не удалось обновить заказ'); return; }
+    alert('✅ ' + (r.message || 'Заказ обновлён'));
+    invalidateErpCaches(['orders']);
+    openOrderDrawer(o.orderId);
+    refreshCurrentPage();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Сохранить изменения'; }
+  }
 }
 
 async function submitPartialReturnUi() {
